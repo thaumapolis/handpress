@@ -130,8 +130,13 @@ function foldGrid(makeUp, faceAt) {
  * `pages` is the copy's pagination; faces past the end of it are printed empty. A quire
  * short of the end of a work was finished with blanks, and a printer's waste paper was
  * largely other people's blank pages.
+ *
+ * `first` is the folio of this sheet's first page, because a book is more than one
+ * sheet: the second quarter sheet of a work carries pages 9 to 16, and it is made up
+ * exactly as the first was -- the same fold, the same half-round pages, a different
+ * eight numbers. Nothing here counts from nought, because nothing in a book does.
  */
-export function impose({ makeUp, pages }) {
+export function impose({ makeUp, pages, first = 1 }) {
   const sig = signature(makeUp);
   const pile = foldGrid(makeUp, (col, row) => [
     { col, row, side: 0, up: true, turned: 0 },
@@ -141,7 +146,7 @@ export function impose({ makeUp, pages }) {
 
   const order = [];
   pile.forEach((f, i) => {
-    const number = i + 1;
+    const number = first + i;
     // The cell in the frame of the forme that prints it, which is what a reader of the
     // printed sheet -- or of the folded book -- has to look at.
     const at = { col: f.side === 0 ? f.col : sig.cols - 1 - f.col, row: f.row };
@@ -170,7 +175,7 @@ export function impose({ makeUp, pages }) {
     pages: sig.pages,
     sides,
     order,
-    reading: pile.map((_, i) => i + 1),
+    reading: pile.map((_, i) => first + i),
     alternates: pile.every((f, i) => f.up === (i % 2 === 0)),
   };
 }
@@ -185,7 +190,7 @@ export function impose({ makeUp, pages }) {
  * would catch; it cannot get through here either, because the turn is applied afresh to
  * the placement rather than carried over from the derivation.
  */
-export function readQuire({ makeUp, sides }) {
+export function readQuire({ makeUp, sides, first = 1 }) {
   const sig = signature(makeUp);
   const at = new Map();
   sides.forEach((list, side) => {
@@ -205,7 +210,9 @@ export function readQuire({ makeUp, sides }) {
   }));
   return pile.map((f, i) => ({
     number: f.number,
-    order: i + 1,
+    // The folio the reader is on, in the book's numbering rather than the sheet's: a
+    // quire that is the second in a work reads 9, 10, 11, and its first face is 9.
+    order: first + i,
     upright: (f.set + f.turned) % 360 === 0,
   }));
 }

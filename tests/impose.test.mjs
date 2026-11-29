@@ -150,5 +150,44 @@ const copy = (n) => Array.from({ length: n }, (_, i) => ({ text: `page ${i + 1}`
     Object.keys(MAKE_UP).join(',') === MAKE_UPS.join(','));
 }
 
+/* ------------------------------------------------------ more than one sheet -- */
+{
+  // A book is several sheets, and the second one is made up exactly as the first was --
+  // the same fold, the same half-round pages -- with a different eight numbers. Getting
+  // this wrong is invisible on the press: the second quire prints beautifully and binds
+  // into the wrong place in the book.
+  const pages = copy(24);
+  const one = impose({ makeUp: 'quarto', pages, first: 1 });
+  const two = impose({ makeUp: 'quarto', pages, first: 9 });
+  ok('the second quarter sheet carries pages 9 to 16',
+    set(two.sides[1]) === '9,12,13,16' && set(two.sides[0]) === '10,11,14,15',
+    `${set(two.sides[1])} | ${set(two.sides[0])}`);
+  ok('and it is the same arrangement, shifted by a sheet: same cells, same turns',
+    two.sides.every((side, i) => side.every((p, j) => p.col === one.sides[i][j].col
+      && p.row === one.sides[i][j].row && p.turn === one.sides[i][j].turn
+      && p.number === one.sides[i][j].number + 8)));
+  ok('its reading runs 9 to 16, not 1 to 8', two.reading.join(',') === '9,10,11,12,13,14,15,16',
+    two.reading.join(','));
+  const read = readQuire({ makeUp: 'quarto', sides: two.sides, first: 9 });
+  ok('folded back, the second sheet reads 9 to 16 in order',
+    read.every((f, i) => f.order === 9 + i), read.map((f) => f.order).join(','));
+  ok('and every page of it stands upright in the reader\u2019s hand',
+    read.every((f) => f.upright));
+}
+{
+  // The last sheet of a work is the awkward one. An octavo fold wants sixteen pages; a
+  // work that ends on page eleven has three to give this sheet, so thirteen cells of the
+  // chase print paper and the quire binds with them. That is what the copy does to the
+  // sheet, and the model is not allowed to tidy it away.
+  const last = impose({ makeUp: 'octavo', pages: copy(11), first: 9 });
+  const full = last.sides.flat().filter((p) => !p.blank).map((p) => p.number).sort((a, b) => a - b);
+  const empty = last.sides.flat().filter((p) => p.blank);
+  ok('the last sheet of a work that ends on page eleven prints the three it has',
+    full.join(',') === '9,10,11', full.join(','));
+  ok('and calls the other thirteen blank, with no page behind any of them',
+    empty.length === 13 && empty.every((p) => p.page === null), `${empty.length} blank cells`);
+}
+
+
 console.log(failed === 0 ? '\nimpose: all passed' : `\nimpose: ${failed} FAILED`);
 process.exit(failed === 0 ? 0 : 1);

@@ -58,7 +58,7 @@ const NOTES = [
   'Pressure is a different matter and is not the same thing as ink. Light pressure lets the texture of the paper stand through the print, because the ink only meets the high places. Heavy pressure makes the type bite, so that you can read the ridge with a fingertip on the back of a leaf, and it makes the paper take film more readily, so a hammered sheet will fill up its own whites on a moderate ink.',
   'The face wears. A hundred sheets of heavy work will round the edges of the letters and the print will lose its crispness, and no care at the inking table will bring it back, because the metal is what has changed. Wear is not a punishment for bad practice. It is a state of the type, and the only remedy for it is new metal.',
   'Print both formes, then fold the sheet, and the bed becomes a book: one leaf at a time, and the two pages that face each other in the reading are the front and the back of the same leaf. Open the sheet flat again and the chase is waiting exactly as you left it.',
-  'What this press does not pretend to do, since a claim is worth no more than the edges of it. The ink is a craft model: it sets out to fail the way printers say a sheet fails, and it is not a densitometer. Only creases along the two axes of the paper are folded, so nothing here is ever set sideways, though a real octavo often is. A made up sheet is inked as one pass of the balls across the whole chase, so it costs more ink than a proof and prints no lighter across itself than a proof does, which a real forme would. And there is one sheet only: if the copy runs short, the empty cells print paper, and if it runs long, the rest of it waits.',
+  'What this press does not pretend to do, since a claim is worth no more than the edges of it. The ink is a craft model: it sets out to fail the way printers say a sheet fails, and it is not a densitometer. Only creases along the two axes of the paper are folded, so nothing here is ever set sideways, though a real octavo often is. A made up sheet is inked as one pass of the balls across the whole chase, so it costs more ink than a proof and prints no lighter across itself than a proof does, which a real forme would. A book is several sheets, and this press prints them in order, but one at a time: both formes of a quire before the next goes on the bed. A real shop let a heap of worked sheets stand before turning it, and the order and the hours of that heap are where a good deal of the craft lives; here the two halves of a sheet are a minute apart. If the copy runs short of a sheet the empty cells print paper, which is what a real one did too.',
   'Take the sheet off the bed by one corner and do not touch the printed face. It is not dry when it comes off, whatever it looks like, and a sheet laid over another wet sheet will give it ink and take a mirrored copy of it back. Hang them by a corner, or lay them on clean paper with nothing over them, and let the shop do the rest. By the end of a day the rack is full and the sheets begin to sound different when you turn them over, which is as good a sign of dryness as any.',
   'A book is more than one sheet, and a pressman works by the week rather than the hour. The paper is dressed overnight under cloths, so that a morning starts with a pile that is damp through; the formes are pulled one after another, the sheet turned between them so that both faces come off in a day; and the sheets are dried and gathered and pressed again before anybody stitches them. None of that order is ceremony. Water, ink and weather keep their own hours, and a shop that fights them wastes paper.',
   'Stop for the faults that cannot be read through, and let the rest pass. A hairline that has dropped out of a letter is a fault, because the reader meets a different letter from the one that was set. A white that has silted up inside a letter is worse, because it closes a letter and sometimes makes two of them into one. A little mottle, a print darker on one side than the other, a sheet that has kissed the edge of the chase: those are marks of a hand at work, and a page with none of them on it was turned out by a machine and is worth less to look at, not more.',
@@ -142,9 +142,10 @@ const state = {
   measure: 24, size: 12, lead: 2,
   ink: DEFAULTS.ink, pressure: DEFAULTS.pressure, damp: DEFAULTS.damp,
   page: 0, side: 'recto',
-  // How the sheet is made up, and where it has got to: which side of the paper is up on
-  // the press, whether it has been folded, and which leaf is being read once it has.
-  makeUp: 'leaf', forme: 0, folded: false, leaf: 0,
+  // How the sheet is made up, and where it has got to: which sheet of the book is on
+  // the press, which side of that paper is uppermost, whether it has been folded, and
+  // which leaf is being read once it has.
+  makeUp: 'leaf', sheet: 0, forme: 0, folded: false, leaf: 0,
 };
 
 /*
@@ -163,6 +164,8 @@ let view = { item: null, buffers: null, metrics: null, forms: [null, null] };
 /** The last thing printed, for set-off onto the next sheet while it is still wet. */
 let lastPrint = null;
 let run = [];
+/** Counts sheets of paper laid on the bed, so the day's account cannot count one pull twice. */
+let lastPaper = 0;
 let pulling = false;
 /** Counted because a layout that repaints itself is a bug a screenshot cannot see. */
 const counters = { relayout: 0, bed: 0, proof: 0, pull: 0 };
@@ -196,14 +199,29 @@ const sameSetting = (a) => a.text === state.text && a.measure === state.measure 
  */
 let planCache = null;
 function plan() {
-  const key = `${geom.signature}|${state.makeUp}`;
+  const key = `${geom.signature}|${state.makeUp}|${state.sheet}`;
   if (planCache && planCache.key === key) return planCache.value;
-  planCache = { key, value: impose({ makeUp: state.makeUp, pages: geom.pages }) };
+  planCache = { key, value: impose({ makeUp: state.makeUp, pages: geom.pages, first: firstFolio() }) };
   return planCache.value;
 }
 
 /** A leaf on the bed is what this press has always done; anything else is a forme. */
 const madeUp = () => state.makeUp !== 'leaf';
+
+/**
+ * How many sheets the copy needs at this make-up.
+ *
+ * A book is a number of quires, and the copy decides how many: eight pages are one
+ * quarter sheet, and nine are two, the second of them nearly empty -- which is a real
+ * thing about printing rather than a rounding artefact. The last sheet of a work is
+ * always the awkward one, and this counts it.
+ */
+const sheetCount = () => (madeUp()
+  ? Math.max(1, Math.ceil(geom.pages.length / signature(state.makeUp).pages))
+  : 1);
+
+/** The folio this sheet starts at, in the book's numbering. */
+const firstFolio = () => state.sheet * signature(state.makeUp).pages + 1;
 
 /** Has anything at all been printed on the sheet that is on the bed? */
 const printedSomething = () => view.buffers !== null || view.forms[0] !== null || view.forms[1] !== null;
@@ -215,7 +233,8 @@ const printedSomething = () => view.buffers !== null || view.forms[0] !== null |
  */
 function foldable() {
   return madeUp() && view.forms[0] !== null && view.forms[1] !== null
-    && view.item !== null && view.item.makeUp === state.makeUp && sameSetting(view.item.recipe);
+    && view.item !== null && view.item.makeUp === state.makeUp
+    && (view.item.sheet ?? 0) === state.sheet && sameSetting(view.item.recipe);
 }
 
 /** Is the bed showing a folded book rather than a flat sheet? */
@@ -246,8 +265,17 @@ function fitNote() {
       + 'blank paper: a compositor sets a full forme, and this one has run out of copy. Choose the '
       + 'printer\u2019s notes, paste in more, or choose a smaller fold.';
   }
-  return `${sheet}. Your copy runs to ${word(have)}, which is more than one sheet holds: this one carries `
-    + `the first ${p.pages}, and the rest waits for a second sheet this press does not have.`;
+  const last = Math.min(have, (state.sheet + 1) * p.pages);
+  const first = firstFolio();
+  // The last sheet of a work is never full, and a compositor fills the chase anyway: the
+  // cells beyond the copy print paper and go into the binding. Worth saying, because it is
+  // what the bed is showing and the one thing the arithmetic would otherwise skip.
+  const blanks = (state.sheet + 1) * p.pages - last;
+  return `${sheet}. Your copy runs to ${word(have)}, which is ${sheetCount()} sheet`
+    + `${sheetCount() === 1 ? '' : 's'}: this one carries `
+    + `${first === last ? `page ${first}` : `pages ${first} to ${last}`}`
+    + (blanks > 0 ? `, and the other ${word(blanks)} of it ${blanks === 1 ? 'prints' : 'print'}`
+      + ' blank paper, as the last sheet of every work does.' : '.');
 }
 
 /** What the bed is a picture of, in layout px: one leaf, or a sheet of leaves. */
@@ -316,6 +344,10 @@ function load() {
   }
   if (Array.isArray(data.run)) {
     run = data.run.filter((i) => i && i.recipe && typeof i.recipe.text === 'string').slice(0, RUN_LIMIT);
+    // The rack comes back; the sheet counter has to come back with it, or the next sheet
+    // laid on the bed would be given a number the rack has already used and the day's
+    // account would quietly count two pieces of paper as one.
+    for (const item of run) lastPaper = Math.max(lastPaper, item.paper ?? 0);
   }
 }
 
@@ -325,6 +357,7 @@ function relayout() {
   counters.relayout++;
   geom = layout({ text: state.text, sizePt: state.size, leadPt: state.lead, measurePica: state.measure });
   state.page = Math.max(0, Math.min(state.page, geom.pages.length - 1));
+  state.sheet = Math.max(0, Math.min(state.sheet, sheetCount() - 1));
   if (state.leaf >= plan().pages) state.leaf = plan().pages - 1;
   paintPager();
 
@@ -473,13 +506,14 @@ function paintBed() {
 function paintPager() {
   const p = plan();
   if (reading()) {
-    els.pageLabel.textContent = `page ${state.leaf + 1} of ${p.pages} \u00b7 folded`;
+    els.pageLabel.textContent = `folded \u00b7 page ${p.order[state.leaf].number} of ${geom.pages.length}`;
     els.prevPage.disabled = state.leaf === 0;
     els.nextPage.disabled = state.leaf >= p.pages - 1;
   } else if (madeUp()) {
-    els.pageLabel.textContent = `forme ${state.forme + 1} of 2 \u00b7 pages ${p.sides[state.forme].map((x) => x.number).sort((a, b) => a - b).join(', ')}`;
-    els.prevPage.disabled = state.forme === 0;
-    els.nextPage.disabled = state.forme === 1;
+    const quire = sheetCount() > 1 ? `sheet ${state.sheet + 1} of ${sheetCount()} \u00b7 ` : '';
+    els.pageLabel.textContent = `${quire}forme ${state.forme + 1} of 2 \u00b7 pages ${p.sides[state.forme].map((x) => x.number).sort((a, b) => a - b).join(', ')}`;
+    els.prevPage.disabled = state.sheet === 0 && state.forme === 0;
+    els.nextPage.disabled = state.sheet === sheetCount() - 1 && state.forme === 1;
   } else {
     els.pageLabel.textContent = `page ${state.page + 1} of ${geom.pages.length}`;
     els.prevPage.disabled = state.page === 0;
@@ -506,8 +540,23 @@ function stepPager(delta) {
     state.leaf = Math.max(0, Math.min(plan().pages - 1, state.leaf + delta));
     paintBed(); paintPager(); readout(shown());
   } else if (madeUp()) {
-    state.forme = Math.max(0, Math.min(1, state.forme + delta));
-    paintBed(); paintPager(); readout(shown());
+    // The formes go on the press one after another: both sides of one sheet, then the
+    // next sheet and a different chase. Stepping across that boundary is not turning the
+    // same paper over -- it is a new quire, with nothing printed on it yet -- so what was
+    // printed is put away and the bed goes back to blank paper.
+    const at = Math.max(0, Math.min(sheetCount() * 2 - 1, (state.sheet * 2 + state.forme) + delta));
+    const sheet = Math.floor(at / 2);
+    if (sheet !== state.sheet) {
+      state.sheet = sheet;
+      state.folded = false; state.leaf = 0;
+      view = { item: null, buffers: null, metrics: view.metrics, forms: [null, null] };
+    }
+    state.forme = at % 2;
+    paintBed(); paintPager();
+    // The readout measures the sheet on the bed, so it has one rule here and no need for
+    // two: a bed with nothing printed on it -- a fresh quire, or a forme nobody has pulled
+    // -- is dashes, whether the last arrow changed the sheet or not.
+    if (view.item === null) clearReadout(); else readout(shown());
   } else {
     state.page = Math.max(0, Math.min(geom.pages.length - 1, state.page + delta));
     relayout();
@@ -533,7 +582,14 @@ function bedSummary() {
   }
   if (reading()) {
     const p = plan();
-    return [`page ${state.leaf + 1} of ${p.pages}, folded from ${p.short} sheet \u2014 ${state.leaf % 2 === 0 ? 'the front of a leaf' : 'the back of the same leaf'}`, ''];
+    // A folded sheet is one quire, and a book is several, so the reading runs out before
+    // the copy does. The arrow stopping is then correct, and correct things that look
+    // broken still have to be explained: this says where the rest of the book is and how
+    // to reach it, rather than leaving the last leaf of a quire as a dead end.
+    const onward = state.leaf >= p.pages - 1 && state.sheet + 1 < sheetCount()
+      ? ` \u2014 this quire ends here. Open it flat, and the arrow takes you on to sheet ${state.sheet + 2}.`
+      : '';
+    return [`page ${p.order[state.leaf].number} of ${geom.pages.length}, folded from ${p.short} sheet \u2014 ${state.leaf % 2 === 0 ? 'the front of a leaf' : 'the back of the same leaf'}${onward}`, ''];
   }
   // The fault line first, always. Everything below this point is the press talking about
   // its own routine -- turn the sheet, fold it, work the balls -- and none of it is
@@ -623,6 +679,11 @@ async function pullImpression() {
     }
   }
 
+  // Which piece of paper is on the bed. A made-up sheet is pulled twice and the second
+  // forme goes on the same leaf turned over, so a new sheet begins exactly where the press
+  // lays a fresh one down: on a bed with nothing printed on it yet. The day's account
+  // counts these, and nothing else gives it a right to.
+  const paper = made && (view.forms[0] !== null || view.forms[1] !== null) ? lastPaper : ++lastPaper;
   const res = made
     ? printForme({ geom, makeUp: state.makeUp, placements: plan().sides[state.forme], recipe })
     : pull({ geom, pageIndex: state.page, recipe, ghost });
@@ -636,7 +697,7 @@ async function pullImpression() {
     report: res.report, bite: model.bite, setOff: model.setOff,
     w: res.w, h: res.h, ghosted: made ? false : ghostPeak > READABLE, ghostPeak,
     wetUntil: Date.now() + DRY_MS,
-    makeUp: state.makeUp, formSide: made ? state.forme : null,
+    makeUp: state.makeUp, sheet: state.sheet, formSide: made ? state.forme : null, paper,
   };
   run.unshift(item);
   if (run.length > RUN_LIMIT) run.length = RUN_LIMIT;
@@ -700,6 +761,11 @@ const pct = (v) => `${Math.round(v * 100)}%`;
  * copies of the same four thresholds kept in step by hand.
  */
 const GRADE = { SHORT: 'short ink', FOUL: 'foul', PALE: 'pale', SETOFF: 'set-off', CLEAN: 'clean' };
+// What "the foulest forme" means, since the faults are different complaints rather than
+// lengths. The shop's own order of regret: a sheet that has lost its thin strokes is
+// worse than one whose whites are dirty, and both are worse than a sheet that is merely
+// grey; set-off is last because it marks a print that is otherwise sound.
+const WORST = [GRADE.SHORT, GRADE.FOUL, GRADE.PALE, GRADE.SETOFF, GRADE.CLEAN];
 
 function grade(item) {
   const r = item.report;
@@ -815,10 +881,25 @@ function shopRow(row, bar, num, have, want, kind) {
  */
 function paintDay() {
   if (run.length === 0) { els.dayline.hidden = true; return; }
+  // A printer's day is told in sheets of paper, not in pulls: a quarter sheet is two
+  // formes and one leaf, and saying "4 sheets" over two of them is the kind of number a
+  // press should be least able to invent. So the tally groups the run by the sheet each
+  // impression was pulled on, and a sheet is only as good as its foulest forme.
+  const bySheet = new Map();
+  for (const item of run) {
+    const key = item.paper ?? item.id;
+    const g = grade(item);
+    const seen = bySheet.get(key);
+    bySheet.set(key, seen === undefined ? g : WORST.indexOf(g) < WORST.indexOf(seen) ? g : seen);
+  }
   const tally = new Map();
-  for (const item of run) tally.set(grade(item), (tally.get(grade(item)) ?? 0) + 1);
+  for (const g of bySheet.values()) tally.set(g, (tally.get(g) ?? 0) + 1);
   const parts = [...tally].map(([kind, n]) => `<b>${n}</b> ${kind}`);
-  els.dayline.innerHTML = `Today: ${run.length} sheet${run.length === 1 ? '' : 's'} &mdash; ${parts.join(', ')}.`;
+  const sheets = bySheet.size;
+  // A leaf is one pull, so the formes only need naming when there are more of them than
+  // there was paper; on a day of single leaves this says exactly what it said before.
+  const formes = run.length > sheets ? `, ${run.length} formes` : '';
+  els.dayline.innerHTML = `Today: ${sheets} sheet${sheets === 1 ? '' : 's'}${formes} &mdash; ${parts.join(', ')}.`;
   els.dayline.hidden = false;
 }
 
@@ -1004,7 +1085,8 @@ function renderPlanThumb(canvas, item, cssW, cssH) {
   ctx.lineWidth = Math.max(1, dw / 220);
   for (let c = 1; c < grid.cols; c++) { ctx.beginPath(); ctx.moveTo(c * cw, 0); ctx.lineTo(c * cw, dh); ctx.stroke(); }
   for (let r = 1; r < grid.rows; r++) { ctx.beginPath(); ctx.moveTo(0, r * ch); ctx.lineTo(dw, r * ch); ctx.stroke(); }
-  const places = impose({ makeUp: item.makeUp, pages: [] }).sides[item.formSide ?? 0];
+  const places = impose({ makeUp: item.makeUp, pages: [], first: (item.sheet ?? 0) * signature(item.makeUp).pages + 1 })
+    .sides[item.formSide ?? 0];
   ctx.fillStyle = '#4a3a26';
   ctx.font = `${Math.max(9, Math.round(ch / 3.4))}px ${FACE}`;
   ctx.textAlign = 'center';
@@ -1020,6 +1102,7 @@ function inspect(item, card) {
   // the make-up was still whatever was chosen last would show one thing and call it
   // another.
   state.makeUp = item.makeUp ?? 'leaf';
+  state.sheet = item.sheet ?? 0;
   state.folded = false;
   state.leaf = 0;
   const g = layout({
@@ -1028,7 +1111,7 @@ function inspect(item, card) {
   const m = bedMetrics();
   if ((item.makeUp ?? 'leaf') !== 'leaf') {
     const side = item.formSide ?? 0;
-    const p = impose({ makeUp: item.makeUp, pages: g.pages });
+    const p = impose({ makeUp: item.makeUp, pages: g.pages, first: (item.sheet ?? 0) * signature(item.makeUp).pages + 1 });
     const forme = printForme({ geom: g, makeUp: item.makeUp, placements: p.sides[side], recipe: item.recipe });
     view = { item, buffers: null, metrics: m, forms: [null, null] };
     view.forms[side] = forme;
@@ -1139,7 +1222,7 @@ function init() {
     paintBed(); paintPager(); readout(shown());
     if (state.folded) {
       const p = plan();
-      verdict('Folded', `The sheet is a ${p.short}: ${p.leaves} leaves, ${p.pages} pages, reading ${p.reading[0]} to ${p.reading[p.pages - 1]}. The pages came out of that order because the forme was set for it -- turn the leaf with the arrows.`);
+      verdict('Folded', `The sheet is ${p.short}: ${p.leaves} leaves, ${p.pages} pages, reading ${p.reading[0]} to ${p.reading[p.pages - 1]}. The pages came out of that order because the forme was set for it -- turn the leaf with the arrows.`);
     }
     save();
   });
@@ -1152,7 +1235,7 @@ function init() {
     const next = button.dataset.makeup;
     if (next === state.makeUp) return;
     state.makeUp = next;
-    state.forme = 0; state.folded = false; state.leaf = 0;
+    state.sheet = 0; state.forme = 0; state.folded = false; state.leaf = 0;
     view = { item: null, buffers: null, metrics: view.metrics, forms: [null, null] };
     syncControls(); paintPager(); paintBed(); clearReadout(); save();
   });
@@ -1217,7 +1300,8 @@ function init() {
     // the bed is currently showing. Checks ask this rather than reading pixels, because
     // "which pages are on this forme" is a fact about the press, not about the screen.
     sheet: () => ({
-      makeUp: state.makeUp, forme: state.forme, folded: state.folded, leaf: state.leaf,
+      makeUp: state.makeUp, sheet: state.sheet, sheets: sheetCount(), forme: state.forme,
+      folded: state.folded, leaf: state.leaf, book: geom.pages.length,
       foldable: foldable(),
       plan: plan().sides.map((s) => s.map((x) => ({ number: x.number, col: x.col, row: x.row, turn: x.turn }))),
       printed: view.forms.map((f) => (f === null ? null : { pages: f.printed.map((x) => x.number), inked: f.report.inked, coverage: f.coverage })),

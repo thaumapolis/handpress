@@ -427,16 +427,25 @@ async function checkImpose(page, viewport) {
     document.querySelector(`#makeUp button[data-makeup="${k}"]`).click();
   }, m);
 
-  // A made-up chase holds more copy than the default excerpt: an octavo sheet is sixteen
-  // pages, and a press given four prints twelve cells of blank paper. That is the press
-  // behaving correctly -- and it would make every claim below about the *sheet* a claim
-  // about emptiness, so the check sets a quire's worth of copy first and puts the
-  // original back at the end.
-  const shortCopy = await page.evaluate(() => {
+  // A made-up chase holds more copy than the default excerpt, and a press given two pages
+  // of an octavo's sixteen prints fourteen cells of blank paper. That is the press
+  // behaving correctly -- but it would make every claim below about the *sheet* a claim
+  // about emptiness. So these checks run on the press's own notes, which run to nine
+  // folios, doubled to seventeen: enough to fill one sheet, and then a sheet, and then a
+  // page of a third -- which is the copy that makes the multi-sheet claims at the end
+  // possible as well as the single-sheet ones here. The notes go in through the chip,
+  // because that is what a visitor presses, and the original copy comes back at the end.
+  const firstCopy = await page.evaluate(() => {
     const text = document.getElementById('copy').value;
-    window.handpress.set({ text: text.repeat(12) });
+    [...document.querySelectorAll('#presets button')].find((b) => b.textContent.includes('A printer')).click();
     return text;
   });
+  await page.waitForTimeout(250);
+  const notes = await page.evaluate(() => document.getElementById('copy').value);
+  await page.evaluate((text) => window.handpress.set({ text: `${text}
+
+${text}` }), notes);
+  await page.waitForTimeout(300);
 
   const chips = await page.evaluate(() => [...document.querySelectorAll('#makeUp button')]
     .map((b) => b.getBoundingClientRect().height));
@@ -456,6 +465,9 @@ async function checkImpose(page, viewport) {
   const label0 = (await page.evaluate(layout)).label;
   check(`${tag}: the bed says which forme is on the press, and what is on it`,
     /forme 1 of 2 . pages 2, 3, 6, 7/.test(label0), label0);
+  const fit0 = await page.evaluate(() => document.getElementById('makeUpNote').textContent);
+  check(`${tag}: and the note counts the sheets the copy needs, naming this one's folios`,
+    /runs to 17 pages, which is 3 sheets: this one carries pages 1 to 8/.test(fit0), fit0);
 
   // A folio stretches the bed sideways: two leaves of type side by side is a wider
   // sheet than a leaf, and the bed has to show that rather than pretend otherwise.
@@ -553,7 +565,7 @@ async function checkImpose(page, viewport) {
   const folded = await page.evaluate(layout);
   const book = await sheetPlan();
   check(`${tag}: folded, the bed reads a book rather than a sheet`,
-    /page 1 of \d+ . folded/.test(folded.label) && book.folded === true, folded.label);
+    folded.label === `folded \u00b7 page 1 of ${book.book}` && book.folded === true, folded.label);
   const foldedHint = folded.hint;
   await page.click('#nextPage');
   await page.waitForTimeout(200);
@@ -568,18 +580,95 @@ async function checkImpose(page, viewport) {
   check(`${tag}: a folded leaf is shown at the size of a leaf, not of a sheet`,
     bookBox.h > bookBox.w, `${bookBox.w}x${bookBox.h}`);
 
-  // Back the way we found it, so the checks that follow see the press they expect.
+  // A folded sheet is a quire and the copy is longer than a quire, so the reading runs
+  // out at page eight of seventeen. Stopping there is correct, and correct things that
+  // look broken still have to be explained: the app has to say where the rest of the book
+  // is, and then let you get to it.
+  // Walk the quire the way a reader does, and stop where the press stops them: the leaf
+  // count of the sheet, not of the book.
+  for (;;) {
+    if (await page.evaluate(() => document.getElementById('nextPage').disabled)) break;
+    await page.click('#nextPage');
+    await page.waitForTimeout(90);
+  }
+  const lastLeaf = await page.evaluate(layout);
+  check(`${tag}: the quire ends at page eight and says where the rest of the book is`,
+    /page 8 of 17/.test(lastLeaf.label) && /quire ends here/.test(lastLeaf.hint)
+    && /on to sheet 2/.test(lastLeaf.hint), `${lastLeaf.label} | ${lastLeaf.hint}`);
+  const stuck = await page.evaluate(() => document.getElementById('nextPage').disabled);
+  check(`${tag}: and a folded quire does not read on into a sheet nobody has printed`,
+    stuck === true, String(stuck));
+
+  // More than one sheet. Open the quire flat, step on, and the second sheet is the same
+  // fold carrying the next eight folios: a press that has run out of copy and a press
+  // that is halfway through a book are not the same situation, and the bed has to know
+  // which one it is showing.
   await page.click('#fold');
+  await page.waitForTimeout(200);
+  await page.click('#nextPage');
+  await page.waitForTimeout(250);
+  const nextQuire = await page.evaluate(layout);
+  const moved = await sheetPlan();
+  check(`${tag}: one more arrow starts the next quire, carrying the next eight folios`,
+    /sheet 2 of 3 . forme 1 of 2 . pages 10, 11, 14, 15/.test(nextQuire.label), nextQuire.label);
+  const second = moved.plan.map((side) => side.map((x) => x.number).sort((a, b) => a - b).join(','));
+  check(`${tag}: the second sheet is the first sheet's fold with every folio moved on by eight`,
+    second[0] === '10,11,14,15' && second[1] === '9,12,13,16', second.join(' | '));
+  check(`${tag}: and a quire nobody has printed cannot be folded`,
+    (await foldState()).disabled === true && moved.printed.every((f) => f === null),
+    JSON.stringify(moved.printed));
+
+  // The rack keeps every forme, but the day is told in paper: two formes of one quarter
+  // sheet are one sheet, and a line that counted the pulls would overstate what left the
+  // shop. So the formes have to be named, and the two counts have to add up separately.
+  const day = await page.evaluate(layout);
+  const daySheets = Number(day.day.match(/Today: (\d+) sheets?/)[1]);
+  const dayFormes = day.day.match(/, (\d+) formes/);
+  check(`${tag}: the day counts sheets of paper, and names the formes they were pulled as`,
+    daySheets < day.cards && dayFormes !== null && Number(dayFormes[1]) === day.cards
+    && tallied(day.day) === daySheets, `${day.day.trim()} against ${day.cards} cards`);
+
+  // Step on to the other side of a sheet nobody has printed, then back. A fresh quire has
+  // no measurement to make, and an arrow inside it must not strand the readout on one.
+  await page.click('#nextPage');
   await page.waitForTimeout(150);
+  const unprinted = await page.evaluate(() => ({
+    label: document.getElementById('pageLabel').textContent,
+    landed: document.getElementById('rLanded').textContent.trim(),
+  }));
+  await page.click('#prevPage');
+  await page.waitForTimeout(150);
+  check(`${tag}: an unprinted forme has nothing to measure, so the readout is dashes`,
+    /sheet 2 of 3 . forme 2 of 2/.test(unprinted.label) && unprinted.landed === '\u2014',
+    `${unprinted.label} | ${unprinted.landed}`);
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForTimeout(700);
+  const quire2 = (await sheetPlan()).printed[0];
+  check(`${tag}: the second sheet prints its own four pages, not the first four again`,
+    quire2 !== null && [...quire2.pages].sort((a, b) => a - b).join(',') === '10,11,14,15',
+    JSON.stringify(quire2 && quire2.pages));
+
+  // The last sheet of a work is the awkward one. Two arrows, no pulling needed, and the
+  // note has to own up to the seven cells that will print nothing.
+  await page.click('#nextPage');
+  await page.waitForTimeout(180);
+  await page.click('#nextPage');
+  await page.waitForTimeout(180);
+  const tail = await page.evaluate(() => document.getElementById('makeUpNote').textContent);
+  check(`${tag}: the last sheet names the one folio it carries, and the blanks with it`,
+    /carries page 17, and the other 7 pages of it print blank paper/.test(tail), tail);
+
+  // Back the way we found it, so the checks that follow see the press they expect.
   await choose('leaf');
   await page.waitForTimeout(150);
-  await page.evaluate((text) => window.handpress.set({ text }), shortCopy);
+  await page.evaluate((text) => window.handpress.set({ text }), firstCopy);
   await page.waitForTimeout(150);
   // ...and with a sheet on the bed, because every check after this one starts from a
   // press that has printed something.
   await page.evaluate(() => window.handpress.pull());
   await page.waitForTimeout(650);
 }
+
 
 async function checkVerso(page, viewport) {
   const tag = viewport.name;
