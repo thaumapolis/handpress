@@ -4,8 +4,9 @@
  * The claims on the screen are the test list: that the galley shows a setting and the
  * sheet shows paper until something is pulled; that pulling puts ink on the sheet and
  * says so in a printer's words; that the three numbers in the readout are measured off
- * the print rather than read back off the dials; that cutting the ink back costs the
- * sheet dearer than a full charge; that turning the sheet over really shows the back;
+ * the print rather than read back off the dials; that the shop spends ink as it prints
+ * and says so where you can act on it; that cutting the ink back costs the sheet dearer
+ * than a full charge; that turning the sheet over really shows the back;
  * that the copy paginates and the folio follows; and that on a phone none of the loop
  * is more than a flick from the sheet.
  *
@@ -64,6 +65,23 @@ const STATES = {
   foul: { pull: true, recipe: { ink: 0.95, pressure: 0.9, damp: 0.9 } },
 };
 
+/**
+ * Ask for a recipe, and put the shop in the state that asking for it implies.
+ *
+ * `set` alone moves the controls and nothing else: a sheet still prints with the ink on
+ * the balls, which is the whole mechanic, and it is also exactly what a test would get
+ * silently wrong by setting the ink and expecting the ink. Every scenario that means
+ * "print at this ink" comes through here instead. The clicks that carry ink from the
+ * slate to the balls -- the way a visitor does it -- are checked in their own right by
+ * checkShop, so nothing here stands in for a control that is not tested.
+ */
+async function rig(page, recipe) {
+  await page.evaluate((r) => {
+    window.handpress.set(r);
+    window.handpress.setShop({ charge: r.ink, wet: r.damp });
+  }, recipe);
+}
+
 async function openPage(browser, viewport) {
   const ctx = await browser.newContext({
     viewport: { width: viewport.width, height: viewport.height },
@@ -118,13 +136,14 @@ function layout() {
   };
   return {
     panels: ['.press', '.stick', '.ink'].map(boxOf),
-    targets: ['#pull', '#flip', '#prevPage', '#nextPage', '#presets button'].map((s) => {
+    targets: ['#pull', '#flip', '#prevPage', '#nextPage', '#presets button',
+      '#beatInk', '#wetPile', '#recast'].map((s) => {
       const el = document.querySelector(s);
       const r = el.getBoundingClientRect();
       return { s, w: Math.round(r.width), h: Math.round(r.height) };
     }),
     sheet: boxOf('#sheet'),
-    pull: boxOf('#pull'), proof: boxOf('#proof'),
+    pull: boxOf('#pull'), proof: boxOf('#proof'), shopRow: boxOf('#rowBalls'),
     order: [...document.querySelectorAll('main > section')].map((el) => el.className.replace('panel ', '')),
     overflow: {
       x: document.documentElement.scrollWidth - window.innerWidth,
@@ -134,6 +153,15 @@ function layout() {
     verdict: document.getElementById('verdict').textContent,
     hint: document.getElementById('bedHint').textContent,
     cards: document.querySelectorAll('.card').length,
+    day: document.getElementById('dayline').textContent,
+    shop: {
+      charge: window.handpress.shop().charge, wet: window.handpress.shop().wet,
+      aim: window.handpress.state.ink, dressed: window.handpress.state.damp,
+      ballsWant: document.getElementById('rowBalls').classList.contains('want'),
+      pileWant: document.getElementById('rowPile').classList.contains('want'),
+      beatable: !document.getElementById('beatInk').disabled,
+      said: document.getElementById('ballsN').textContent.trim(),
+    },
     readout: {
       landed: document.getElementById('rLanded').textContent,
       density: document.getElementById('rDensity').textContent,
@@ -144,6 +172,9 @@ function layout() {
 }
 
 const percent = (text) => Number((text.match(/(\d+)%/) ?? [0, -1])[1]);
+/** The counts in the day's account: everything after the dash, added up. */
+const tallied = (text) => [...text.split('\u2014').slice(1).join('').matchAll(/\d+/g)]
+  .reduce((n, m) => n + Number(m[0]), 0);
 const overlaps = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 
 async function checkFrame(page, viewport) {
@@ -163,6 +194,13 @@ async function checkFrame(page, viewport) {
   check(`${tag}: every panel is on the page`, offscreen.length === 0, JSON.stringify(offscreen));
   const small = l.targets.filter((b) => b.h < 38 || b.w < 38);
   check(`${tag}: every control is a touch target`, small.length === 0, JSON.stringify(small));
+  // Only here, because this is the one function that runs on a page nobody has pulled
+  // on yet: the shop is spent by a pull, so "the day opens in true" cannot be asked
+  // anywhere later without lying about what a first look shows.
+  check(`${tag}: the day opens with the press in true with what you asked for`,
+    l.shop.charge === l.shop.aim && l.shop.wet === l.shop.dressed
+    && !l.shop.ballsWant && !l.shop.pileWant && !l.shop.beatable,
+    `balls ${l.shop.charge.toFixed(2)} against slate ${l.shop.aim.toFixed(2)}`);
   // The claim the reorder buys: on a phone the ink comes straight after the press.
   if (viewport.width < 1000) {
     const inkPanel = l.panels.find((p) => p.id === '.ink');
@@ -170,6 +208,90 @@ async function checkFrame(page, viewport) {
     check(`${tag}: the ink is within reach of the sheet`, inkPanel.y0 < stick.y0,
       `ink at ${Math.round(inkPanel.y0)}, stick at ${Math.round(stick.y0)}`);
   }
+}
+
+/**
+ * The shop: what a pull costs, and what the printer can do back.
+ *
+ * This is the mechanic most likely to break quietly. If a sheet printed with the slider
+ * instead of the ink on the balls, every other claim in this file would still pass --
+ * the sheet would still darken, the numbers would still agree with the raster, the rack
+ * would still fill. So the assertions are about the *gap* between what is asked for and
+ * what the press has, and about which of the two the sheet answers to.
+ */
+async function checkShop(page, viewport) {
+  const tag = viewport.name;
+  // A press left too long between inkings. The checks before this one have already
+  // pulled, and the shop is the one state on the page that a pull changes, so the
+  // starting point is set rather than assumed: the balls at a little over a fifth of a
+  // charge, everything else left where it is.
+  await page.evaluate(() => {
+    window.handpress.set({ ink: 0.55, pressure: 0.5, damp: 0.35 });
+    window.handpress.setShop({ charge: 0.12, wet: 0.35 });
+  });
+  await page.waitForTimeout(150);
+  const short = await page.evaluate(layout);
+  check(`${tag}: a press short of ink admits it before you pull`,
+    short.shop.ballsWant && short.shop.beatable,
+    `balls ${short.shop.charge.toFixed(2)} against slate ${short.shop.aim.toFixed(2)}`);
+
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForTimeout(350);
+  const spent = await page.evaluate(layout);
+  const shortInk = (await page.evaluate(() => window.handpress.audit())).inked;
+  // Which fault it is depends on the platen and the pile -- a starved forme under a
+  // heavy screw on damp paper prints pale rather than breaking up -- so the claim is
+  // that the press calls the sheet a fault, not which word it uses for it.
+  check(`${tag}: and the sheet it prints is called a fault`, /short ink|pale/.test(spent.hint), spent.hint.slice(0, 58));
+  check(`${tag}: the verdict says whose fault that is, in numbers`,
+    /balls carried 0\.12 against the 0\.55/.test(spent.verdict), spent.verdict.slice(0, 96));
+  check(`${tag}: the pull spends what ink there was, and the row shows it`,
+    spent.shop.charge < 0.12 - 0.005 && spent.shop.said.includes(spent.shop.charge.toFixed(2)),
+    `0.12 to ${spent.shop.charge.toFixed(3)}, read out as ·${spent.shop.said}·`);
+  check(`${tag}: the rack keeps an account of the day, and it adds up`,
+    spent.day.startsWith('Today:') && tallied(spent.day) === spent.cards,
+    `${spent.day.trim()} against ${spent.cards} cards`);
+
+  // The verb has to be a real one: most of the way back in one go, never past the
+  // slate (you cannot lift more ink off a table than is lying on it), and worth doing.
+  await page.click('#beatInk');
+  const beat = await page.evaluate(layout);
+  check(`${tag}: working the balls brings them most of the way to the slate, and never past it`,
+    beat.shop.charge > 0.12 + (beat.shop.aim - 0.12) * 0.5 && beat.shop.charge <= beat.shop.aim + 1e-12,
+    `0.12 to ${beat.shop.charge.toFixed(2)} of ${beat.shop.aim.toFixed(2)}`);
+  await page.click('#beatInk');
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForTimeout(350);
+  const worked = await page.evaluate(() => window.handpress.audit());
+  check(`${tag}: and the same press, worked, puts the type on the sheet`,
+    worked.inked > shortInk + 0.15,
+    `${(shortInk * 100).toFixed(0)}% of the type landed short, ${(worked.inked * 100).toFixed(0)}% after working`);
+
+  // The honesty of the whole interface, in one assertion: a sheet prints with the ink
+  // the press has, so moving the ink you *want* must change nothing until something
+  // carries the ink across -- and the shop must say the two are out of true meanwhile.
+  const carried = (await page.evaluate(layout)).shop.charge;
+  await page.evaluate(() => window.handpress.set({ ink: 0.2 }));
+  const asked = await page.evaluate(layout);
+  check(`${tag}: the slate is not the ink -- asking for less changes no recipe`,
+    Math.abs(asked.shop.charge - carried) < 1e-12, `recipe still prints ${asked.shop.charge.toFixed(2)}`);
+  check(`${tag}: and the shop admits the two disagree`, asked.shop.ballsWant);
+  await page.evaluate(() => window.handpress.set({ ink: 0.55 }));
+
+  // The pile, the slowest thing in the shop, on the same terms.
+  await page.evaluate(() => window.handpress.setShop({ wet: 0.05 }));
+  await page.click('#wetPile');
+  const wet = await page.evaluate(layout);
+  check(`${tag}: the cloth brings the pile back to what it was dressed to`,
+    wet.shop.wet > 0.05 + (wet.shop.dressed - 0.05) * 0.8 && wet.shop.wet <= wet.shop.dressed + 1e-12,
+    `0.05 to ${wet.shop.wet.toFixed(2)} of ${wet.shop.dressed.toFixed(2)}`);
+
+  await rig(page, { ink: 0.55, pressure: 0.5, damp: 0.35 });
+  // Clicking a control scrolls it into view. The cockpit checks are in document
+  // coordinates, so a check that clicked something three screens down would report a
+  // press bar below the fold that a visitor, who never scrolled, would never see.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(150);
 }
 
 async function checkPull(page, viewport) {
@@ -207,11 +329,11 @@ async function checkPull(page, viewport) {
 
 async function checkInk(page, viewport) {
   const tag = viewport.name;
-  await page.evaluate(() => window.handpress.set({ ink: 0.55, pressure: 0.5, damp: 0.35 }));
+  await rig(page, { ink: 0.55, pressure: 0.5, damp: 0.35 });
   await page.evaluate(() => window.handpress.pull());
   await page.waitForTimeout(300);
   const good = await page.evaluate(() => window.handpress.audit());
-  await page.evaluate(() => window.handpress.set({ ink: 0.1, pressure: 0.45, damp: 0.2 }));
+  await rig(page, { ink: 0.1, pressure: 0.45, damp: 0.2 });
   await page.evaluate(() => window.handpress.pull());
   await page.waitForTimeout(300);
   const short = await page.evaluate(() => window.handpress.audit());
@@ -219,13 +341,13 @@ async function checkInk(page, viewport) {
     short.inked < good.inked - 0.15, `${(good.inked * 100).toFixed(0)}% then ${(short.inked * 100).toFixed(0)}%`);
   check(`${tag}: and it is called short ink`, /short ink/i.test(await page.evaluate(() => document.getElementById('bedHint').textContent)));
 
-  await page.evaluate(() => window.handpress.set({ ink: 0.95, pressure: 0.9, damp: 0.9 }));
+  await rig(page, { ink: 0.95, pressure: 0.9, damp: 0.9 });
   await page.evaluate(() => window.handpress.pull());
   await page.waitForTimeout(300);
   const foul = await page.evaluate(() => window.handpress.audit());
   check(`${tag}: over-ink closes the whites the type shuts in`, foul.fouled > 0.3,
     `${(foul.fouled * 100).toFixed(0)}% of counters fouled`);
-  await page.evaluate(() => window.handpress.set({ ink: 0.55, pressure: 0.5, damp: 0.35 }));
+  await rig(page, { ink: 0.55, pressure: 0.5, damp: 0.35 });
 }
 
 async function checkVerso(page, viewport) {
@@ -281,8 +403,16 @@ async function checkCockpit(page, viewport) {
   const ink = l.panels.find((p) => p.id === '.ink');
   check(`${tag}: the bench sits beside the sheet, not under it`, ink.y0 < l.sheet.y1,
     `ink top ${Math.round(ink.y0)}, paper bottom ${Math.round(l.sheet.y1)}`);
-  check(`${tag}: the proof shares the screen with the sliders`, l.proof.y0 < fold && l.proof.y1 > 0,
-    `proof ${Math.round(l.proof.y0)}-${Math.round(l.proof.y1)}`);
+  // What has to be on the screen is the state of the press: it is the thing that
+  // changes while you work, and the only place that says the balls have run short.
+  // The magnified word cannot also fit -- 390 px of height holds the sheet, three
+  // sliders and three rows at 40 px a touch, or it holds the strip, and a control
+  // smaller than a finger is not on offer -- so the strip sits below the rows instead.
+  // Where it sits is then the contract, so it is asserted rather than left to the eye.
+  check(`${tag}: the state of the press is on the first screen`, l.shopRow.y0 < fold && l.shopRow.y1 > 0,
+    `balls row ${Math.round(l.shopRow.y0)}-${Math.round(l.shopRow.y1)} in ${fold} px`);
+  check(`${tag}: the proof comes after the state, not before it`, l.proof.y0 > l.shopRow.y1,
+    `proof top ${Math.round(l.proof.y0)}, state bottom ${Math.round(l.shopRow.y1)}`);
 }
 
 async function checkLeading(page, viewport) {
@@ -333,7 +463,7 @@ async function checkResize(ctx, page, viewport) {
 
 async function captureGolden(page, viewport, name) {
   const state = STATES[name];
-  if (Object.keys(state.recipe ?? {}).length > 0) await page.evaluate((s) => window.handpress.set(s), state.recipe);
+  if (state.recipe) await rig(page, state.recipe);
   if (state.pull) {
     await page.evaluate(() => window.handpress.pull());
     await page.waitForTimeout(650);
@@ -369,6 +499,7 @@ for (const viewport of VIEWPORTS) {
   check(`${viewport.name}: the page runs clean`, problems.length === 0, problems.join(' | '));
   await checkFrame(page, viewport);
   await checkPull(page, viewport);
+  await checkShop(page, viewport);
   if (viewport.name === 'phone-landscape') {
     await checkCockpit(page, viewport);
   } else {

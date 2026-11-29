@@ -74,6 +74,11 @@ if (pose.chip) {
 }
 await page.evaluate((recipe) => {
   window.handpress.set(recipe);
+  // The pose is a claim about the whole press, not only about the controls: a picture
+  // of a "pale" sheet has to be a sheet printed by balls that were actually short, so
+  // the state of the shop is posed with the settings. Set the controls alone and the
+  // sheet would print with whatever the balls were carrying when the page opened.
+  window.handpress.setShop({ charge: recipe.ink, wet: recipe.damp });
   window.handpress.pull();
 }, pose.recipe);
 if (pose.bare) {

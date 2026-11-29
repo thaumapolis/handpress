@@ -116,6 +116,10 @@ canvas.sheet{background:var(--paper);border-radius:2px;
 .hint.good{color:var(--sage)}
 .hint.bad{color:var(--rust)}
 .pager button:disabled,.ghost:disabled{opacity:.5;cursor:default;color:#8d7c67}
+/* The shop's actions are disabled whenever the press is already in true, which is most
+ * of the time until you have pulled a few sheets. Kept legible on purpose: three faded
+ * rectangles read as a panel that does nothing, and the verbs are the point of it. */
+.shop .ghost:disabled{opacity:.78;color:#a5947c}
 .ghost[aria-pressed=true]{border-color:#8a6a2c;background:#3a2c17;color:var(--brass)}
 
 .actions{display:flex;gap:9px;align-items:stretch;flex-wrap:wrap}
@@ -170,11 +174,30 @@ textarea#copy:focus-visible{outline:2px solid var(--brass);outline-offset:1px}
 .gauge .bar i{display:block;height:100%;background:linear-gradient(90deg,#8a6a2c,var(--brass))}
 .gauge .n{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
 canvas.proof{width:100%;height:74px;display:block;background:var(--paper);border-radius:6px;box-shadow:0 6px 18px -10px #000}
-.wear{display:flex;align-items:center;gap:9px;margin-top:11px;padding-top:11px;border-top:1px solid var(--hair)}
-.wear .bar{flex:1;height:6px;border-radius:3px;background:#3a3025;overflow:hidden}
-.wear .bar i{display:block;height:100%;background:linear-gradient(90deg,#6b5836,var(--rust))}
-.wear span{font-size:12px;color:var(--muted);white-space:nowrap}
-.wear button{min-height:32px}
+/*
+ * The shop: three states the press carries between pulls, each with the one action
+ * that puts it right. Rows rather than prose because the number is the thing you are
+ * watching, and because a row can say "this wants something" in colour without anybody
+ * having to write another sentence at you. The action sits on the same line as its
+ * number: a button that mends a thing you cannot see beside it is a guessing game.
+ */
+.shop{display:grid;gap:9px;margin-top:12px;padding-top:12px;border-top:1px solid var(--hair)}
+.shop .row{display:grid;gap:4px}
+.shop .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.shop .k{font-size:12.5px;color:#cbbca4;white-space:nowrap}
+.shop .n{margin-left:auto;font:600 12.5px var(--ui);color:#cbbca4;font-variant-numeric:tabular-nums;white-space:nowrap}
+.shop .bar{height:6px;border-radius:3px;background:#3a3025;overflow:hidden}
+.shop .bar i{display:block;height:100%;background:linear-gradient(90deg,#6b5836,var(--brass))}
+.shop .ghost{min-height:40px;padding:0 11px;font-size:12.5px}
+/* Out of true with what you asked for. The bar takes the colour the rest of the page
+ * already uses for a fault, so the eye finds it before the reading does. */
+.shop .row.want .bar i{background:linear-gradient(90deg,#8a4a2c,var(--rust))}
+.shop .row.want .n{color:var(--rust)}
+.shop .row.want .ghost{border-color:#8a6a2c;background:#3a2c17;color:var(--brass)}
+.shop .row[data-state=wear] .bar i{background:linear-gradient(90deg,#6b5836,var(--rust))}
+.shopnote{margin:0 0 4px;color:#8d7c67;font-size:12px}
+.dayline{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.dayline b{color:#d9cbb4;font-weight:600}
 
 /* drying rack */
 .rack h2{margin:0 0 3px;font:600 12px/1.4 var(--ui);letter-spacing:.13em;text-transform:uppercase;color:var(--brass)}
@@ -208,6 +231,17 @@ canvas.proof{width:100%;height:74px;display:block;background:var(--paper);border
   .ink{grid-column:2;grid-row:1}
   .stick{grid-column:1 / -1;grid-row:2}
   .ink > .why,.hint{display:none}
+  /* Three rows of state and the sentence that explains them are worth more here than
+   * the magnified word, which is a nicety: the rows are what tells you the press has
+   * run short. So the strip keeps its place below them and the note above them goes. */
+  .shopnote{display:none}
+  .shop .ghost{padding:0 8px;font-size:11.5px}
+  .shop .k,.shop .n{font-size:11.5px}
+  /* Twenty-six points bought back so the first row is *on* the screen rather than at
+   * the edge of it: the row's bar is the thing you read, and it was the part the fold
+   * fell across (measured: balls row ending at 380 of 390, its bar below). */
+  .ink .ctl{margin-bottom:5px}
+  .shop{margin-top:8px;padding-top:8px;gap:7px}
   /* The gauge's four numbers give way to the proof strip, which is the same information
    * as a thing you can see: the ink close enough to read, changing under a finger
    * before a sheet is wasted. On a screen this short one of the two has to go, and the
@@ -310,7 +344,7 @@ footer a{color:var(--brass)}
     <h2>Ink &amp; paper</h2>
     <p class="why">A leather ball charged with lamp black in linseed, a platen that comes down once per sheet, and paper wetted so it will take the film.</p>
     <div class="ctl">
-      <div class="lab"><span>Ink on the forme</span><output id="oInk">full-ish</output></div>
+      <div class="lab"><span>Ink on the slate</span><output id="oInk">full-ish</output></div>
       <input id="ink" type="range" min="0" max="1" step="0.01" value="0.55">
     </div>
     <div class="ctl">
@@ -318,25 +352,39 @@ footer a{color:var(--brass)}
       <input id="pressure" type="range" min="0" max="1" step="0.01" value="0.5">
     </div>
     <div class="ctl">
-      <div class="lab"><span>Damp of the paper</span><output id="oDamp">damp</output></div>
+      <div class="lab"><span>Damp of the pile</span><output id="oDamp">damp</output></div>
       <input id="damp" type="range" min="0" max="1" step="0.01" value="0.35">
     </div>
-    <div class="gauge" id="gauge" aria-hidden="true"></div>
-    <canvas class="proof" id="proof" role="img" aria-label="A proof of one word at the current ink settings"></canvas>
-    <p class="proofnote" id="proofNote"></p>
-    <div class="wear">
-      <span>Face worn</span>
-      <div class="bar"><i id="wearBar" style="width:0%"></i></div>
-      <button class="ghost" id="recast" type="button">new fount</button>
+    <div class="shop">
+      <p class="shopnote">The sliders are what you want. These three are what the shop has, and a sheet prints with these: ink comes off the balls as you pull, and the pile dries.</p>
+      <div class="row" id="rowBalls" data-state="charge" title="What the leather balls carry. Every pull lifts film off them onto the type, so it falls as the day goes on.">
+        <div class="top"><span class="k">On the balls</span><output class="n" id="ballsN">0.55 &middot; fair</output>
+          <button class="ghost" id="beatInk" type="button">work the balls</button></div>
+        <div class="bar"><i id="ballsBar" style="width:55%"></i></div>
+      </div>
+      <div class="row" id="rowPile" data-state="wet" title="The pile of paper, dressed with a wet cloth so it will take the film. It dries sheet by sheet.">
+        <div class="top"><span class="k">The pile</span><output class="n" id="pileN">0.35 &middot; damp</output>
+          <button class="ghost" id="wetPile" type="button">damp the paper</button></div>
+        <div class="bar"><i id="pileBar" style="width:35%"></i></div>
+      </div>
+      <div class="row" id="rowWear" data-state="wear" title="The face of the type, battered by use: a worn sort leaves less of itself behind. Only fresh metal puts this right.">
+        <div class="top"><span class="k">Face worn</span><output class="n" id="wearN">0.00 &middot; as cast</output>
+          <button class="ghost" id="recast" type="button">new fount</button></div>
+        <div class="bar"><i id="wearBar" style="width:0%"></i></div>
+      </div>
     </div>
+    <div class="gauge" id="gauge" aria-hidden="true"></div>
+    <canvas class="proof" id="proof" role="img"
+      aria-label="A proof of one word, printed as the shop stands right now"></canvas>
+    <p class="proofnote" id="proofNote"></p>
   </section>
 </main>
 
 <section class="how" aria-label="How to use this">
   <ol>
     <li><i>1</i><span><b>Set the type.</b> Write or choose some copy, then set the measure (how wide a line), the size of the type, and the leading (the lead strip laid between the lines). The galley below the stick shows the line breaks a compositor would get.</span></li>
-    <li><i>2</i><span><b>Judge the ink.</b> How much ink is on the forme, how hard the platen comes down, how damp the paper is. The proof strip prints a word as those settings would print it, before you waste a sheet.</span></li>
-    <li><i>3</i><span><b>Pull the impression.</b> The sheet goes down, the platen travels, and you get a sheet with a real print on it: front and back. Every pull wears the type a little, and a wet sheet marks the next one.</span></li>
+    <li><i>2</i><span><b>Work the shop.</b> You choose how much ink is on the slate, how hard the platen is screwed down, how wet the pile is dressed. Then look underneath at what the shop actually <i>has</i>: ink on the balls, damp in the pile, wear on the face. The proof strip prints a word as the shop stands this second, before you waste a sheet.</span></li>
+    <li><i>3</i><span><b>Pull, and see what it cost.</b> The platen travels and you get a real print, front and back &mdash; and the pull has spent something to get it. Ink came off the balls, the pile is a little drier, the type is a little battered. <b>Work the balls</b>, <b>damp the paper</b>, <b>new fount</b>: three ways to put the press right again, and the rack is the record of when you did not.</span></li>
   </ol>
   <details>
     <summary>What the print is made of — and what this model does not claim</summary>
@@ -351,7 +399,7 @@ footer a{color:var(--brass)}
 
 <section class="rack panel">
   <h2>Drying rack</h2>
-  <p id="rackNote">Every impression you pull goes up here. A green dot means the sheet is still wet: pull the next one too soon and it will take ink off this one.</p>
+  <p id="rackNote">Every impression you pull goes up here. A green dot means the sheet is still wet: pull the next one too soon and it will take ink off this one. <span class="dayline" id="dayline" hidden></span></p>
   <div class="shelves" id="shelves"><p class="empty" id="rackEmpty">Nothing printed yet.</p></div>
 </section>
 

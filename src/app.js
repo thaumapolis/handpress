@@ -14,12 +14,22 @@
  *   - A print is a function of its recipe, so nothing stores a picture: the run
  *     stores text and settings, and re-renders. The noise is hashed, not random, so
  *     a card redraws identically years later.
+ *   - And the recipe is the state of the *shop*, not the state of the sliders. The
+ *     controls say what the printer wants; shop.js says what the press has, and the
+ *     sheet answers to the second. That gap is the whole of the difficulty here, so it
+ *     is the one thing the interface must not blur: `state` holds the wishes, `shop`
+ *     holds the ink.
  */
 
 import { layout, pull, raster, typeField, paintSetting, dilateMax, FACE, PRINT_Q, PAPER_HEX } from './forme.js';
 import { DEFAULTS, printModel, printSheet, distanceField } from './press.js';
+import { IN_TRUE, OUT, afterPull, dampPile, needsWork, openShop, outOfTrue, workBalls } from './shop.js';
 
-const STORE_KEY = 'handpress.v1';
+const STORE_KEY = 'handpress.v2';
+// What one impression costs the face: the drag of the sheet off a printed forme, plus
+// as much again where the platen has driven the type into the paper.
+const WEAR_PER_PULL = 0.004;
+const WEAR_PER_BITE = 0.011;
 const DRY_MS = 45000;            // how long a sheet stays wet enough to mark the next
 const RUN_LIMIT = 24;            // sheets on the rack
 const THUMB_W = 72;              // css px, per card on the rack
@@ -74,15 +84,26 @@ const els = {
   sheet: $('sheet'), platen: $('platen'), bedHint: $('bedHint'), proofNote: $('proofNote'), bed: document.querySelector('.bed'),
   pull: $('pull'), flip: $('flip'), prevPage: $('prevPage'), nextPage: $('nextPage'), pageLabel: $('pageLabel'),
   rLanded: $('rLanded'), rDensity: $('rDensity'), rSilt: $('rSilt'), rBite: $('rBite'), verdict: $('verdict'),
-  wearBar: $('wearBar'), recast: $('recast'), shelves: $('shelves'), rackEmpty: $('rackEmpty'), foot: $('foot'),
+  rowBalls: $('rowBalls'), ballsBar: $('ballsBar'), ballsN: $('ballsN'), beatInk: $('beatInk'),
+  rowPile: $('rowPile'), pileBar: $('pileBar'), pileN: $('pileN'), wetPile: $('wetPile'),
+  rowWear: $('rowWear'), wearBar: $('wearBar'), wearN: $('wearN'), recast: $('recast'),
+  dayline: $('dayline'), shelves: $('shelves'), rackEmpty: $('rackEmpty'), foot: $('foot'),
 };
 
+/* What the printer has chosen. Every one of these is a control on the page. */
 const state = {
   text: PRESETS[0].text, preset: PRESETS[0].id,
   measure: 24, size: 12, lead: 2,
-  ink: DEFAULTS.ink, pressure: DEFAULTS.pressure, damp: DEFAULTS.damp, wear: 0,
+  ink: DEFAULTS.ink, pressure: DEFAULTS.pressure, damp: DEFAULTS.damp,
   page: 0, side: 'recto',
 };
+
+/*
+ * What the shop carries: the balls, the pile, the face. Three states that a pull
+ * spends and that only an action puts right again. Deliberately not in `state`,
+ * because `state` is what the sliders say, and the sliders are wishes.
+ */
+let shop = openShop(state);
 
 let geom = null;
 /** The sheet currently on the bed: either blank, or an impression with its buffers. */
@@ -96,16 +117,23 @@ const counters = { relayout: 0, bed: 0, proof: 0, pull: 0 };
 
 /* ------------------------------------------------------------------ recipe ---- */
 
+/*
+ * The recipe the next sheet would print with: the setting, and the shop's states.
+ * The slate and the pile travel with it -- the aims as they stood when the sheet was
+ * pulled -- so a sheet from an hour ago can still be asked whether it came off a press
+ * that was in true, without knowing what the sliders happen to say now.
+ */
 const recipeNow = () => ({
   text: state.text, measure: state.measure, size: state.size, lead: state.lead,
-  ink: state.ink, pressure: state.pressure, damp: state.damp, wear: state.wear, page: state.page,
+  ink: shop.charge, pressure: state.pressure, damp: shop.wet, wear: shop.wear,
+  slate: state.ink, pile: state.damp, page: state.page,
 });
-const recipeOf = (item) => item.recipe;
-// Wear is deliberately not compared: it is a condition of the press rather than a
-// choice about the sheet, and it advances every time you pull.
-const sameSettings = (a, b) => a.text === b.text && a.measure === b.measure && a.size === b.size
-  && a.lead === b.lead && Math.abs(a.ink - b.ink) < 1e-9 && Math.abs(a.pressure - b.pressure) < 1e-9
-  && Math.abs(a.damp - b.damp) < 1e-9 && a.page === b.page;
+// Whether the setting on the bed is still the setting in front of you. The shop's own
+// drift is deliberately left out: the balls give up ink after every pull, so a
+// comparison that included them would call every sheet stale the moment it was
+// printed, which is a message that teaches nobody anything.
+const sameSetting = (a) => a.text === state.text && a.measure === state.measure && a.size === state.size
+  && a.lead === state.lead && Math.abs(a.pressure - state.pressure) < 1e-9 && a.page === state.page;
 
 /* --------------------------------------------------------------- persistence -- */
 /* Storage is a convenience, not a dependency: an opaque-origin iframe is allowed to
@@ -114,7 +142,8 @@ const sameSettings = (a, b) => a.text === b.text && a.measure === b.measure && a
 function save() {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify({
-      state: { ...state }, run: run.slice(0, RUN_LIMIT).map((i) => ({ ...i, wetUntil: 0 })),
+      state: { ...state }, shop: { ...shop },
+      run: run.slice(0, RUN_LIMIT).map((i) => ({ ...i, wetUntil: 0 })),
     }));
   } catch { /* nowhere to keep it; carry on */ }
 }
@@ -127,6 +156,15 @@ function load() {
   try { data = JSON.parse(raw); } catch { return; }
   if (data && data.state) {
     for (const k of Object.keys(state)) if (typeof data.state[k] === typeof state[k]) state[k] = data.state[k];
+    // Wear lived in `state` before the shop was a thing of its own. A sitting saved
+    // under the old key keeps the fount it earned; the rest of the shop opens in true
+    // with the aim, because a press left overnight is not emptier than you left it,
+    // and pretending otherwise would punish a visitor for coming back.
+    const worn = typeof data.state.wear === 'number' ? data.state.wear : 0;
+    shop = openShop(state, worn);
+  }
+  if (data && data.shop && typeof data.shop.charge === 'number' && typeof data.shop.wet === 'number') {
+    shop = { ...shop, ...data.shop };
   }
   if (Array.isArray(data.run)) {
     run = data.run.filter((i) => i && i.recipe && typeof i.recipe.text === 'string').slice(0, RUN_LIMIT);
@@ -241,7 +279,7 @@ function paintBed() {
 function bedSummary() {
   if (!view.buffers) return ['tap the sheet, or press the bar, to pull an impression', ''];
   if (!view.item) return null;
-  if (!sameSettings(view.item.recipe, recipeNow())) {
+  if (!sameSetting(view.item.recipe)) {
     return ['this sheet was pulled with other settings \u2014 pull another to see them', ''];
   }
   return summary(view.item);
@@ -293,9 +331,17 @@ async function pullImpression() {
   run.unshift(item);
   if (run.length > RUN_LIMIT) run.length = RUN_LIMIT;
 
-  // The face wears, and a worn face leaves less behind. It is the one thing here that
-  // remembers what you have done, so it is deliberately slow.
-  state.wear = Math.min(1, state.wear + 0.004 + 0.011 * res.model.bite);
+  // The sheet is printed, so now it pays. Ink is conserved -- what is on paper is off
+  // the balls -- and the pile is one sheet thinner and a little drier. The order is the
+  // order of the press: the sheet met the charge it found, which is the recipe above,
+  // and the drain is what the *next* sheet will have to work with.
+  //
+  // How much the forme drank comes off the forme's own coverage field: a page of 8
+  // point offers more metal to the balls than a heading at 24, and empties them sooner.
+  const paid = afterPull(shop, coverageOf(res.ink8));
+  // The face wears too, and a worn face leaves less behind. It is the slowest thing in
+  // the shop, deliberately: a day's work should be legible on the fount, not ruin it.
+  shop = { ...paid, wear: Math.min(1, paid.wear + WEAR_PER_PULL + WEAR_PER_BITE * res.model.bite) };
 
   lastPrint = { a: Uint8Array.from(res.cover, (v) => Math.round(v * 255)), w: res.w, h: res.h, setOff: res.model.setOff, t: started };
   view = { item, buffers: { recto: res.recto, verso: res.verso, w: res.w, h: res.h }, metrics: m };
@@ -308,7 +354,10 @@ async function pullImpression() {
   paintBed();
   readout(item);
   addCard(item);
-  paintWear();
+  paintShop();
+  paintGauge();
+  paintProof();
+  paintDay();
   save();
 
   const wait = Math.max(0, 470 - (performance.now() - started));
@@ -322,14 +371,65 @@ async function pullImpression() {
 
 const pct = (v) => `${Math.round(v * 100)}%`;
 
+/**
+ * How much of the sheet the type covers, off the forme's own coverage field.
+ *
+ * Measured rather than estimated because the whole point of spending ink by area is
+ * that it should follow the setting: change the body from 12 to 24 point and this
+ * number moves, and so does how long the balls last.
+ */
+function coverageOf(ink8) {
+  let sum = 0;
+  for (let i = 0; i < ink8.length; i++) sum += ink8[i];
+  return sum / ink8.length / 255;
+}
+
+/**
+ * What a sheet is, in one word, decided off the measured print.
+ *
+ * This is the single place the judgement is made. The line under the bed, the
+ * paragraph in the readout and the day's tally on the rack all read it from here, so
+ * they cannot disagree about whether a sheet is short -- which, until now, was three
+ * copies of the same four thresholds kept in step by hand.
+ */
+const GRADE = { SHORT: 'short ink', FOUL: 'foul', PALE: 'pale', SETOFF: 'set-off', CLEAN: 'clean' };
+
+function grade(item) {
+  const r = item.report;
+  if (r.inked < 0.7) return GRADE.SHORT;
+  if (r.fouled > 0.2) return GRADE.FOUL;
+  if (r.mean < 0.55) return GRADE.PALE;
+  if (item.ghosted) return GRADE.SETOFF;
+  return GRADE.CLEAN;
+}
+
 /** One line under the sheet, so the eye need not travel to learn anything. */
 function summary(item) {
   const r = item.report;
-  if (r.inked < 0.7) return [`short ink \u00b7 only ${pct(r.inked)} of the inked surface reached the sheet`, 'bad'];
-  if (r.fouled > 0.2) return [`foul work \u00b7 ${pct(r.fouled)} of the counters have closed`, 'bad'];
-  if (r.mean < 0.55) return [`pale \u00b7 the ink landed but only ${pct(r.mean)} black`, ''];
-  if (item.ghosted) return ['set-off \u00b7 the wet sheet above gave up ink onto this one', 'bad'];
+  const kind = grade(item);
+  if (kind === GRADE.SHORT) return [`short ink \u00b7 only ${pct(r.inked)} of the inked surface reached the sheet`, 'bad'];
+  if (kind === GRADE.FOUL) return [`foul work \u00b7 ${pct(r.fouled)} of the counters have closed`, 'bad'];
+  if (kind === GRADE.PALE) return [`pale \u00b7 the ink landed but only ${pct(r.mean)} black`, ''];
+  if (kind === GRADE.SETOFF) return ['set-off \u00b7 the wet sheet above gave up ink onto this one', 'bad'];
   return [`clean pull \u00b7 ${pct(r.inked)} landed \u00b7 ${pct(r.mean)} black \u00b7 counters open`, 'good'];
+}
+
+/**
+ * A sentence for the shop's share of the blame, and only when it has one.
+ *
+ * The recipe carries the aim as well as the ink, so this can tell the difference
+ * between a press set to print pale and a press that ran out. The first is a choice;
+ * the second is a thing to get up and do something about.
+ */
+function shopBlame(item) {
+  const r = item.recipe;
+  if (r.slate - r.ink > IN_TRUE) {
+    return ` The balls carried <b>${r.ink.toFixed(2)}</b> against the <b>${r.slate.toFixed(2)}</b> you have on the slate: work them, and the film will hold.`;
+  }
+  if (r.pile - r.damp > IN_TRUE) {
+    return ` The pile had dried to <b>${r.damp.toFixed(2)}</b> of the <b>${r.pile.toFixed(2)}</b> you dressed it to: damp the paper.`;
+  }
+  return '';
 }
 
 function readout(item) {
@@ -338,12 +438,14 @@ function readout(item) {
   els.rDensity.innerHTML = `${pct(r.mean)} <small>mean blackness</small>`;
   els.rSilt.innerHTML = `${pct(r.fouled)} <small>of shut-in white</small>`;
   els.rBite.innerHTML = item.bite > 0.7 ? 'biting through' : item.bite > 0.35 ? 'a ridge to read' : item.bite > 0.12 ? 'a faint ridge' : 'no ridge';
-  if (r.inked < 0.7) {
-    verdict('Short ink', `Only ${pct(r.inked)} of the surface the type carries reached the sheet, and the thinnest strokes went first. Charge the ball fuller, or damp the paper: damp fibres take the film more readily.`, 'bad');
-  } else if (r.fouled > 0.2) {
+  const kind = grade(item);
+  if (kind === GRADE.SHORT) {
+    verdict('Short ink', `Only ${pct(r.inked)} of the surface the type carries reached the sheet, and the thinnest strokes went first.${shopBlame(item)} Or damp the paper: damp fibres take the film more readily.`, 'bad');
+  } else if (kind === GRADE.FOUL) {
     verdict('Foul work', `${pct(r.fouled)} of the white the type shuts in has taken ink: the counters in letters like <b>e</b> and <b>o</b> are silting up. Ease off the ink, or let the paper dry -- a damp sheet lets the film run.`, 'bad');
-  } else if (r.mean < 0.55) {
-    verdict('Pale', `The ink landed (${pct(r.inked)}) but it is not black: a mean of ${pct(r.mean)}. The platen is not coming down hard enough, or the film is thin.`, '');
+  } else if (kind === GRADE.PALE) {
+    const why = shopBlame(item) || ' The platen is not coming down hard enough, or the film is thin.';
+    verdict('Pale', `The ink landed (${pct(r.inked)}) but it is not black: a mean of ${pct(r.mean)}.${why}`, '');
   } else if (item.ghosted) {
     verdict('Set-off', `A good sheet -- but the one before it was still wet, so it has marked this one with a ghost of its own image. Let a sheet dry before pulling the next.`, 'bad');
   } else {
@@ -373,15 +475,51 @@ function paintGauge() {
   }).join('');
 }
 
-function paintWear() {
-  els.wearBar.style.width = `${(state.wear * 100).toFixed(0)}%`;
-  els.recast.disabled = state.wear < 0.02;
+/**
+ * The three states of the shop, as three rows you can act on.
+ *
+ * Each row answers two questions in one place: what the press has, and what you asked
+ * for. When those differ the row lights and its button wakes up, which is the whole
+ * instruction -- there is no fourth place on this page that says "the ink is low".
+ * The markup is static so the buttons keep their listeners; this only moves numbers.
+ */
+function paintShop() {
+  shopRow(els.rowBalls, els.ballsBar, els.ballsN, shop.charge, state.ink, 'ink');
+  shopRow(els.rowPile, els.pileBar, els.pileN, shop.wet, state.damp, 'damp');
+  shopRow(els.rowWear, els.wearBar, els.wearN, shop.wear, 0, 'wear');
+  els.beatInk.disabled = !needsWork(shop.charge, state.ink);
+  els.wetPile.disabled = !needsWork(shop.wet, state.damp);
+  els.recast.disabled = !needsWork(shop.wear, 0);
+}
+
+function shopRow(row, bar, num, have, want, kind) {
+  bar.style.width = `${(Math.max(0, Math.min(1, have)) * 100).toFixed(0)}%`;
+  row.classList.toggle('want', outOfTrue(have, want) !== OUT.TRUE);
+  num.innerHTML = `${have.toFixed(2)} &middot; ${wordFor(kind, have)}`;
+}
+
+/**
+ * The day's account, above the sheets it counts.
+ *
+ * The rack is a pile of pictures; this is the one sentence that says whether the day
+ * was worth anything, graded off each sheet's own measurement rather than off the
+ * settings that made it. It is an account, not a score: there is no prize, and the
+ * fouled sheets stay on the rack because a real day's work has fouled sheets in it.
+ */
+function paintDay() {
+  if (run.length === 0) { els.dayline.hidden = true; return; }
+  const tally = new Map();
+  for (const item of run) tally.set(grade(item), (tally.get(grade(item)) ?? 0) + 1);
+  const parts = [...tally].map(([kind, n]) => `<b>${n}</b> ${kind}`);
+  els.dayline.innerHTML = `Today: ${run.length} sheet${run.length === 1 ? '' : 's'} &mdash; ${parts.join(', ')}.`;
+  els.dayline.hidden = false;
 }
 
 const WORDS = {
   ink: [[0.15, 'barely charged'], [0.35, 'short'], [0.6, 'fair'], [0.8, 'full'], [1.01, 'overloaded']],
   pressure: [[0.2, 'kissing'], [0.4, 'light'], [0.62, 'middling'], [0.85, 'firm'], [1.01, 'hammer']],
   damp: [[0.12, 'bone dry'], [0.35, 'damp'], [0.62, 'damp still'], [0.85, 'well wetted'], [1.01, 'sodden']],
+  wear: [[0.02, 'as cast'], [0.2, 'a little worn'], [0.5, 'worn'], [0.8, 'battered'], [1.01, 'done for']],
 };
 const wordFor = (kind, v) => WORDS[kind].find(([lim]) => v < lim)[1];
 
@@ -573,7 +711,7 @@ function buildPresets() {
 function bind(el, key, after) {
   el.addEventListener('input', () => {
     state[key] = Number(el.value);
-    paintOutputs(); paintGauge(); paintProof();
+    paintOutputs(); paintGauge(); paintProof(); paintShop();
     if (after) after();
     save();
   });
@@ -618,8 +756,20 @@ function init() {
   });
   els.prevPage.addEventListener('click', () => { state.page = Math.max(0, state.page - 1); relayout(); save(); });
   els.nextPage.addEventListener('click', () => { state.page = Math.min(geom.pages.length - 1, state.page + 1); relayout(); save(); });
+  // Three ways to put the press right. Each one moves a state a long way toward the
+  // aim and none of the way past it, so the number under your finger is always honest
+  // about what the press can still be talked into.
+  els.beatInk.addEventListener('click', () => {
+    shop = workBalls(shop, state.ink);
+    paintShop(); paintGauge(); paintProof(); save();
+  });
+  els.wetPile.addEventListener('click', () => {
+    shop = dampPile(shop, state.damp);
+    paintShop(); paintGauge(); paintProof(); save();
+  });
   els.recast.addEventListener('click', () => {
-    state.wear = 0; paintWear(); save();
+    shop = { ...shop, wear: 0 };
+    paintShop(); paintGauge(); paintProof(); save();
     verdict('A new fount', 'The letters are clean metal again: no wear, full faces, the hairlines intact. What you print with it from here is on you.');
   });
 
@@ -635,7 +785,7 @@ function init() {
   if ('ResizeObserver' in window) new ResizeObserver(onResize).observe(els.bed);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => relayout());
 
-  paintOutputs(); paintGauge(); paintWear(); relayout(); paintProof();
+  paintOutputs(); paintGauge(); paintShop(); relayout(); paintProof();
 
   if (run.length > 0) {
     els.rackEmpty.style.display = 'none';
@@ -643,6 +793,7 @@ function init() {
     for (const item of run) els.shelves.append(cardFor(item));
     refreshWet();
     readout(run[0]);
+    paintDay();
     verdict('From the rack', `${run.length} sheet${run.length > 1 ? 's' : ''} from an earlier sitting. Tap one to put it back on the bed.`);
   }
   setInterval(refreshWet, 5000);
@@ -654,10 +805,19 @@ function init() {
 
   // A hook for the browser tests: the state, the model it implies, and a way to pull
   // without a mouse.
+  // A hook for the browser tests: the state, the model it implies, and a way to pull
+  // without a mouse. `set` changes what the controls ask for and nothing else -- the
+  // press stays exactly as untidy as it was -- while `setShop` puts the shop into some
+  // other state directly. Keeping the two verbs apart is what lets a test ask whether
+  // the page really prints the ink the balls carry rather than the ink the slider does.
   window.handpress = {
-    state, counters, geom: () => geom, run: () => run, model: () => printModel(recipeNow()),
-    recipe: recipeNow,
-    set(patch) { Object.assign(state, patch); syncControls(); relayout(); paintOutputs(); paintGauge(); paintProof(); },
+    state, counters, geom: () => geom, run: () => run, shop: () => shop,
+    model: () => printModel(recipeNow()), recipe: recipeNow,
+    set(patch) {
+      Object.assign(state, patch); syncControls();
+      relayout(); paintOutputs(); paintGauge(); paintProof(); paintShop();
+    },
+    setShop(patch) { shop = { ...shop, ...patch }; paintShop(); paintGauge(); paintProof(); },
     async pull() { await pullImpression(); },
     audit: () => view.item ? view.item.report : null,
   };
