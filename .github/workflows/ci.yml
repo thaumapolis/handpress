@@ -1,0 +1,77 @@
+name: CI
+
+# Nothing here deploys: the artifact is index.html, committed so that a preview pane or
+# a Pages URL can open it without a build. Both jobs exist to keep that promise -- that
+# the committed page is the current build, and that it still behaves.
+#
+# Nix supplies node, esbuild, Playwright and Chromium from flake.nix: no setup-node, no
+# npm install, no `npx playwright install`. The only npm download is the one library
+# nixpkgs does not carry, inside a fixed-output derivation whose integrity comes from
+# the hashes in package-lock.json.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  model:
+    name: Composing, printing, generated page
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@448cde739abec1eaf0646249e3d25bb8d9bc7702 # v31.11.2
+
+      # Builds .#checks.x86_64-linux.default, which runs tools/check.sh over the
+      # fileset and fails if any layer skipped. index.html is in that fileset, so this
+      # also compares the committed page against a fresh build of src/ -- a generated
+      # artifact cannot silently drift from the sources it claims to be built from.
+      # The two suites ride along: the line breaker (measure, indent, justification,
+      # the loose-line complaint) and, more importantly, the 38 assertions that the
+      # documented effects of ink still fall out of the three mechanisms rather than
+      # having been painted in one by one. That is the claim this project makes, and it
+      # is the one a model can quietly stop honouring while going on looking fine.
+      - name: Everything that needs no browser
+        run: nix flake check --print-build-logs
+
+  browser:
+    name: Headless Chromium, rendering and goldens
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@448cde739abec1eaf0646249e3d25bb8d9bc7702 # v31.11.2
+
+      # The page over file:// from disk, in three viewports: the galley carries a
+      # setting while the bed is still paper, pulling puts ink on the sheet and says so
+      # in a printer's words, the three numbers in the readout are the ones measured off
+      # the print rather than the dials restated, the impression goes up on the rack,
+      # turning the sheet over really shows the mirrored back, cutting the ink back
+      # loses the sheet and over-ink closes the counters, the copy paginates and the
+      # folio follows the pager, more leading means more leaves, every control is a
+      # touch target, on a phone the ink is nearer the sheet than the stick is, and a
+      # resize settles instead of thrashing the paint. Not a `nix flake check`: Chromium
+      # needs --no-sandbox and a writable directory for frames, which no build sandbox
+      # promises.
+      - name: Paint the page
+        run: nix develop --command bash tools/check.sh --browser
+
+      # A runner rasterises differently from the machine that recorded the goldens, and
+      # "3.1% of pixels differ" is unreadable without what it actually drew.
+      - name: Upload the painted frames
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: shots
+          path: .tmp/shots
+          if-no-files-found: ignore
+          retention-days: 7
