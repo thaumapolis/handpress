@@ -22,8 +22,8 @@
  */
 
 import { layout, pull, raster, typeField, paintSetting, dilateMax, FACE, PRINT_Q, PAPER_HEX } from './forme.js';
-import { DEFAULTS, printModel, printSheet, distanceField } from './press.js';
-import { IN_TRUE, OUT, afterPull, dampPile, needsWork, openShop, outOfTrue, workBalls } from './shop.js';
+import { DEFAULTS, READABLE, printModel, printSheet, distanceField } from './press.js';
+import { IN_TRUE, OUT, WORTH_A_WORD, afterPull, dampPile, needsWork, openShop, outOfTrue, workBalls } from './shop.js';
 
 const STORE_KEY = 'handpress.v2';
 // What one impression costs the face: the drag of the sheet off a printed forme, plus
@@ -282,7 +282,22 @@ function bedSummary() {
   if (!sameSetting(view.item.recipe)) {
     return ['this sheet was pulled with other settings \u2014 pull another to see them', ''];
   }
-  return summary(view.item);
+  const said = summary(view.item);
+  // What nothing else says is the opposite of a fault: a sheet that came out well off
+  // a press that is on its way down. That is the one warning a printer would want, and
+  // the only place it can live is here, under the sheet, where the eye already is.
+  //
+  // It therefore waits for the sheet to be graded clean first. A fault keeps its own
+  // sentence, which already names the shop when the shop is to blame; two instructions
+  // under one sheet is one too many.
+  const shortBalls = state.ink - shop.charge > WORTH_A_WORD;
+  const dryPile = state.damp - shop.wet > WORTH_A_WORD;
+  if (grade(view.item) === GRADE.CLEAN && (shortBalls || dryPile)) {
+    return shortBalls
+      ? [`the balls carry ${shop.charge.toFixed(2)} of the ${state.ink.toFixed(2)} on the slate \u2014 work them, or the next sheet will say so`, 'warn']
+      : [`the pile is at ${shop.wet.toFixed(2)} of the ${state.damp.toFixed(2)} you dressed it to \u2014 damp the paper`, 'warn'];
+  }
+  return said;
 }
 
 /** Takes a [text, kind] pair, or nothing at all when the sheet has nothing to say. */
@@ -314,7 +329,14 @@ async function pullImpression() {
   const r = raster(geom);
   // A sheet laid on one that is still wet takes ink off it: a mirrored ghost of the
   // earlier image. Only when the leaf is the same size, which is the usual case.
+  //
+  // `ghostPeak` is the darkest pixel that transfer leaves, and it decides whether the
+  // sheet is called set-off at all. It has to: the coefficient is never quite nought, so
+  // asking only "was there a wet sheet underneath" meant that every pull after the first
+  // was reported as marked by it -- including at the shop default, where the ghost peaks
+  // at about a fifth of a mark and nobody has ever seen it on a sheet.
   let ghost = null;
+  let ghostPeak = 0;
   if (lastPrint && started - lastPrint.t < DRY_MS && lastPrint.w === r.w && lastPrint.h === r.h) {
     ghost = new Float32Array(r.w * r.h);
     for (let y = 0; y < r.h; y++) {
@@ -323,10 +345,15 @@ async function pullImpression() {
   }
 
   const res = pull({ geom, pageIndex: state.page, recipe, ghost });
+  if (ghost !== null) {
+    // The film that arrives also gets density, so it is measured as it lands rather than
+    // as it left: this is the same quantity the audit compares pixels against.
+    for (let i = 0; i < ghost.length; i++) if (ghost[i] * res.model.density > ghostPeak) ghostPeak = ghost[i] * res.model.density;
+  }
   const item = {
     id: Date.now() + Math.round(performance.now()), t: Date.now(), recipe,
     report: res.report, bite: res.model.bite, setOff: res.model.setOff,
-    w: res.w, h: res.h, ghosted: ghost !== null, wetUntil: Date.now() + DRY_MS,
+    w: res.w, h: res.h, ghosted: ghostPeak > READABLE, ghostPeak, wetUntil: Date.now() + DRY_MS,
   };
   run.unshift(item);
   if (run.length > RUN_LIMIT) run.length = RUN_LIMIT;
@@ -516,7 +543,14 @@ function paintDay() {
 }
 
 const WORDS = {
-  ink: [[0.15, 'barely charged'], [0.35, 'short'], [0.6, 'fair'], [0.8, 'full'], [1.01, 'overloaded']],
+  // The ink words describe the ball or the slate in itself, not in relation to the
+  // other one -- that is what the row's colour and the line under the sheet are for. They
+  // still have to agree with it: `full` used to start at 0.80, which let a row read
+  // "0.62 - full" directly above "the balls carry 0.62 of the 0.85 - work them". The top
+  // word now arrives only where the film really is heaviest, which is also where the
+  // counters begin to close.
+  ink: [[0.15, 'barely charged'], [0.35, 'short'], [0.6, 'fair'],
+        [0.78, 'well charged'], [0.93, 'full'], [1.01, 'overloaded']],
   pressure: [[0.2, 'kissing'], [0.4, 'light'], [0.62, 'middling'], [0.85, 'firm'], [1.01, 'hammer']],
   damp: [[0.12, 'bone dry'], [0.35, 'damp'], [0.62, 'damp still'], [0.85, 'well wetted'], [1.01, 'sodden']],
   wear: [[0.02, 'as cast'], [0.2, 'a little worn'], [0.5, 'worn'], [0.8, 'battered'], [1.01, 'done for']],

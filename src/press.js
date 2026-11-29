@@ -77,6 +77,17 @@ import { PX_PER_CSS_INCH, MM_PER_CSS_INCH } from './units.js';
 
 export const DEFAULTS = { ink: 0.55, pressure: 0.5, damp: 0.35, wear: 0 };
 
+/**
+ * How much ink a pixel needs before it is a mark rather than the memory of one.
+ *
+ * One number, two jobs that must agree: the audit asks how much of the type took ink,
+ * and the sheet asks whether a set-off ghost from the sheet below actually reads. Both
+ * are the same question -- would a printer, looking at this pixel, say there is ink
+ * here -- so it is defined once. It is a judgement about the eye, not a measurement:
+ * below it are the faintest traces, which a press leaves on almost everything.
+ */
+export const READABLE = 0.35;
+
 /** Layout px (1/96 in) per millimetre: the travel of ink is a physical distance. */
 export const PX_PER_MM = PX_PER_CSS_INCH / MM_PER_CSS_INCH;
 
@@ -451,7 +462,7 @@ export function audit({ cover, ink8, counters }) {
   for (let i = 0; i < cover.length; i++) {
     if (ink8[i] > 127) {
       ink++;
-      if (cover[i] > 0.35) { inked++; sum += cover[i]; }
+      if (cover[i] > READABLE) { inked++; sum += cover[i]; }
     } else if (counters !== null && counters[i] === 1) {
       white++;
       if (cover[i] > 0.3) fouled++;

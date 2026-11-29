@@ -161,6 +161,7 @@ function layout() {
       pileWant: document.getElementById('rowPile').classList.contains('want'),
       beatable: !document.getElementById('beatInk').disabled,
       said: document.getElementById('ballsN').textContent.trim(),
+      pileSaid: document.getElementById('pileN').textContent.trim(),
     },
     readout: {
       landed: document.getElementById('rLanded').textContent,
@@ -282,6 +283,41 @@ async function checkShop(page, viewport) {
   await page.evaluate(() => window.handpress.setShop({ wet: 0.05 }));
   await page.click('#wetPile');
   const wet = await page.evaluate(layout);
+  // The warning a printer would actually want: a sheet that came out well off a press
+  // that is on its way down, said before the next sheet rather than after it. Asked at
+  // a charge high enough to print clean -- 0.72 of an 0.85 slate, which spends itself
+  // to 0.62 -- so the fault line and the warning line cannot be confused for each
+  // other, and the earlier pull at 0.12 above is the same claim the other way round.
+  await rig(page, { ink: 0.85, pressure: 0.5, damp: 0.35 });
+  await page.evaluate(() => window.handpress.setShop({ charge: 0.72 }));
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForTimeout(350);
+  const warned = await page.evaluate(layout);
+  // The row's own word has to agree with the line: an interface that says "work them"
+  // above a row reading "full" is the app arguing with itself, and only the visitor is
+  // left to decide which half to believe.
+  check(`${tag}: a good sheet off a falling press says so before the next one`,
+    /work them/.test(warned.hint) && /clean pull|set-off/.test(warned.verdict)
+    && !/full|overloaded/.test(warned.shop.said),
+    `${warned.hint.slice(0, 56)} | ${warned.shop.said}`);
+
+  // The other way the shop drifts while you are not looking: the pile drying out under
+  // the cloth you dressed it to. The leaf is set to a different size first, which is the
+  // honest way to ask this -- transfer only jumps to a leaf the same size as the wet one
+  // below it, and a sheet marked by that sheet is graded set-off rather than clean, which
+  // is the one state this warning is allowed to speak in.
+  await page.evaluate(() => window.handpress.set({ size: 20 }));
+  await rig(page, { ink: 0.8, pressure: 0.55, damp: 0.35 });
+  await page.evaluate(() => window.handpress.setShop({ wet: 0.05 }));
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForTimeout(350);
+  const parched = await page.evaluate(layout);
+  check(`${tag}: and a dry pile says so the same way, naming the water`,
+    /damp the paper/.test(parched.hint) && /clean pull/.test(parched.verdict)
+    && !/well wetted|sodden/.test(parched.shop.pileSaid),
+    `${parched.hint.slice(0, 56)} | ${parched.shop.pileSaid}`);
+  await page.evaluate(() => window.handpress.set({ size: 12 }));
+
   check(`${tag}: the cloth brings the pile back to what it was dressed to`,
     wet.shop.wet > 0.05 + (wet.shop.dressed - 0.05) * 0.8 && wet.shop.wet <= wet.shop.dressed + 1e-12,
     `0.05 to ${wet.shop.wet.toFixed(2)} of ${wet.shop.dressed.toFixed(2)}`);
@@ -324,6 +360,30 @@ async function checkPull(page, viewport) {
     && percent(l1.readout.silt) === Math.round(a.fouled * 100),
     `${l1.readout.landed.match(/\d+%/)} vs ${Math.round(a.inked * 100)}% audited`);
   check(`${tag}: the impression goes up on the rack`, l1.cards === l0.cards + 1, `${l0.cards} to ${l1.cards}`);
+
+  // A second sheet on top of a wet one takes ink off it, always has -- but at the shop's
+  // own settings that transfer peaks at about a fifth of what counts as a mark, and the
+  // press used to call every pull after the first "set-off" because a wet sheet had been
+  // there. So the claim runs both ways: invisible is not a fault, visible is.
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForTimeout(350);
+  const twice = await page.evaluate(layout);
+  check(`${tag}: a ghost too faint to see is not reported as set-off`,
+    /clean pull|work them/.test(twice.hint), twice.hint.slice(0, 66));
+  // Heavy ink, only lightly dressed paper, and a body big enough that the film has
+  // nowhere near enough travel to shut the counters: otherwise the sheet is fouled, and
+  // a fouled sheet is reported as fouled -- correctly, and ahead of set-off in the
+  // order -- which is what the first attempt at this claim measured instead.
+  await page.evaluate(() => window.handpress.set({ size: 20 }));
+  await rig(page, { ink: 0.95, pressure: 0.5, damp: 0.15 });
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForTimeout(300);
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForTimeout(350);
+  const marked = await page.evaluate(layout);
+  check(`${tag}: a ghost you can see is`, /set-off/.test(marked.hint), marked.hint.slice(0, 66));
+  await page.evaluate(() => window.handpress.set({ size: 12 }));
+  await rig(page, { ink: 0.55, pressure: 0.5, damp: 0.35 });
   return { after, a };
 }
 
@@ -457,7 +517,8 @@ async function checkResize(ctx, page, viewport) {
   // does on a bus -- left an inked sheet with nothing under it.
   const said = await page.evaluate(() => document.getElementById('bedHint').textContent);
   check(`${viewport.name}: and the resize keeps the line under the sheet`,
-    /clean pull|short ink|foul work|pale|set-off|other settings/.test(said), said.slice(0, 52) || '(blank)');
+    /clean pull|short ink|foul work|pale|set-off|other settings|work them|damp the paper/.test(said),
+    said.slice(0, 52) || '(blank)');
   await ctx.close();
 }
 

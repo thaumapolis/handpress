@@ -115,6 +115,10 @@ canvas.sheet{background:var(--paper);border-radius:2px;
 .hint{margin:0 0 8px;text-align:center;color:#8d7c67;font-size:13px;min-height:1.4em}
 .hint.good{color:var(--sage)}
 .hint.bad{color:var(--rust)}
+/* The press is not failing yet; it is on its way to failing. Kept out of the fault
+ * colour so that a brass line never means "this sheet is bad" -- the sheet above it
+ * was fine, and that is the point of the sentence. */
+.hint.warn{color:var(--brass)}
 .pager button:disabled,.ghost:disabled{opacity:.5;cursor:default;color:#8d7c67}
 /* The shop's actions are disabled whenever the press is already in true, which is most
  * of the time until you have pulled a few sheets. Kept legible on purpose: three faded
@@ -384,13 +388,13 @@ footer a{color:var(--brass)}
   <ol>
     <li><i>1</i><span><b>Set the type.</b> Write or choose some copy, then set the measure (how wide a line), the size of the type, and the leading (the lead strip laid between the lines). The galley below the stick shows the line breaks a compositor would get.</span></li>
     <li><i>2</i><span><b>Work the shop.</b> You choose how much ink is on the slate, how hard the platen is screwed down, how wet the pile is dressed. Then look underneath at what the shop actually <i>has</i>: ink on the balls, damp in the pile, wear on the face. The proof strip prints a word as the shop stands this second, before you waste a sheet.</span></li>
-    <li><i>3</i><span><b>Pull, and see what it cost.</b> The platen travels and you get a real print, front and back &mdash; and the pull has spent something to get it. Ink came off the balls, the pile is a little drier, the type is a little battered. <b>Work the balls</b>, <b>damp the paper</b>, <b>new fount</b>: three ways to put the press right again, and the rack is the record of when you did not.</span></li>
+    <li><i>3</i><span><b>Pull, and see what it cost.</b> The platen travels and you get a real print, front and back &mdash; and the pull has spent something to get it. Ink came off the balls, the pile is a little drier, the type is a little battered. <b>Work the balls</b>, <b>damp the paper</b>, <b>new fount</b>: three ways to put the press right again, and the rack is the record of when you did not. And when a sheet comes out well off a press that is on its way down, the line under it says so in brass &mdash; before the next sheet, which is the only time the warning is any use.</span></li>
   </ol>
   <details>
     <summary>What the print is made of — and what this model does not claim</summary>
     <div class="body">
       <p>A glyph is a <b>coverage field</b>: how much ink sits where. Under the platen the film travels sideways, which is a blur of that field; and the paper only takes ink where there is enough of it, which is a threshold. Printing here is exactly those two operations — <b>threshold&nbsp;(&nbsp;spread&nbsp;(&nbsp;field&nbsp;)&nbsp;)</b> — and everything you see is meant to be a consequence of them rather than a separate effect painted on top:</p>
-      <p>Too little ink and the film is no longer continuous, so the print breaks up, first in the thinnest strokes. Too much and the film spreads into the whites: letters go fat and the counters — the enclosed whites inside <b>e</b>, <b>o</b>, <b>a</b> — silt up and close. Light pressure leaves the sheet's own texture standing through the image. Heavy pressure makes the type bite, and you can see the ridge on the back. Damp paper takes ink faster and lets the film run further. A sheet still wet when the next is laid on it gives up ink to it, as a mirrored ghost.</p>
+      <p>Too little ink and the film is no longer continuous, so the print breaks up, first in the thinnest strokes. Too much and the film spreads into the whites: letters go fat and the counters — the enclosed whites inside <b>e</b>, <b>o</b>, <b>a</b> — silt up and close. Light pressure leaves the sheet's own texture standing through the image. Heavy pressure makes the type bite, and you can see the ridge on the back. Damp paper takes ink faster and lets the film run further. A sheet still wet when the next is laid on it gives up ink to it, as a mirrored ghost &mdash; and the page only calls that <b>set-off</b> where the ghost is dark enough to read. Every transfer leaves some trace, so the question the verdict answers is "does it show", not "did it happen".</p>
       <p><b>What it does not claim.</b> There is no published quantitative model of ink-film transfer on a hand press that I could implement, so this is a <b>craft-qualitative</b> model: it is built to reproduce the behaviours every printer describes, and to be honest about which settings ruin a sheet, rather than to predict a densitometer reading. The numbers on the readout are measured off the rendered sheet — they are not the settings restated.</p>
       <p>The type you set is measured in real units: a point is 0.376065&nbsp;mm (the Didot point, a little over six per cent bigger than the point your screen uses), twelve to a pica. The face is whatever serif your device has, and its widths are that face's real widths, so the line breaks are genuinely the ones this setting would give.</p>
     </div>

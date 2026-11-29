@@ -113,3 +113,14 @@ export function outOfTrue(have, aim) {
 
 /** Is there anything for the printer to do to this state right now? */
 export const needsWork = (have, aim) => outOfTrue(have, aim) !== OUT.TRUE;
+
+/*
+ * How far out a state has to be before the page says so out loud.
+ *
+ * Not the same number as `IN_TRUE`, and deliberately so: `IN_TRUE` decides whether an
+ * action could do anything, which is a question about the press, while this decides
+ * whether to interrupt somebody, which is a question about a tenth of a film of ink --
+ * about four sheets of difference on a page of 12 point, which is roughly when a sheet
+ * starts telling you. A sentence at 0.02 would be a sentence after every pull.
+ */
+export const WORTH_A_WORD = 0.15;
