@@ -48,6 +48,9 @@ const POSES = {
   // rather than a broadside, and the figure has to show the three things that say so: the
   // pager naming the sheet, and the note naming the eight folios this chase carries. The
   // rack is out of frame at this height: two formes of the first sheet are on it.
+  // The back of a hammered leaf. This one is here because the ridge used to be a number
+  // and a sentence; the picture is the same fact with the light in it.
+  bite: { out: 'docs/shot-bite.png', width: 880, height: 700, recipe: { ink: 0.62, pressure: 0.95, damp: 0.5, size: 24, lead: 6 }, flip: true, solo: true },
   quires: { out: 'docs/shot-quires.png', width: 1280, height: 800, chip: 'A printer', copy: 2, makeUp: 'quarto', formes: 2, step: 1, again: 1, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
 };
 
@@ -134,9 +137,25 @@ for (let side = 0; side < (pose.again ?? 0); side++) {
   await page.evaluate(() => window.handpress.pull());
   await page.waitForTimeout(700);
 }
+if (pose.flip) {
+  await page.click('#flip');
+  await page.waitForTimeout(300);
+}
 if (pose.fold) {
   await page.click('#fold');
   await page.waitForTimeout(300);
+}
+if (pose.solo) {
+  // One subject in the frame: the sheet and the line under it. The stick and the ink are
+  // the parts you set once and then stop looking at, and neither is what this picture is
+  // about.
+  await page.evaluate(() => {
+    document.querySelector('.stick').style.display = 'none';
+    document.querySelector('.ink').style.display = 'none';
+    document.querySelector('main').style.gridTemplateColumns = 'minmax(0,1fr)';
+    window.dispatchEvent(new Event('resize'));
+  });
+  await page.waitForTimeout(250);
 }
 if (pose.bare) {
   // The stick is what you set up once and then stop looking at, and its column is the
