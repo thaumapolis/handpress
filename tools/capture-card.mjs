@@ -85,7 +85,7 @@ if (pose.bare) {
   // The stick is what you set up once and then stop looking at, and its column is the
   // dense small text in the frame: a text area of reflowing type and a galley of the same
   // setting again. Both are mush at card scale and both cost the encoder dearly -- the
-  // first card came out at 58 KB against the front page's 40 KB budget for exactly that
+  // first card came out at 58 KB against the front page's card budget for exactly that
   // reason. The pull bar goes too: it is an affordance for a hand rather than information
   // about a print, and at card height it landed half out of the frame, which reads as a
   // mistake. What is left is the leaf and the ink -- the part a stranger is being invited
@@ -93,6 +93,15 @@ if (pose.bare) {
   await page.evaluate(() => {
     document.querySelector('.stick').style.display = 'none';
     document.querySelector('.actions').style.display = 'none';
+    // The sentence over the shop rows is the one piece of prose in the frame, and it
+    // is four lines of grey small text: unreadable at card scale, and the most
+    // expensive thing in it. The card went over the front page's card budget the day
+    // the rows arrived, which is that sentence's whole contribution.
+    document.querySelector('.shopnote').style.display = 'none';
+    // The four gauges go with it: `travel 0.13` is four more lines of micro-text whose
+    // numbers no reader can take in at card scale, and the encoder is counting them.
+    // With both gone the card came in under budget at the same 1162 px on the wall.
+    document.querySelector('.gauge').style.display = 'none';
     document.querySelector('main').style.gridTemplateColumns = 'minmax(0,1fr) minmax(0,340px)';
     document.querySelector('.press').style.gridColumn = '1';
     document.querySelector('.ink').style.gridColumn = '2';
