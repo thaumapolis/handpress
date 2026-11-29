@@ -169,6 +169,33 @@ function drawPage(ctx, geom, pageIndex, s, { ink, paper }) {
   drawFurniture(ctx, page, geom, s);
 }
 
+/** Widest value within `radius` samples, by two separable passes. */
+export function dilateMax(src, w, h, radius) {
+  const tmp = new Float32Array(w * h);
+  for (let y = 0, i = 0; y < h; y++) {
+    for (let x = 0; x < w; x++, i++) {
+      let m = 0;
+      for (let k = -radius; k <= radius; k++) {
+        const v = src[y * w + Math.min(w - 1, Math.max(0, x + k))];
+        if (v > m) m = v;
+      }
+      tmp[i] = m;
+    }
+  }
+  const out = new Float32Array(w * h);
+  for (let y = 0, i = 0; y < h; y++) {
+    for (let x = 0; x < w; x++, i++) {
+      let m = 0;
+      for (let k = -radius; k <= radius; k++) {
+        const v = tmp[Math.min(h - 1, Math.max(0, y + k)) * w + x];
+        if (v > m) m = v;
+      }
+      out[i] = m;
+    }
+  }
+  return out;
+}
+
 /**
  * The type's geometry for one page: which pixels carry ink, how far every other
  * pixel is from ink, and which whites the letters shut in.
@@ -190,7 +217,19 @@ export function typeField(geom, pageIndex) {
   const data = crisp.ctx.getImageData(0, 0, w, h).data;
   const ink8 = new Uint8Array(w * h);
   for (let i = 0; i < ink8.length; i++) ink8[i] = data[i * 4];
-  const made = { ink8, dist: distanceField(ink8, w, h), w, h, s, ...counterMask(ink8, w, h) };
+  // One transform read two ways: outward, how far the film must travel to reach a
+  // pixel; inward, how thick the type is where a pixel sits. The inward reading is
+  // then grown by three samples, because ink that has travelled is standing in paper
+  // where the type's own width is nought -- what has to travel with the film is the
+  // supply of the type it came from, or a counter could never silt.
+  const thickness = distanceField(ink8, w, h, (v) => v <= 127);
+  const made = {
+    ink8,
+    dist: distanceField(ink8, w, h, (v) => v > 127),
+    supply: dilateMax(thickness, w, h, 3),
+    w, h, s,
+    ...counterMask(ink8, w, h),
+  };
   fieldCache.set(key, made);
   // Two settings live at once at most: the one being set and the one on the bed.
   if (fieldCache.size > 2) fieldCache.delete(fieldCache.keys().next().value);
@@ -204,7 +243,7 @@ export function typeField(geom, pageIndex) {
 export function pull({ geom, pageIndex, recipe, ghost = null }) {
   const model = printModel(recipe);
   const f = typeField(geom, pageIndex);
-  const sheet = printSheet({ dist: f.dist, s: f.s, w: f.w, h: f.h, model, ghost });
+  const sheet = printSheet({ dist: f.dist, supply: f.supply, s: f.s, w: f.w, h: f.h, model, ghost });
   return { model, ...f, ...sheet, report: audit({ cover: sheet.cover, ink8: f.ink8, counters: f.mask }) };
 }
 

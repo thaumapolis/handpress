@@ -94,8 +94,11 @@ canvas.sheet{background:var(--paper);border-radius:2px;
 .pull.platen{opacity:1;animation:sweep 460ms cubic-bezier(.4,0,.25,1)}
 @keyframes sweep{from{width:0;opacity:1}to{width:calc(100% + 8px);opacity:1}}
 .pull.platen{width:auto;right:auto}
-.hint{margin:0 0 8px;text-align:center;color:#8d7c67;font-size:12.5px;min-height:1.4em}
+.hint{margin:0 0 8px;text-align:center;color:#8d7c67;font-size:13px;min-height:1.4em}
+.hint.good{color:var(--sage)}
+.hint.bad{color:var(--rust)}
 .pager button:disabled,.ghost:disabled{opacity:.35;cursor:default}
+.ghost[aria-pressed=true]{border-color:#8a6a2c;background:#3a2c17;color:var(--brass)}
 
 .actions{display:flex;gap:9px;align-items:stretch;flex-wrap:wrap}
 button.pull{flex:1 1 190px;min-height:52px;border-radius:9px;border:1px solid #7a5b23;cursor:pointer;
@@ -167,6 +170,11 @@ canvas.proof{width:100%;height:74px;display:block;background:var(--paper);border
 .card.wet .wet{display:block}
 .empty{color:#8d7c67;font-size:13px;padding:14px;border:1px dashed var(--hair);border-radius:8px}
 
+@media (max-height:520px){
+  .lede{display:none}
+  h1{font-size:20px}
+  .pressbar .pagelabel{min-width:0}
+}
 footer{color:#8d7c67;font-size:12.5px;border-top:1px solid var(--hair);padding-top:10px;max-width:100ch}
 footer a{color:var(--brass)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -178,7 +186,7 @@ footer a{color:var(--brass)}
 
 <header>
   <h1>Hand<em>press</em></h1>
-  <p class="lede">The machine that printed every book from 1450 to 1800: metal type, a leather ink ball, a damp sheet, a platen pulled across it. <b>Set the type, judge the ink, pull.</b></p>
+  <p class="lede">Metal type, an ink ball, a damp sheet, a platen. <b>Set the type, judge the ink, pull.</b> The print is computed, not painted: too little ink breaks the hairlines, too much fills up the counters.</p>
 </header>
 
 

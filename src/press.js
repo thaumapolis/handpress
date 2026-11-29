@@ -10,8 +10,8 @@
  * effects fall out of two mechanisms rather than being painted in separately". Each
  * effect below names the observation it is answering.
  *
- * TWO MECHANISMS, AND ONLY TWO
- * ----------------------------
+ * THREE MECHANISMS, AND ONLY THREE -- TWO READINGS OF ONE FIELD, AND A THRESHOLD
+ * ------------------------------------------------------------------------------
  * 1. TRAVEL. A glyph is a region. Under the platen the film travels outward from it
  *    before it sets, so the printed region is the glyph grown by that distance: an
  *    offset, computed from a distance transform rather than by blurring. The
@@ -27,11 +27,29 @@
  *    period-true rather than tuned -- that a small fount punishes a heavy hand far
  *    more than a big one does, which is a thing to learn rather than a dial to ignore.
  *
- * 2. THRESHOLD. Paper takes ink only where there is enough of it. Where the film
+ * 2. CAPACITY, the same field read inwards. The distance from a pixel to the nearest
+ *    paper is half the width of the feature it sits in, and width is what determines
+ *    whether a feature can touch the sheet at all: a broad one meets the paper's
+ *    asperities somewhere along its width, a narrow one may bridge between them and
+ *    seat nothing. Contact is therefore a *threshold* cost, not a dimmer -- narrow
+ *    things need more film to print, and once they print they print black. So a
+ *    hairline survives a good ink and drops out of a short one, which is the
+ *    documented behaviour, and it is why an earlier form of this line was wrong:
+ *    making capacity multiply the level asked hairlines to be both nearly black at
+ *    the shop default and much paler on short ink, and one number cannot do that
+ *    (measured below: the real face leaves hardly any room to be wrong in).
+ *
+ *    The width used at a pixel is the widest type *near* it rather than the widest
+ *    type *at* it, because ink that has travelled is standing in paper, where the
+ *    width is by definition nought: a counter would never silt if the film had to
+ *    carry its own supply, which is exactly how this file first got it wrong.
+ *
+ * 3. THRESHOLD. Paper takes ink only where there is enough of it. Where the film
  *    exceeds what the sheet will take, ink lands; below it, nothing does. Ink film,
  *    pressure and damp paper all lower that threshold, and a worn face raises it.
  *
- * Printing is `threshold(offset(region, travel) * film)`, and the rest is consequence:
+ * Printing is `threshold(offset(region, travel) * film - seat(short of capacity))`, and
+ * the rest is consequence:
  *
  *   - short ink          a thin film is not a continuous one: below some thickness it
  *                        arrives as separated ink, so the print breaks up, and breaks
@@ -127,7 +145,7 @@ export function printModel({ ink, pressure, damp, wear = 0 }) {
     density: clamp01(0.55 + 0.75 * uptake * (0.7 + 0.4 * pressure) + 0.08 * damp),
     // How far the film travels outward before it sets, in layout px (1/96 in).
     // Absolute, deliberately: 0.25 mm is 0.25 mm whatever the type is set at.
-    travel: PX_PER_MM * 0.25 * Math.pow(ink, 1.6) * (0.25 + 0.75 * damp),
+    travel: PX_PER_MM * 0.22 * Math.pow(ink, 1.6) * (0.25 + 0.75 * damp),
     // Softness of the edge, from fibre swelling: damp paper prints fuzzier over the
     // same travel. Never zero, or the offset staircases at a low raster.
     fuzz: Math.max(0.12, PX_PER_MM * 0.07 * damp),
@@ -135,6 +153,40 @@ export function printModel({ ink, pressure, damp, wear = 0 }) {
     // a printer chases by inking up and misting the sheet.
     mottle: clamp01(Math.pow(1 - ink, 2.2) * (0.22 + 0.3 * (1 - damp))),
     mottleCell: 7 - 3 * damp,
+    // The width at which a feature is broad enough to meet the sheet somewhere along
+    // it and so seat ink as easily as anything, in layout px.
+    //
+    // Chosen by measuring the face this press actually sets, not by assuming: the
+    // widths of real inked features at the print raster, read off the inward distance
+    // transform of DejaVu Serif at the sizes the interface offers (2 samples per layout
+    // px, 1 sample = 0.132 mm). Full width, percentiles of the inked area:
+    //
+    //   10 pt   2.0 - 2.4 samples   0.26 - 0.32 mm
+    //   12 pt   2.0 - 4.8 samples   0.26 - 0.63 mm
+    //   18 pt   2.0 - 6.8 samples   0.26 - 0.90 mm
+    //   24 pt   2.0 - 8.0 samples   0.26 - 1.06 mm
+    //
+    // A hairline is 0.26 mm at every body size, because a hairline is a hairline. Half
+    // a millimetre therefore sits just above the hairline and just below the stems of
+    // the smallest type, which is the only place this number can go and still have the
+    // mechanism exist; and it makes the consequence true rather than tuned -- set the
+    // same words at 24 point and the whole face is over the line, so display type
+    // forgives a short ink that 10 point would not.
+    minFeature: PX_PER_MM * 0.5,
+    // What a feature that falls short of that width pays in extra film before it
+    // seats at all. Worst on a dry sheet under a light pull, because that is the pair
+    // where the paper refuses to conform; a heavy platen on damp paper prints a
+    // hairline black.
+    //
+    // The size of it is bounded from both ends by what a reader sees, and was swept
+    // rather than guessed (0.2 sample hairline against a 16 sample stem, the measured
+    // pair). Below about 0.12 a short ink leaves the hairline barely weaker than the
+    // stem, so the mechanism does not exist; above about 0.35 the hairline is down to
+    // 80% of the stem at the shop default, and a page whose finest strokes are a
+    // different colour from its thickest is a bad page. 0.2 keeps a hairline at 90% of
+    // a stem where the press is set properly, and costs it 30% when the ink is cut
+    // back -- which, at two samples wide, is where hairlines stop reading at all.
+    seat: 0.2 * (0.6 + 0.4 * clamp01((1 - pressure) * (1 - 0.6 * damp))),
     // Granularity: a thin film is not a continuous one. Amplitude falls to nothing as
     // the film becomes an actual film, which is why a well-inked forme prints solid
     // and a short one prints broken, and broken in its thinnest features.
@@ -161,14 +213,20 @@ export function printModel({ ink, pressure, damp, wear = 0 }) {
  * across a diagonal. Euclidean to within a per cent or so at a fraction of the cost
  * of an exact transform, and the error is invisible at the distances ink travels.
  *
+ * `seed` says which pixels count as the thing being measured from: the default is the
+ * type, giving the distance out to it; passing `(v) => v <= 127` measures from the
+ * paper instead, which inside a letter is its half-width.
+ *
  * A property of the type alone, so forme.js caches it per setting: what the letters
  * look like does not care how much ink is on the ball.
  */
-export function distanceField(ink8, w, h) {
+export function distanceField(ink8, w, h, seed = (v) => v > 127) {
   const n = w * h;
   const FAR = 1e9;
   const d = new Float32Array(n);
-  for (let i = 0; i < n; i++) d[i] = ink8[i] > 127 ? 0 : FAR;
+  // The complement seeded at zero: read one way this is "how far to the type", read
+  // the other it is "how thick the type is here".
+  for (let i = 0; i < n; i++) d[i] = seed(ink8[i]) ? 0 : FAR;
   let i = 0;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++, i++) {
@@ -265,19 +323,21 @@ function paperField(w, h) {
  * Print a sheet.
  *
  * `dist` is the distance field of the type as cast (distanceField), in tenths of a
- * pixel; `s` is how many raster pixels make a layout pixel, so that the model's
- * millimetres can be spoken to the raster. `ghost` is optional: the cover of the
- * sheet that lay on this one while it was wet, already mirrored, for set-off.
+ * pixel, and `supply` the same field read inwards and dilated (see forme.js), which
+ * says how wide the type that could have fed this pixel is. `s` is how many raster
+ * pixels make a layout pixel, so the model's millimetres can be spoken to the raster.
+ * `ghost` is optional: the cover of the sheet that lay on this one while it was wet,
+ * already mirrored, for set-off.
  *
  * Returns both faces as RGBA buffers plus `cover`, the ink that actually landed, so
  * the interface can measure the print instead of describing the settings.
  */
-export function printSheet({ dist, s, w, h, model, paper = PAPER, ghost = null }) {
+export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER, ghost = null }) {
   const n = w * h;
   const recto = new Uint8ClampedArray(n * 4);
   const verso = new Uint8ClampedArray(n * 4);
   const cover = new Float32Array(n);
-  const { threshold, density, travel, fuzz, mottle, mottleCell, film, filmCell, showThrough, bite, dryness } = model;
+  const { threshold, density, travel, fuzz, mottle, mottleCell, film, filmCell, showThrough, bite, dryness, seat, minFeature } = model;
   const p = paperField(w, h);
   const mot = lattice(w, h, mottleCell, 97, 5, 11);
   const fil = lattice(w, h, filmCell, 251, 31, 47);
@@ -287,6 +347,8 @@ export function printSheet({ dist, s, w, h, model, paper = PAPER, ghost = null }
   const edge = 2 * softPx;
   // Beyond this the film cannot have arrived at all, from either side.
   const reach = (rPx + softPx + 0.05) * 10;
+  const minFeaturePx = minFeature * s;
+  const noCapacity = supply === null;
   const toothLoss = 0.32 * dryness * dryness;
 
   let o = 0;
@@ -295,10 +357,16 @@ export function printSheet({ dist, s, w, h, model, paper = PAPER, ghost = null }
       const oo = o + x * 4;
       const shade = 1 - p.fibre[i] * 0.03 - p.speck[i] * 0.045;
       const pr = paper.r * shade, pg = paper.g * shade, pb = paper.b * shade;
+      // The back of the sheet faces the other way, so this pixel's ink is over there.
+      const gi = y * w + (w - 1 - x);
 
       // Most of a page is paper, and a distance field says exactly where ink could
-      // have got to: nothing beyond the reach needs any of the arithmetic below.
-      if (dist[i] > reach && (ghost === null || ghost[i] < 1e-4)) {
+      // have got to: nothing beyond the reach needs any of the arithmetic below. The
+      // test has to be made on both faces, because the verso shows what lies at the
+      // mirrored pixel and not at this one -- asking only about the front clipped the
+      // show-through and the bite to wherever the *front* happened to have type, so a
+      // sheet's back went blank out at its own margins.
+      if (dist[i] > reach && dist[gi] > reach && (ghost === null || ghost[i] < 1e-4)) {
         cover[i] = 0;
         recto[oo] = pr; recto[oo + 1] = pg; recto[oo + 2] = pb; recto[oo + 3] = 255;
         verso[oo] = pr; verso[oo + 1] = pg; verso[oo + 2] = pb; verso[oo + 3] = 255;
@@ -307,9 +375,14 @@ export function printSheet({ dist, s, w, h, model, paper = PAPER, ghost = null }
 
       // Where the film has got to, and how continuous it was when it arrived.
       const filmHere = clamp01((rPx + softPx - dist[i] * 0.1) / edge + 0.5);
+      // How broad the type hereabouts is, as a fraction of the width that meets the
+      // sheet for certain. Measured inwards from the paper and grown with the film, so
+      // the ink that has travelled into a counter carries its neighbour's width with it.
+      const capacity = noCapacity ? 1 : Math.min(1, (2 * supply[i] * 0.1) / minFeaturePx);
       const available =
         clamp01(1 - film * (2 * sample(fil, x, y) - 1)) * (1 - mottle * (1 - sample(mot, x, y)));
-      let c = clamp01((filmHere * available - threshold) * inv) * density;
+      // A narrow feature pays for its narrowness in film, not in depth of black.
+      let c = clamp01((filmHere * available - threshold - (1 - capacity) * seat) * inv) * density;
       // A light impression never seats the ink into the valleys of the sheet.
       c *= 1 - toothLoss * p.tooth[i];
       if (ghost !== null) c = clamp01(c + ghost[i] * density);
@@ -325,11 +398,19 @@ export function printSheet({ dist, s, w, h, model, paper = PAPER, ghost = null }
       // of the letters rather than as a copy of them -- plus the image standing
       // through thin paper. Both mirrored, since the back of a sheet faces the other
       // way, so this is what you see when you turn it over.
-      const gi = y * w + (w - 1 - x);
       const at = clamp01((rPx + softPx - dist[gi] * 0.1) / edge + 0.5);
-      // The ridge is a band along the edge of the printed region: nowhere else did
-      // the type have an edge to press with.
-      const onEdge = 1 - Math.min(1, Math.abs(dist[gi] * 0.1 - rPx) / softPx);
+      // The ridge is the *outline* of the type, because that is what a bite is: the
+      // sheet is stretched around the edge of the letters, and the middle of a stem
+      // presses a flat that nobody can see from the back. Found topologically -- this
+      // sample is on the type and one of its neighbours is not -- rather than as a
+      // band placed at the printed distance, which cannot exist at this raster: ink
+      // travels four tenths of one sample at the shop setting, so a window that narrow
+      // lands between samples and the ridge simply was not there (measured: 0.035 of
+      // darkness on the back whether the platen came down at full weight or not at
+      // all). At travels above a sample the outline sits just inside the printed edge
+      // rather than on it, which is a fifth of a millimetre and invisible here.
+      const onEdge = dist[gi] === 0 && ((x + 1 < w && dist[gi - 1] > 0) || (x > 0 && dist[gi + 1] > 0)
+        || (y > 0 && dist[gi - w] > 0) || (y + 1 < h && dist[gi + w] > 0)) ? 1 : 0;
       const v = clamp01(onEdge * bite * 0.55 + showThrough * at);
       verso[oo] = pr + (pr * 0.72 - pr) * v;
       verso[oo + 1] = pg + (pg * 0.7 - pg) * v;

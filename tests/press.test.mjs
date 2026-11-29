@@ -1,0 +1,211 @@
+/*
+ * What the ink model has to do, on regions invented to isolate each behaviour.
+ *
+ * The model's claim (press.js) is that a handful of documented printer's effects
+ * follow from three mechanisms -- an offset by a distance, a capacity that comes from
+ * the same field read inwards, and a threshold -- rather than being painted in one by
+ * one. So each test here feeds in a synthetic forme and asks for one effect. A failure
+ * means an effect stopped following from the mechanism, which is the only way this
+ * file can catch the model quietly turning back into special cases.
+ *
+ * Shapes are given in raster pixels at the raster the press actually prints at
+ * (forme.PRINT_Q, two samples per layout pixel), with `s` set to match. At 1:1 a
+ * hairline is one sample wide and the whole exercise degenerates into antialiasing.
+ */
+import { printModel, printSheet, distanceField, counterMask, audit, PX_PER_MM, DEFAULTS } from '../src/press.js';
+import { dilateMax } from '../src/forme.js';
+
+let failed = 0;
+const ok = (name, cond, detail = '') => {
+  console.log(`  ${cond ? 'ok  ' : 'FAIL'} ${name}${detail ? `  ${detail}` : ''}`);
+  if (!cond) failed++;
+};
+
+const S = 2, W = 480, H = 120;
+const INK = 255;
+const forme = new Uint8Array(W * H);
+const rect = (x0, y0, x1, y1) => {
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) forme[y * W + x] = INK;
+};
+// Three of each, not one. The film's own grain is spatial, so a single stem against
+// a single hairline measures which side of a noise cell they happened to fall on;
+// three of each averages that away and leaves the mechanism.
+for (const x of [20, 44, 68]) rect(x, 10, x + 16, 110);      // stems, 16 samples: 8 layout px
+for (const x of [100, 108, 116]) rect(x, 10, x + 2, 110);    // hairlines, 2 samples: 0.26 mm, as measured
+rect(150, 5, 177, 20); rect(150, 100, 177, 115);             // caps above and below...
+rect(150, 20, 162, 100); rect(165, 20, 177, 100);            // ...and two jaws: 3 of white, shut in
+
+const STEMS = [[24, 32], [48, 56], [72, 80]];
+const HAIRS = [101, 109, 117];
+const inStems = (x) => STEMS.some(([a, b]) => x >= a && x < b);
+const isStem = (x, y) => inStems(x) && y >= 16 && y < 104;
+const isHair = (x, y) => HAIRS.includes(x) && y >= 16 && y < 104;
+const isCounter = (x, y) => x >= 162 && x < 165 && y >= 30 && y < 90;
+// The bite belongs to the verso, and the verso is mirrored: the right edge of the first
+// stem is set at x = 35, so the ridge it leaves is seen from the back at W - 1 - 35 =
+// 444. It is one sample wide, because that is what an outline is, so the window is two
+// columns -- the ridge and the show-through beside it -- rather than a band.
+const isRidge = (x, y) => x >= 444 && x < 446 && y >= 20 && y < 100;
+// Paper whose mirror is paper too: x 339..359 reflects the clean channel between the
+// hairlines and the jaws, so anything found here is show-through and nothing else.
+const isFarPaper = (x, y) => x >= 339 && x < 360 && y >= 15 && y < 105;
+const isGhost = (x, y) => x >= 204 && x < 208 && y >= 30 && y < 90;
+
+const pull = (over = {}) => {
+  const model = printModel({ ...DEFAULTS, ...over });
+  const dist = distanceField(forme, W, H, (v) => v > INK / 2);
+  const thickness = distanceField(forme, W, H, (v) => v <= INK / 2);
+  const supply = dilateMax(thickness, W, H, 3);
+  return { model, dist, supply, out: printSheet({ dist, supply, s: S, w: W, h: H, model }) };
+};
+const mean = (cover, test) => {
+  let n = 0, sum = 0;
+  for (let i = 0; i < cover.length; i++) if (test(i % W, (i / W) | 0)) { n++; sum += cover[i]; }
+  return n ? sum / n : 0;
+};
+const fraction = (cover, test, thr) => {
+  let n = 0, hit = 0;
+  for (let i = 0; i < cover.length; i++) if (test(i % W, (i / W) | 0)) { n++; if (cover[i] > thr) hit++; }
+  return n ? hit / n : 0;
+};
+// How much of a set of features reads at all: the share of their samples that took
+// enough ink to be a mark, averaged over the features. 0.45 is where a patch of ink
+// stops being a smudge and starts being a stroke.
+const reads = (cover, xs, width) => {
+  let sum = 0;
+  for (const a of xs) {
+    let n = 0, hit = 0;
+    for (let y = 16; y < 104; y++) for (let x = a; x < a + width; x++) { n++; if (cover[y * W + x] > 0.45) hit++; }
+    sum += hit / n;
+  }
+  return sum / xs.length;
+};
+const darkness = (rgba, test) => {
+  let n = 0, sum = 0;
+  for (let i = 0; i < rgba.length; i += 4) {
+    const k = i / 4;
+    if (test(k % W, (k / W) | 0)) { n++; sum += (255 - rgba[i]) / 255; }
+  }
+  return n ? sum / n : 0;
+};
+
+const good = pull();
+ok('a decent film prints solid', mean(good.out.cover, isStem) > 0.85, mean(good.out.cover, isStem).toFixed(3));
+ok('a hairline survives a decent film', mean(good.out.cover, isHair) > 0.55, mean(good.out.cover, isHair).toFixed(3));
+ok('a counter stays open on a decent film', mean(good.out.cover, isCounter) < 0.05, mean(good.out.cover, isCounter).toFixed(3));
+ok('paper far from the type is untouched', mean(good.out.cover, isFarPaper) === 0);
+
+{
+  // Short ink: the film stops being continuous, so the print breaks -- and breaks
+  // where there is least of it. This is the capacity mechanism, and the one the
+  // interface warns about, so it has to be a *differential* and not a dimmer.
+  const short = pull({ ink: 0.1, pressure: 0.5, damp: 0.25 });
+  const stem = mean(short.out.cover, isStem), hair = mean(short.out.cover, isHair);
+  ok('short ink prints less than a full one', stem < mean(good.out.cover, isStem) - 0.1, `${stem.toFixed(2)} vs ${mean(good.out.cover, isStem).toFixed(2)}`);
+  // Mean blackness is the wrong question at this end: a print this broken is mostly
+  // holes whatever the feature. What a reader notices is that the hairline stops
+  // reading -- so ask how much of each feature took ink at all.
+  ok('short ink punishes the hairline harder than the stem',
+    reads(short.out.cover, HAIRS, 2) < reads(short.out.cover, STEMS.map(([a]) => a), 16) * 0.72,
+    `hairlines ${reads(short.out.cover, HAIRS, 2).toFixed(2)} read against stems ${reads(short.out.cover, STEMS.map(([a]) => a), 16).toFixed(2)}`);
+  ok('a full charge puts them back in proportion',
+    mean(good.out.cover, isHair) / mean(good.out.cover, isStem) > 0.65);
+  ok('the same pixel asked twice gives the same answer',
+    printSheet({ dist: short.dist, supply: short.supply, s: S, w: W, h: H, model: short.model }).cover.join(',')
+      === short.out.cover.join(','));
+}
+
+{
+  // Over-ink: the film travels, and a counter narrow enough closes. A blur could
+  // fake the fattening; only an offset closes a hole without greying the stems.
+  const wet = pull({ ink: 1, damp: 1, pressure: 0.7 });
+  const stiff = pull({ ink: 0.2, damp: 0.02, pressure: 0.7 });
+  ok('travel closes a counter that was open', mean(wet.out.cover, isCounter) > 0.5, mean(wet.out.cover, isCounter).toFixed(3));
+  ok('a stiff film leaves it open', mean(stiff.out.cover, isCounter) < 0.05);
+  ok('the stem stays black while the film travels', mean(wet.out.cover, isStem) > 0.9, mean(wet.out.cover, isStem).toFixed(3));
+  ok('a hairline thickens rather than washing out', mean(wet.out.cover, isHair) > 0.85, mean(wet.out.cover, isHair).toFixed(3));
+  ok('fattening is measurable: ink has landed past the edge the type is set to',
+    fraction(wet.out.cover, (x, y) => x >= 36 && x < 38 && y >= 20 && y < 100, 0.5) > 0.6,
+    fraction(wet.out.cover, (x, y) => x >= 36 && x < 38 && y >= 20 && y < 100, 0.5).toFixed(2));
+}
+
+{
+  // Travel is a length, not a proportion, and it is bounded: ink does not run.
+  const travel = (ink, damp) => printModel({ ...DEFAULTS, ink, damp }).travel;
+  const mm = (px) => px * (25.4 / 96);
+  ok('travel stays under a third of a millimetre at the limit', mm(travel(1, 1)) < 0.33, `${mm(travel(1, 1)).toFixed(2)} mm`);
+  ok('travel rises with ink', travel(0.9, 0.5) > travel(0.5, 0.5) && travel(0.5, 0.5) > travel(0.2, 0.5));
+  ok('travel rises with damp', travel(0.6, 0.9) > travel(0.6, 0.1));
+  ok('a layout pixel is a ninety-sixth of an inch', Math.abs(PX_PER_MM * (25.4 / 96) - 1) < 1e-9);
+}
+
+{
+  // Monotonicity: a control that can go either way is a control nobody can steer.
+  const meanAt = (over) => mean(pull(over).out.cover, isStem);
+  const inks = [0, 0.2, 0.4, 0.6, 0.8, 1].map((ink) => meanAt({ ink }));
+  ok('more ink never prints lighter', inks.every((v, i) => i === 0 || v >= inks[i - 1] - 1e-9), inks.map((v) => v.toFixed(2)).join(' '));
+  const ps = [0, 0.25, 0.5, 0.75, 1].map((pressure) => printModel({ ...DEFAULTS, pressure }));
+  ok('more pressure never bites less', ps.every((m, i) => i === 0 || m.bite >= ps[i - 1].bite));
+  ok('more pressure never prints lighter', ps.every((m, i) => i === 0 || m.density >= ps[i - 1].density));
+  const worn = [0, 0.3, 0.7, 1].map((wear) => printModel({ ...DEFAULTS, wear }));
+  ok('a worn face never prints blacker', worn.every((m, i) => i === 0 || m.density <= worn[i - 1].density));
+  ok('a worn face raises the threshold', worn.every((m, i) => i === 0 || m.threshold >= worn[i - 1].threshold));
+  ok('wear is a slow burn: forty pulls cost something, but do not spoil the fount',
+    printModel({ ...DEFAULTS, wear: 0.25 }).threshold > printModel(DEFAULTS).threshold + 0.02
+      && printModel({ ...DEFAULTS, wear: 0.25 }).density > 0.8);
+}
+
+{
+  // The bite belongs to the back of the sheet, and only there.
+  const hard = pull({ pressure: 1, damp: 0.5 });
+  const soft = pull({ pressure: 0, damp: 0.5 });
+  ok('a heavy platen leaves a ridge along the printed edge',
+    darkness(hard.out.verso, isRidge) > darkness(soft.out.verso, isRidge) + 0.03,
+    `${darkness(hard.out.verso, isRidge).toFixed(3)} vs ${darkness(soft.out.verso, isRidge).toFixed(3)}`);
+  ok('a light platen leaves almost none', darkness(soft.out.verso, isRidge) < 0.2);
+  ok('and the front of the sheet is the same sheet either way',
+    darkness(hard.out.recto, isFarPaper) === darkness(soft.out.recto, isFarPaper));
+}
+
+{
+  // Set-off: a wet sheet gives ink to whatever lies on it, mirrored.
+  const ghost = new Float32Array(W * H);
+  for (let y = 30; y < 90; y++) for (let x = 204; x < 208; x++) ghost[y * W + x] = 0.5;
+  const marked = printSheet({ dist: good.dist, width: good.width, s: S, w: W, h: H, model: good.model, ghost });
+  ok('set-off marks paper the type never touched', mean(marked.cover, isGhost) > 0.3, mean(marked.cover, isGhost).toFixed(3));
+  ok('and only where the wet sheet lay', mean(marked.cover, isFarPaper) < mean(marked.cover, isGhost));
+  ok('without a wet neighbour that paper stays clean', mean(good.out.cover, isFarPaper) === 0);
+  ok('set-off is worst wet and heavy',
+    printModel({ ...DEFAULTS, ink: 1, damp: 1 }).setOff > printModel({ ...DEFAULTS, ink: 0.5, damp: 0.1 }).setOff);
+}
+
+{
+  // "Fouled" only means something if the mask knows a closed white from an open one.
+  const ring = new Uint8Array(W * H);
+  for (let y = 20; y < 60; y++) for (let x = 170; x < 220; x++) ring[y * W + x] = INK;
+  for (let y = 30; y < 50; y++) for (let x = 180; x < 210; x++) ring[y * W + x] = 0;
+  const c = counterMask(ring, W, H);
+  const inHole = (x, y) => x >= 185 && x < 205 && y >= 35 && y < 45;
+  ok('white shut inside a ring is a counter',
+    c.mask.filter((v, i) => v === 1 && inHole(i % W, (i / W) | 0)).length === 200);
+  ok('and the count is the hole, not the sheet', c.area === 30 * 20, `${c.area} vs ${30 * 20}`);
+  ok('a solid block holds no white', counterMask(new Uint8Array(W * H).fill(INK), W, H).area === 0);
+  const cShape = new Uint8Array(W * H);
+  for (let y = 20; y < 60; y++) for (let x = 170; x < 220; x++) cShape[y * W + x] = INK;
+  for (let y = 30; y < 50; y++) for (let x = 180; x < 225; x++) cShape[y * W + x] = 0; // open to the right
+  ok('white open to the paper is not a counter', counterMask(cShape, W, H).area === 0, `${counterMask(cShape, W, H).area}`);
+}
+
+{
+  const clean = audit({ cover: good.out.cover, ink8: forme, counters: counterMask(forme, W, H).mask });
+  ok('the audit sees the inked area it was shown', clean.inkArea > 2000, `${clean.inkArea}`);
+  ok('a clean sheet reports nothing fouled', clean.fouled < 0.02, `${clean.fouled.toFixed(3)}`);
+  const wet = pull({ ink: 1, damp: 1, pressure: 0.7 });
+  const fouled = audit({ cover: wet.out.cover, ink8: forme, counters: counterMask(forme, W, H).mask });
+  ok('a silted sheet reports itself fouled', fouled.fouled > 0.5, `${fouled.fouled.toFixed(2)}`);
+  ok('an empty forme reports zero without dividing by it',
+    audit({ cover: new Float32Array(4), ink8: new Uint8Array(4), counters: new Uint8Array(4) }).inked === 0);
+}
+
+console.log(failed === 0 ? 'press: all passed' : `press: ${failed} FAILED`);
+process.exit(failed === 0 ? 0 : 1);

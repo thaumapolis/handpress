@@ -16,7 +16,7 @@
  *     a card redraws identically years later.
  */
 
-import { layout, pull, raster, typeField, paintSetting, FACE, PRINT_Q, PAPER_HEX } from './forme.js';
+import { layout, pull, raster, typeField, paintSetting, dilateMax, FACE, PRINT_Q, PAPER_HEX } from './forme.js';
 import { DEFAULTS, printModel, printSheet, distanceField } from './press.js';
 
 const STORE_KEY = 'handpress.v1';
@@ -212,7 +212,7 @@ function paintBed() {
   view.metrics = m;
   const r = raster(geom);
   const src = view.buffers ?? blankSheet(r.w, r.h);
-  const side = view.side === 'verso' ? 'verso' : 'recto';
+  const side = state.side === 'verso' ? 'verso' : 'recto';
   blit(els.sheet, src[side], src.w ?? r.w, src.h ?? r.h, m.cssW, m.cssH);
   hint(view.buffers
     ? (view.item && !sameSettings(view.item.recipe, recipeNow())
@@ -220,7 +220,10 @@ function paintBed() {
     : 'tap the sheet, or press the bar, to pull an impression');
 }
 
-function hint(text) { els.bedHint.textContent = text ?? ''; }
+function hint(text, kind = '') {
+  els.bedHint.textContent = text ?? '';
+  els.bedHint.className = `hint ${kind}`;
+}
 
 /* ------------------------------------------------------------------- pulling -- */
 
@@ -271,6 +274,9 @@ async function pullImpression() {
   els.flip.setAttribute('aria-pressed', 'false');
 
   paintBed();
+  // The loop closes here, under the sheet: what just happened, in a printer's words,
+  // measured off the print rather than read back from the dials.
+  hint(...summary(item));
   readout(item);
   addCard(item);
   paintWear();
@@ -286,6 +292,16 @@ async function pullImpression() {
 /* ------------------------------------------------------------------- reading -- */
 
 const pct = (v) => `${Math.round(v * 100)}%`;
+
+/** One line under the sheet, so the eye need not travel to learn anything. */
+function summary(item) {
+  const r = item.report;
+  if (r.inked < 0.7) return [`short ink \u00b7 only ${pct(r.inked)} of the inked surface reached the sheet`, 'bad'];
+  if (r.fouled > 0.2) return [`foul work \u00b7 ${pct(r.fouled)} of the counters have closed`, 'bad'];
+  if (r.mean < 0.55) return [`pale \u00b7 the ink landed but only ${pct(r.mean)} black`, ''];
+  if (item.ghosted) return ['set-off \u00b7 the wet sheet above gave up ink onto this one', 'bad'];
+  return [`clean pull \u00b7 ${pct(r.inked)} landed \u00b7 ${pct(r.mean)} black \u00b7 counters open`, 'good'];
+}
 
 function readout(item) {
   const r = item.report;
@@ -384,8 +400,12 @@ function paintProof() { counters.proof++;
 
   const ink8 = new Uint8Array(w * h);
   for (let i = 0; i < ink8.length; i++) ink8[i] = alphaData[i * 4];
-  const dist = distanceField(ink8, w, h);
-  const printed = printSheet({ dist, s: Q, w, h, model });
+  const dist = distanceField(ink8, w, h, (v) => v > 127);
+  // A proof word is small, so the supply is taken from the type's own thickness
+  // grown by the same three samples the sheet uses.
+  const thickness = distanceField(ink8, w, h, (v) => v <= 127);
+  const supply = dilateMax(thickness, w, h, 3);
+  const printed = printSheet({ dist, supply, s: Q, w, h, model });
 
   const pc = document.createElement('canvas'); pc.width = w; pc.height = h;
   pc.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(printed.recto), w, h), 0, 0);
@@ -447,7 +467,9 @@ function renderThumb(canvas, item, cssW, cssH) {
     });
     const page = Math.min(item.recipe.page, g.pages.length - 1);
     const f = typeField(g, page);
-    const sheet = printSheet({ dist: f.dist, s: f.s, w: f.w, h: f.h, model: printModel(item.recipe) });
+    const sheet = printSheet({
+      dist: f.dist, supply: f.supply, s: f.s, w: f.w, h: f.h, model: printModel(item.recipe),
+    });
     const { w, h } = f;
     const q = Math.min(2, window.devicePixelRatio || 1);
     const dw = Math.round(cssW * q), dh = Math.round(dw * (h / w));
@@ -484,7 +506,9 @@ function inspect(item, card) {
     text: item.recipe.text, sizePt: item.recipe.size, leadPt: item.recipe.lead, measurePica: item.recipe.measure,
   });
   const f = typeField(g, Math.min(item.recipe.page, g.pages.length - 1));
-  const sheet = printSheet({ dist: f.dist, s: f.s, w: f.w, h: f.h, model: printModel(item.recipe) });
+  const sheet = printSheet({
+    dist: f.dist, supply: f.supply, s: f.s, w: f.w, h: f.h, model: printModel(item.recipe),
+  });
   view = { item, buffers: { recto: sheet.recto, verso: sheet.verso, w: f.w, h: f.h }, metrics: m };
   state.side = 'recto';
   els.flip.setAttribute('aria-pressed', 'false');
