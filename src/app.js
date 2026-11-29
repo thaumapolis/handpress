@@ -71,7 +71,7 @@ const els = {
   ink: $('ink'), pressure: $('pressure'), damp: $('damp'),
   oInk: $('oInk'), oPressure: $('oPressure'), oDamp: $('oDamp'),
   gauge: $('gauge'), proof: $('proof'), galley: $('galley'), setStat: $('setStat'),
-  sheet: $('sheet'), platen: $('platen'), bedHint: $('bedHint'), bed: document.querySelector('.bed'),
+  sheet: $('sheet'), platen: $('platen'), bedHint: $('bedHint'), proofNote: $('proofNote'), bed: document.querySelector('.bed'),
   pull: $('pull'), flip: $('flip'), prevPage: $('prevPage'), nextPage: $('nextPage'), pageLabel: $('pageLabel'),
   rLanded: $('rLanded'), rDensity: $('rDensity'), rSilt: $('rSilt'), rBite: $('rBite'), verdict: $('verdict'),
   wearBar: $('wearBar'), recast: $('recast'), shelves: $('shelves'), rackEmpty: $('rackEmpty'), foot: $('foot'),
@@ -161,7 +161,14 @@ function relayout() {
 /** How big the sheet can be on screen. The print itself is unaffected by this. */
 function bedMetrics() {
   const availW = Math.max(180, els.bed.clientWidth - 20);
-  const budget = Math.min(Math.max(window.innerHeight * 0.68, 300), 820);
+  // A tall window gives the sheet two thirds of itself. A short one -- a phone on its
+  // side -- gets what is left of its height after the pager, the panel's padding and the
+  // pull, which is 170 px measured, and is the number that leaves the whole leaf and the
+  // bar on the screen together. A sheet you cannot finish seeing beside a bar you cannot
+  // reach is neither.
+  const budget = window.innerHeight < 620
+    ? Math.max(150, window.innerHeight - 170)
+    : Math.min(Math.max(window.innerHeight * 0.68, 300), 820);
   const scale = Math.min(1, availW / geom.pageW, budget / geom.pageH);
   return { cssW: Math.round(geom.pageW * scale), cssH: Math.round(geom.pageH * scale) };
 }
@@ -416,18 +423,13 @@ function paintProof() { counters.proof++;
   const pc = document.createElement('canvas'); pc.width = w; pc.height = h;
   pc.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(printed.recto), w, h), 0, 0);
 
+  els.proofNote.textContent = `×${mag.toFixed(1)} magnified · the same sheet, not more type`;
   const ctx = els.proof.getContext('2d');
   ctx.fillStyle = PAPER_HEX; ctx.fillRect(0, 0, els.proof.width, els.proof.height);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   const drawW = (w / Q) * mag, drawH = (h / Q) * mag;
   ctx.drawImage(pc, 8 * q, Math.round((els.proof.height - drawH) / 2), drawW, drawH);
-  ctx.fillStyle = '#9c8a72';
-  ctx.font = `${10.5 * q}px "DejaVu Sans", system-ui, sans-serif`;
-  ctx.textBaseline = 'bottom';
-  ctx.textAlign = 'right';
-  ctx.fillText('magnified \u00d7' + mag.toFixed(1) + ' \u00b7 the same sheet, not a bigger fount', els.proof.width - 7 * q, els.proof.height - 5 * q);
-  ctx.textAlign = 'left';
 }
 
 /* ----------------------------------------------------------------------- rack - */

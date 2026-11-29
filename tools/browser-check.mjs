@@ -124,6 +124,7 @@ function layout() {
       return { s, w: Math.round(r.width), h: Math.round(r.height) };
     }),
     sheet: boxOf('#sheet'),
+    pull: boxOf('#pull'), proof: boxOf('#proof'),
     order: [...document.querySelectorAll('main > section')].map((el) => el.className.replace('panel ', '')),
     overflow: {
       x: document.documentElement.scrollWidth - window.innerWidth,
@@ -181,8 +182,16 @@ async function checkPull(page, viewport) {
   const l1 = await page.evaluate(layout);
   const a = await page.evaluate(() => window.handpress.audit());
 
-  check(`${tag}: pulling puts ink on the sheet`, after.dark > 0.05 && after.dark > before.dark + 0.03,
-    `${(before.dark * 100).toFixed(1)}% to ${(after.dark * 100).toFixed(1)}% dark`);
+  // "Inked" is dark or middling rather than dark alone. How dark a printed line gets on
+  // screen depends on how many samples the window gives it: a full page shown 320 px wide
+  // has 4.7% of its pixels below 110 luma, the same page shown 155 px wide has 0.1%,
+  // because the lines are anti-aliased into grey before they are ever black. The mean and
+  // the fraction of the sheet that is no longer paper are claims about the print at any
+  // scale; a fixed blackness threshold is a claim about the rasteriser.
+  const inked = (s) => s.dark + s.mid;
+  check(`${tag}: pulling puts ink on the sheet`,
+    after.mean < before.mean - 20 && inked(after) > inked(before) + 0.02,
+    `mean ${before.mean.toFixed(0)} to ${after.mean.toFixed(0)}, ${(inked(after) * 100).toFixed(1)}% of it inked`);
   check(`${tag}: the sheet says what happened, in words`,
     l1.verdict !== l0.verdict && /clean pull|short ink|foul|pale|set-off/i.test(l1.verdict), l1.verdict.slice(0, 60));
   check(`${tag}: the line under the bed agrees with the verdict`, /clean pull|short ink|foul work|pale|set-off/.test(l1.hint),
@@ -253,6 +262,29 @@ async function checkPages(page, viewport) {
   await page.waitForTimeout(250);
 }
 
+/**
+ * The short wide screen is where the loop is easiest to lose.
+ *
+ * There is room beside the sheet, so the bench can be moved there; there is no room
+ * under it, so the pull is pinned to the bottom of the screen instead. Both are asserted
+ * rather than trusted, because a pinned control is exactly the kind of thing that looks
+ * right in one screenshot and lies across the paper at another scroll position.
+ */
+async function checkCockpit(page, viewport) {
+  const tag = viewport.name;
+  const l = await page.evaluate(layout);
+  const fold = viewport.height;
+  check(`${tag}: the pull is on the first screen`, l.pull.y1 <= fold + 1 && l.pull.y0 >= 0,
+    `bar ${Math.round(l.pull.y0)}-${Math.round(l.pull.y1)} in ${fold} px of height`);
+  check(`${tag}: and it never lies across the sheet`, !overlaps(l.pull, l.sheet),
+    `bar top ${Math.round(l.pull.y0)}, paper bottom ${Math.round(l.sheet.y1)}`);
+  const ink = l.panels.find((p) => p.id === '.ink');
+  check(`${tag}: the bench sits beside the sheet, not under it`, ink.y0 < l.sheet.y1,
+    `ink top ${Math.round(ink.y0)}, paper bottom ${Math.round(l.sheet.y1)}`);
+  check(`${tag}: the proof shares the screen with the sliders`, l.proof.y0 < fold && l.proof.y1 > 0,
+    `proof ${Math.round(l.proof.y0)}-${Math.round(l.proof.y1)}`);
+}
+
 async function checkLeading(page, viewport) {
   const before = await page.evaluate(() => document.getElementById('pageLabel').textContent);
   await page.evaluate(() => window.handpress.set({ lead: 9 }));
@@ -265,24 +297,31 @@ async function checkLeading(page, viewport) {
 }
 
 /**
- * A resize must settle.
+ * A resize must settle, and settle at once.
  *
- * The bed is sized from the box it is in, and it is the thing that box is measured on,
- * so an app that resizes what it observes repaints forever. The counters say whether
- * that is happening: after a resize they must stop.
+ * The bed is sized from the box it is in, so an app that resizes what it observes can
+ * repaint forever. Comparing two late samples does not catch that: a feedback loop can
+ * *converge* before the window opens and read as calm. Measuring the total repaints
+ * since the resize catches it either way, and is deterministic about it.
+ *
+ * Four is the budget, from the triggers that legitimately exist: the `resize`
+ * listener and the ResizeObserver on the bed, each coalesced to one frame, and one
+ * more apiece for the frame in which the new box is actually readable. A loop costs
+ * tens -- the one this check caught cost 20 for a single rotation.
  */
 async function checkResize(ctx, page, viewport) {
   const read = () => page.evaluate(() => ({ ...window.handpress.counters }));
+  const before = await read();
   await page.setViewportSize({ width: Math.round(viewport.width * 0.8), height: Math.round(viewport.height * 0.8) });
-  await page.waitForTimeout(500);
-  const a = await read();
-  await page.waitForTimeout(500);
-  const b = await read();
-  const same = JSON.stringify(a) === JSON.stringify(b);
-  check(`${viewport.name}: a resize settles instead of thrashing`, same, `${JSON.stringify(a)} then ${JSON.stringify(b)}`);
+  await page.waitForTimeout(1200);
+  const after = await read();
+  const drift = Object.fromEntries(Object.keys(after).map((k) => [k, after[k] - before[k]]));
+  const worst = Math.max(...Object.values(drift));
+  check(`${viewport.name}: a resize settles instead of thrashing`, worst <= 4,
+    `repainted ${JSON.stringify(drift)} for one resize (budget 4)`);
   const s = await page.evaluate(canvasStats, 'sheet');
-  check(`${viewport.name}: and leaves a usable sheet`, s.h > 200 && s.mean > 120,
-    `${Math.round(s.h)} px tall, mean ${s.mean.toFixed(0)}`);
+  check(`${viewport.name}: and leaves a usable sheet`, s.h > 120 && s.mean > 120,
+    `${Math.round(s.w)}x${Math.round(s.h)} px, mean ${s.mean.toFixed(0)}`);
   await ctx.close();
 }
 
@@ -323,8 +362,10 @@ for (const viewport of VIEWPORTS) {
   const { ctx, page, problems } = await openPage(browser, viewport);
   check(`${viewport.name}: the page runs clean`, problems.length === 0, problems.join(' | '));
   await checkFrame(page, viewport);
-  if (viewport.name !== 'phone-landscape') {
-    await checkPull(page, viewport);
+  await checkPull(page, viewport);
+  if (viewport.name === 'phone-landscape') {
+    await checkCockpit(page, viewport);
+  } else {
     await checkVerso(page, viewport);
     await checkPages(page, viewport);
     await checkLeading(page, viewport);

@@ -61,7 +61,15 @@ details .body p{margin:0 0 9px}
 details .body p:last-child{margin-bottom:0}
 details .body b{color:var(--cream)}
 
-main{display:grid;gap:14px;align-items:start}
+main{display:grid;gap:14px;align-items:start;grid-template-columns:minmax(0,1fr)}
+/*
+ * The single track is pinned to the container rather than left `auto`, which is what the
+ * wide layout already does for its own columns. An `auto` track has a min-content floor,
+ * and the canvases in these panels are sized FROM the panels: a canvas can hold the track
+ * open, and the track then sets the canvas. Measured at 20 repaints, 8 px narrower each,
+ * from one rotation (playwright 1.64.1, Firefox, 844x390 to 675x312).
+ */
+.press,.panel{min-width:0}
 /*
  * Stacked, the order is the loop: pull, read what you got, judge the ink, pull again.
  * The stick -- which you set up once and then leave alone -- goes below them both, so
@@ -146,6 +154,7 @@ input[type=range]:focus-visible{outline:2px solid var(--brass);outline-offset:3p
 textarea#copy{width:100%;min-height:155px;resize:vertical;background:#20190f;color:#e7dcc6;border:1px solid var(--hair);
   border-radius:8px;padding:10px;font:15px/1.5 var(--ui);margin:0 0 13px}
 textarea#copy:focus-visible{outline:2px solid var(--brass);outline-offset:1px}
+.proofnote{margin:5px 0 11px;color:#9c8a72;font-size:11.5px;text-align:center}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 9px}
 .chips button{background:var(--panel-2);border:1px solid var(--hair);color:#d9cbb4;border-radius:999px;
   padding:7px 11px;font:13px var(--ui);cursor:pointer;min-height:40px}
@@ -181,10 +190,50 @@ canvas.proof{width:100%;height:74px;display:block;background:var(--paper);border
 .card.wet .wet{display:block}
 .empty{color:#8d7c67;font-size:13px;padding:14px;border:1px dashed var(--hair);border-radius:8px}
 
+/*
+ * A phone on its side is 844 x 390, and the leaf is taller than it is wide, so 390 px
+ * of height decides the size of the sheet and nothing else gets to argue. What was wrong
+ * here was not that size but the company it kept: the ink -- the thing you are actually
+ * adjusting, and the reason the sheet changes -- sat two screens below while 650 px of
+ * empty bed spread out on either side of a 155 px piece of paper. So the bench comes
+ * beside the press, the bed is only as wide as the column, and the pull is pinned to the
+ * bottom of the screen where the finger already is, which also means it is never the
+ * thing that got pushed off. The terse line under the bed goes with it, because a pinned
+ * bar and a hint about the bar are one too many instructions; the numbers stay in the
+ * readout, a flick away, and the sheet itself still pulls when you tap it.
+ */
+@media (max-height:620px) and (min-width:700px){
+  main{grid-template-columns:minmax(0,340px) minmax(0,1fr)}
+  .press{grid-column:1;grid-row:1;padding:9px;gap:8px}
+  .ink{grid-column:2;grid-row:1}
+  .stick{grid-column:1 / -1;grid-row:2}
+  .ink > .why,.hint{display:none}
+  /* The gauge's four numbers give way to the proof strip, which is the same information
+   * as a thing you can see: the ink close enough to read, changing under a finger
+   * before a sheet is wasted. On a screen this short one of the two has to go, and the
+   * one that teaches is the one that stays. */
+  .gauge{display:none}
+  .actions{position:sticky;bottom:6px;z-index:3}
+  .actions .pull{min-height:46px;box-shadow:0 10px 24px -8px #000,0 1px 0 rgba(255,255,255,.35) inset}
+}
+/* The galley is the same setting without the ink, so on a short screen one picture of
+ * the type is worth more than two -- and the narrower a window is, the sooner it returns.
+ */
+@media (max-height:620px) and (max-width:1099px){
+  .galley{display:none}
+  .stick{padding-bottom:9px}
+}
 @media (max-height:520px){
   .lede{display:none}
   h1{font-size:20px}
   .pressbar .pagelabel{min-width:0}
+  #copy{min-height:96px}
+  /* Every one of these buys the sheet a few points of a very short screen. */
+  body{padding:8px clamp(10px,2.5vw,26px) 18px}
+  .wrap{gap:10px}
+  .panel{padding:9px}
+  .bed{padding:6px 8px 8px}
+  .hint{margin-bottom:5px}
 }
 footer{color:#8d7c67;font-size:12.5px;border-top:1px solid var(--hair);padding-top:10px;max-width:100ch}
 footer a{color:var(--brass)}
@@ -274,6 +323,7 @@ footer a{color:var(--brass)}
     </div>
     <div class="gauge" id="gauge" aria-hidden="true"></div>
     <canvas class="proof" id="proof" role="img" aria-label="A proof of one word at the current ink settings"></canvas>
+    <p class="proofnote" id="proofNote"></p>
     <div class="wear">
       <span>Face worn</span>
       <div class="bar"><i id="wearBar" style="width:0%"></i></div>
