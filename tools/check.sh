@@ -41,6 +41,9 @@ if "$NODE_BIN" tests/bench.test.mjs | sed 's/^/  /'; then :; else status=1; fi
 echo "== making up =="
 if "$NODE_BIN" tests/impose.test.mjs | sed 's/^/  /'; then :; else status=1; fi
 
+echo "== the copy =="
+if "$NODE_BIN" tests/book.test.mjs | sed 's/^/  /'; then :; else status=1; fi
+
 echo "== generated page is fresh =="
 # index.html is committed so that a preview pane or Pages can open it without a build.
 # That only works if it is the current build, so compare bytes against a rebuild rather

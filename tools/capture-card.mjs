@@ -7,6 +7,8 @@
  *   node tools/capture-card.mjs sheet      # docs/shot-sheet.png -- a made-up forme
  *   node tools/capture-card.mjs book       # docs/shot-book.png -- the same sheet folded
  *   node tools/capture-card.mjs quires     # docs/shot-quires.png -- the next sheet of the book
+ *   node tools/capture-card.mjs copy       # docs/shot-copy.png -- the copy, read across a gathering
+ *   node tools/capture-card.mjs wants      # docs/shot-wants.png -- a folio nobody has pulled
  *
  * Every state goes in through the app's own hook, in the same numbers the browser check
  * uses, so a picture is a fact about the code and not about when somebody pressed a
@@ -51,6 +53,16 @@ const POSES = {
   // The back of a hammered leaf. This one is here because the ridge used to be a number
   // and a sentence; the picture is the same fact with the light in it.
   bite: { out: 'docs/shot-bite.png', width: 880, height: 700, recipe: { ink: 0.62, pressure: 0.95, damp: 0.5, size: 24, lead: 6 }, flip: true, solo: true },
+  // The copy, open at the first leaf of the work while the press stands on the second
+  // sheet: the book read across a gathering, which is the thing the shop is for. The leaf
+  // is drawn with its gutter shadow and the fore-edge of the sheets under it, and the line
+  // under it is the copy's own -- folio, sheet of paper, and what the pull was worth.
+  copy: { out: 'docs/shot-copy.png', width: 720, height: 900, chip: 'A printer', copy: 2, makeUp: 'quarto', formes: 2, step: 1, again: 2, fold: true, turn: 8, solo: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
+  // The same work with only its first sheet pulled, open at the ninth folio. This is the
+  // state the copy exists to make legible: a book that is a third finished, showing the
+  // other two thirds as paper, and saying -- in the line under the leaf -- which forme
+  // each blank is waiting for. Nothing here is padded to look complete.
+  wants: { out: 'docs/shot-wants.png', width: 720, height: 900, chip: 'A printer', copy: 2, makeUp: 'quarto', formes: 2, fold: true, turn: 8, turnTo: 'nextPage', solo: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
   quires: { out: 'docs/shot-quires.png', width: 1280, height: 800, chip: 'A printer', copy: 2, makeUp: 'quarto', formes: 2, step: 1, again: 1, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
 };
 
@@ -145,6 +157,20 @@ if (pose.fold) {
   await page.click('#fold');
   await page.waitForTimeout(300);
 }
+// Turning into another gathering re-prints that forme from the recipe it was pulled with,
+// which is the press's own work and takes longer than a frame: the bed's paint counter is
+// the fact to wait for, so the picture is the leaf that was asked for.
+const turn = async (n, id) => {
+  for (let i = 0; i < n; i++) {
+    const before = await page.evaluate(() => window.handpress.counters.bed);
+    await page.click(`#${id}`);
+    for (let w = 0; w < 50; w++) {
+      await page.waitForTimeout(60);
+      if (await page.evaluate(() => window.handpress.counters.bed) > before) break;
+    }
+  }
+};
+if (pose.turn) await turn(pose.turn, pose.turnTo ?? 'prevPage');
 if (pose.solo) {
   // One subject in the frame: the sheet and the line under it. The stick and the ink are
   // the parts you set once and then stop looking at, and neither is what this picture is

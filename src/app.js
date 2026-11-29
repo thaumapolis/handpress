@@ -26,6 +26,7 @@ import { DEFAULTS, READABLE, SEEABLE, printModel, printSheet, distanceField } fr
 import { IN_TRUE, OUT, WORTH_A_WORD, afterPull, dampPile, needsWork, openShop, outOfTrue, workBalls } from './shop.js';
 import { MAKE_UP, impose, signature } from './impose.js';
 import { cropLeaf, printForme, sheetOf } from './sheet.js';
+import { bookPlan, bindCopy, collate } from './book.js';
 import { bedSurface } from './bench.js';
 
 const STORE_KEY = 'handpress.v2';
@@ -61,6 +62,7 @@ const NOTES = [
   'Print both formes, then fold the sheet, and the bed becomes a book: one leaf at a time, and the two pages that face each other in the reading are the front and the back of the same leaf. Open the sheet flat again and the chase is waiting exactly as you left it.',
   'What this press does not pretend to do, since a claim is worth no more than the edges of it. The ink is a craft model: it sets out to fail the way printers say a sheet fails, and it is not a densitometer. Only creases along the two axes of the paper are folded, so nothing here is ever set sideways, though a real octavo often is. A made up sheet is inked as one pass of the balls across the whole chase, so it costs more ink than a proof and prints no lighter across itself than a proof does, which a real forme would. A book is several sheets, and this press prints them in order, but one at a time: both formes of a quire before the next goes on the bed. A real shop let a heap of worked sheets stand before turning it, and the order and the hours of that heap are where a good deal of the craft lives; here the two halves of a sheet are a minute apart. If the copy runs short of a sheet the empty cells print paper, which is what a real one did too.',
   'Take the sheet off the bed by one corner and do not touch the printed face. It is not dry when it comes off, whatever it looks like, and a sheet laid over another wet sheet will give it ink and take a mirrored copy of it back. Hang them by a corner, or lay them on clean paper with nothing over them, and let the shop do the rest. By the end of a day the rack is full and the sheets begin to sound different when you turn them over, which is as good a sign of dryness as any.',
+  'A copy is bound out of the whole work, not out of the sheet that happens to be on the press. Read a book you have printed here and you meet every pull you ever made: the sheet you drew short of ink keeps its pale ink, the sheet that silted its counters keeps them closed, whatever the dials say now. That is not a courtesy to the past. It is what a copy is for -- an account of the day in the order a reader will meet it, which is a harsher order than the printer\u2019s, because the reader meets your worst sheet between two good ones and has no way to know you had already put right what did it.',
   'A book is more than one sheet, and a pressman works by the week rather than the hour. The paper is dressed overnight under cloths, so that a morning starts with a pile that is damp through; the formes are pulled one after another, the sheet turned between them so that both faces come off in a day; and the sheets are dried and gathered and pressed again before anybody stitches them. None of that order is ceremony. Water, ink and weather keep their own hours, and a shop that fights them wastes paper.',
   'Stop for the faults that cannot be read through, and let the rest pass. A hairline that has dropped out of a letter is a fault, because the reader meets a different letter from the one that was set. A white that has silted up inside a letter is worse, because it closes a letter and sometimes makes two of them into one. A little mottle, a print darker on one side than the other, a sheet that has kissed the edge of the chase: those are marks of a hand at work, and a page with none of them on it was turned out by a machine and is worth less to look at, not more.',
   'Read a proof at the distance the book will be read, and then again close enough to see the paper. At arm\'s length a page is a texture, and a good page reads even: the ink lies about equally everywhere and no line shouts. Close in, you are looking for what the texture hides, the broken stroke and the closed white, and the state of the press that made them. The two readings answer different questions, and a printer who only ever does the second one cannot tell a good sheet from a busy one.',
@@ -161,7 +163,7 @@ let geom = null;
  * The sheet on the bed. A proof leaf lives in `buffers`; a made-up sheet lives in
  * `forms`, one printed forme per side of the paper, either of which can still be blank.
  */
-let view = { item: null, buffers: null, metrics: null, forms: [null, null] };
+let view = { item: null, buffers: null, metrics: null, forms: [null, null], formIds: [null, null] };
 /** The last thing printed, for set-off onto the next sheet while it is still wet. */
 let lastPrint = null;
 let run = [];
@@ -241,6 +243,135 @@ function foldable() {
 /** Is the bed showing a folded book rather than a flat sheet? */
 const reading = () => state.folded && foldable();
 
+/* ------------------------------------------------------------------- the copy -- */
+/*
+ * Reading the work rather than the sheet that happens to be on the press.
+ *
+ * Folding used to read one gathering: the arrow stopped at the last leaf of the sheet
+ * under the platen, and the line beneath it explained where the rest of the book was.
+ * That was honest, and it was also a wall -- a book is several gatherings stitched
+ * together and nobody has ever had to stop reading at one.
+ *
+ * So the copy is the whole work: every face of it in reading order, each supplied by the
+ * newest pull of the forme that carries it (`book.js` holds that arithmetic, and it holds
+ * the fold by calling `impose` rather than by re-deriving it). Two consequences are worth
+ * more than the feature that brings them:
+ *
+ *   A face whose forme has never been pulled is paper, and says so. That is the day's
+ *   work measured against the work itself: a sheet of three printed is a third of a
+ *   book, and the other two thirds of the copy are real blanks that a binder would fold
+ *   just the same.
+ *
+ *   The forme is re-printed from the recipe the pull left behind -- the same arithmetic
+ *   the rack uses to put a card back on the bed -- because a copy is not a screenshot of
+ *   one. Page 9 stays pale if the pull that made it was short of ink, whatever the dials
+ *   say now. That is a claim about the model, and it is why the shop's drift is worth
+ *   tending: the copy is where you find out what the press was carrying an hour ago.
+ *
+ * The press itself does not move while you read. The label between the arrows says which
+ * sheet of the work is being read, and the label on the other side of that row says which
+ * sheet is locked up on the press; they are different questions, and neither is allowed to
+ * answer the other by silence.
+ */
+let copyPlan = null;
+/** Layouts re-derived from stored recipes, keyed on the setting that made them. */
+const geoms = new Map();
+/** At most two re-printed formes, which is one gathering: the spread of a leaf's two faces. */
+let copyForms = [];
+
+/** The work at this setting: how many sheets it needs and every face of it. */
+function book() {
+  const key = `${state.makeUp}|${geom.signature}`;
+  if (copyPlan === null || copyPlan.key !== key) {
+    copyPlan = { key, value: bookPlan({ makeUp: state.makeUp, pageCount: geom.pages.length }) };
+  }
+  return copyPlan.value;
+}
+
+/** What counts as the same work: a sheet set from other copy, or at another measure, is a
+ * different book, and `bindCopy` will not let it into this one. */
+const sameWork = (r) => r.text === state.text && r.measure === state.measure
+  && r.size === state.size && r.lead === state.lead;
+
+/** Every face of the work, with the pull that supplies its ink or `null` for paper. */
+const copyFaces = () => bindCopy({ plan: book(), run, matches: sameWork });
+
+/**
+ * The layout a stored recipe was set with.
+ *
+ * A recipe carries its own text, measure, body and leading, which is all a page needs;
+ * `layout` is cheap and its own signature is the cache key, so re-deriving a page from an
+ * hour-old pull cannot quietly borrow the setting on the sliders now.
+ */
+function geomFor(recipe) {
+  const key = JSON.stringify([recipe.text, recipe.measure, recipe.size, recipe.lead]);
+  const held = geoms.get(key);
+  if (held !== undefined) return held;
+  const g = layout({
+    text: recipe.text, sizePt: recipe.size, leadPt: recipe.lead, measurePica: recipe.measure,
+  });
+  geoms.set(key, g);
+  if (geoms.size > 4) geoms.delete(geoms.keys().next().value);
+  return g;
+}
+
+/** Print a forme again from the pull that made it: the press's own arithmetic, no more. */
+function reprintForme(item) {
+  const makeUp = item.makeUp ?? 'leaf';
+  const g = geomFor(item.recipe);
+  const p = impose({ makeUp, pages: g.pages, first: (item.sheet ?? 0) * signature(makeUp).pages + 1 });
+  return printForme({ geom: g, makeUp, placements: p.sides[item.formSide], recipe: item.recipe });
+}
+
+/**
+ * The forme a face of the copy was printed on, re-printed once and kept.
+ *
+ * Held while the sheet is on the bed costs nothing -- `view.forms` already is that forme,
+ * and the id of the pull that made it says so. Anything else is printed again from its
+ * recipe, which is a second of work for a forme of eight pages: `readFace` is called from
+ * the paint, so it must never fail to answer, and the wait is said out loud by whoever
+ * can afford to say it (the arrow) rather than spent silently inside a repaint.
+ */
+function copyForme(face) {
+  const key = `${face.sheet}|${face.side}`;
+  if (face.sheet === state.sheet && view.forms[face.side] !== null
+    && (view.formIds[face.side] ?? null) === face.item.id) {
+    return view.forms[face.side];
+  }
+  const held = copyForms.find((f) => f.key === key);
+  if (held !== undefined) {
+    if (copyForms[0] !== held) copyForms = [held, ...copyForms.filter((f) => f !== held)];
+    return held.forme;
+  }
+  const forme = reprintForme(face.item);
+  copyForms = [{ key, forme }, ...copyForms.filter((f) => f.key !== key)].slice(0, 2);
+  return forme;
+}
+
+/** Is the forme a face needs already in this press's hands, rather than owed by a reprint? */
+function heldForme(face) {
+  if (face.sheet === state.sheet && view.forms[face.side] !== null
+    && (view.formIds[face.side] ?? null) === face.item.id) return true;
+  return copyForms.some((f) => f.key === `${face.sheet}|${face.side}`);
+}
+
+/** Anything the copy had to print for itself is stale the moment the press pulls again. */
+function dropCopiedFormes() { copyForms = []; }
+
+/**
+ * The face under the reader's eye, the forme that carries it, and the report for that one
+ * page. `null` only when there is no work to read; a face with `item === null` is paper.
+ */
+function readFace() {
+  const faces = copyFaces();
+  if (faces.length === 0) return null;
+  const face = faces[Math.max(0, Math.min(state.leaf, faces.length - 1))];
+  if (face.item === null) return { face, forme: null, report: null };
+  const forme = copyForme(face);
+  const own = forme.printed.find((x) => x.number === face.number);
+  return { face, forme, report: own === undefined ? null : own.report };
+}
+
 /*
  * How the copy sits against the sheet that has been chosen.
  *
@@ -305,9 +436,14 @@ function shown() {
   const item = view.item;
   if (item === null) return null;
   if (reading()) {
-    const at = plan().order[state.leaf];
-    const own = at ? view.forms[at.side]?.printed.find((x) => x.number === at.number) : null;
-    if (own) return { ...item, report: own.report, ghosted: false, ghostShows: false };
+    const r = readFace();
+    // The page is measured off the forme that carries it, not off the pull that happens
+    // to be the press's last: a forme holds eight pages and each of them took its own
+    // ink, so a reader turned to page 6 is entitled to the six's own numbers.
+    if (r?.forme !== null && r?.forme !== undefined && r.report !== null) {
+      return { ...r.face.item, report: r.report, ghosted: false, ghostShows: false };
+    }
+    return null;
   }
   return item;
 }
@@ -359,7 +495,8 @@ function relayout() {
   geom = layout({ text: state.text, sizePt: state.size, leadPt: state.lead, measurePica: state.measure });
   state.page = Math.max(0, Math.min(state.page, geom.pages.length - 1));
   state.sheet = Math.max(0, Math.min(state.sheet, sheetCount() - 1));
-  if (state.leaf >= plan().pages) state.leaf = plan().pages - 1;
+  const faces = reading() ? book().faces.length : plan().pages;
+  state.leaf = Math.max(0, Math.min(state.leaf, faces - 1));
   paintPager();
 
   const settable = geom.lines.filter((l) => l.words.length > 0).length;
@@ -485,17 +622,31 @@ function paintBed() {
   counters.bed++;
   const m = bedMetrics();
   view.metrics = m;
-  if (reading()) {
-    // The folded sheet: one leaf, cropped out of the forme that carries it and turned
-    // back upright. Nothing is reprinted and nothing is enlarged -- this is the ink that
-    // is on the paper, seen at the size the leaf is.
-    const at = plan().order[state.leaf];
-    const forme = at ? view.forms[at.side] : null;
-    if (forme) {
-      blit(els.sheet, cropLeaf(forme, at), forme.leaf.w, forme.leaf.h, m.cssW, m.cssH);
-      hint(bedSummary());
-      return;
+  const folded = reading();
+  const leaf = folded ? readFace() : null;
+  // A recto is bound at its left and a verso at its right, which is why the two edges of
+  // an open book do not look alike. It follows the folio, not the forme: which side of the
+  // paper the press printed first has nothing to do with which way the leaf turns. Both
+  // sides get a class of their own -- toggling one and leaving the other to absence gave
+  // every recto in the copy no gutter and no fore-edge at all, and no pixel statistic
+  // noticed, because the shading is a shadow outside the canvas rather than ink inside it.
+  const isVerso = leaf !== null && leaf.face.number % 2 === 0;
+  els.sheetwrap.classList.toggle('book', folded);
+  els.sheetwrap.classList.toggle('verso', isVerso);
+  els.sheetwrap.classList.toggle('recto', folded && !isVerso);
+  if (folded) {
+    // The copy: one leaf of the work, cropped out of the forme that carries its ink and
+    // turned back upright. Nothing is enlarged -- this is the ink that is on the paper,
+    // seen at the size the leaf is. A face with no pull behind it is the paper of a leaf
+    // that has not been printed yet, and the line under the bed says which of the two.
+    if (leaf?.forme !== null) {
+      blit(els.sheet, cropLeaf(leaf.forme, leaf.face), leaf.forme.leaf.w, leaf.forme.leaf.h, m.cssW, m.cssH);
+    } else {
+      const rr = raster(geom);
+      blit(els.sheet, blankSheet(rr.w, rr.h).recto, rr.w, rr.h, m.cssW, m.cssH);
     }
+    hint(bedSummary());
+    return;
   }
   if (madeUp()) {
     const shownForme = view.forms[state.forme] ?? blankForme();
@@ -526,9 +677,14 @@ function paintBed() {
 function paintPager() {
   const p = plan();
   if (reading()) {
-    els.pageLabel.textContent = `folded \u00b7 page ${p.order[state.leaf].number} of ${geom.pages.length}`;
+    const faces = copyFaces();
+    const face = faces[Math.max(0, Math.min(state.leaf, faces.length - 1))];
+    // The copy is the work, so the label counts the work: which folio, of how many, on
+    // which sheet of paper -- and whether that sheet has had its ink yet.
+    els.pageLabel.textContent = `the copy \u00b7 page ${face.number} of ${faces.length} \u00b7 sheet ${face.sheet + 1} of ${book().sheets}`
+      + (face.item === null ? ' \u00b7 not printed' : '');
     els.prevPage.disabled = state.leaf === 0;
-    els.nextPage.disabled = state.leaf >= p.pages - 1;
+    els.nextPage.disabled = state.leaf >= faces.length - 1;
   } else if (madeUp()) {
     const quire = sheetCount() > 1 ? `sheet ${state.sheet + 1} of ${sheetCount()} \u00b7 ` : '';
     els.pageLabel.textContent = `${quire}forme ${state.forme + 1} of 2 \u00b7 pages ${p.sides[state.forme].map((x) => x.number).sort((a, b) => a - b).join(', ')}`;
@@ -555,10 +711,24 @@ function paintPager() {
   els.fold.textContent = reading() ? 'open it flat' : 'fold it';
 }
 
-function stepPager(delta) {
+async function stepPager(delta) {
   if (reading()) {
-    state.leaf = Math.max(0, Math.min(plan().pages - 1, state.leaf + delta));
-    paintBed(); paintPager(); readout(shown());
+    const faces = copyFaces();
+    state.leaf = Math.max(0, Math.min(faces.length - 1, state.leaf + delta));
+    const face = faces[state.leaf];
+    // A gathering that is not on the bed has no forme in memory: the copy is re-printed
+    // from the recipe of the pull that made it. That is a second of the press's own work,
+    // so it is said before it is done rather than paid for in a silent screen.
+    if (face !== undefined && face.item !== null && !heldForme(face)) {
+      hint([`re-printing sheet ${face.sheet + 1} from the recipe it was pulled with`, '']);
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    }
+    paintBed(); paintPager();
+    // A leaf of a forme nobody has pulled has no measurement to make, and the dashes are
+    // already the press's answer for that -- the same answer a fresh quire gets. Writing
+    // the number of a page that does not exist would be the worse kindness.
+    const seen = shown();
+    if (seen === null) clearReadout(); else readout(seen);
   } else if (madeUp()) {
     // The formes go on the press one after another: both sides of one sheet, then the
     // next sheet and a different chase. Stepping across that boundary is not turning the
@@ -569,7 +739,8 @@ function stepPager(delta) {
     if (sheet !== state.sheet) {
       state.sheet = sheet;
       state.folded = false; state.leaf = 0;
-      view = { item: null, buffers: null, metrics: view.metrics, forms: [null, null] };
+      view = { item: null, buffers: null, metrics: view.metrics, forms: [null, null], formIds: [null, null] };
+      dropCopiedFormes();
     }
     state.forme = at % 2;
     paintBed(); paintPager();
@@ -600,17 +771,7 @@ function bedSummary() {
   if (!sameSetting(view.item.recipe)) {
     return ['this sheet was pulled with other settings \u2014 pull another to see them', ''];
   }
-  if (reading()) {
-    const p = plan();
-    // A folded sheet is one quire, and a book is several, so the reading runs out before
-    // the copy does. The arrow stopping is then correct, and correct things that look
-    // broken still have to be explained: this says where the rest of the book is and how
-    // to reach it, rather than leaving the last leaf of a quire as a dead end.
-    const onward = state.leaf >= p.pages - 1 && state.sheet + 1 < sheetCount()
-      ? ` \u2014 this quire ends here. Open it flat, and the arrow takes you on to sheet ${state.sheet + 2}.`
-      : '';
-    return [`page ${p.order[state.leaf].number} of ${geom.pages.length}, folded from ${p.short} sheet \u2014 ${state.leaf % 2 === 0 ? 'the front of a leaf' : 'the back of the same leaf'}${onward}`, ''];
-  }
+  if (reading()) return copySummary();
   // The fault line first, always. Everything below this point is the press talking about
   // its own routine -- turn the sheet, fold it, work the balls -- and none of it is
   // allowed to arrive over a sheet that came out bad, which is the mistake a friendly
@@ -647,6 +808,51 @@ function bedSummary() {
     return ['both formes are printed \u2014 fold it, and the sheet is a book', ''];
   }
   return said;
+}
+
+/**
+ * The line under the copy: where the reader is in the work, what the page is worth, and
+ * -- the one thing a blank leaf cannot answer for itself -- whether the paper is blank
+ * because the copy ran out or because a forme has never been pulled.
+ */
+function copySummary() {
+  const faces = copyFaces();
+  const face = faces[Math.max(0, Math.min(state.leaf, faces.length - 1))];
+  const sheets = book().sheets;
+  const where = `page ${face.number} of ${faces.length}, sheet ${face.sheet + 1} of ${sheets}`;
+  const side = face.number % 2 === 1 ? 'the front of a leaf' : 'the back of the same leaf';
+  if (face.item === null) {
+    return [`${where} is blank paper \u2014 forme ${face.side + 1} of sheet ${face.sheet + 1} `
+      + 'has never been pulled. Open it flat, and the arrows step the press on to that sheet.', 'warn'];
+  }
+  const item = face.item;
+  const said = summary(item);
+  if (grade(item) !== GRADE.CLEAN) return [`${said[0]} \u2014 ${where}, ${side}`, said[1]];
+
+  // A clean page in a copy that is not clean everywhere: the fault is elsewhere, and this
+  // is the one view that runs the whole work, so it is the one place it can be said. Named
+  // by the folio the reader would have to turn back to, and counted per forme -- the pull
+  // is the thing that went wrong, and one pull puts its fault on eight pages at once.
+  const seen = new Set();
+  const faulty = [];
+  for (const f of faces) {
+    if (f.item === null || seen.has(f.item.id)) continue;
+    seen.add(f.item.id);
+    if (grade(f.item) !== GRADE.CLEAN) faulty.push(f.item.report.worst ?? f.number);
+  }
+  // Completeness is a fact about the shop and faults are a judgement about the ink, so
+  // they are said separately: a copy that is all pulled and partly faulty is both of those
+  // things, and a reader at the end of the work is entitled to know it printed to the last
+  // folio even where some of it came out badly.
+  const complete = face.number === faces.length && faces.every((f) => f.item !== null);
+  const tail = (complete
+    ? ` \u00b7 the copy is complete: ${collate(faces).length} sheet${sheets === 1 ? '' : 's'} of ${MAKE_UP[state.makeUp].short} paper, all pulled`
+    : '')
+    + (faulty.length
+      ? ` \u00b7 ${faulty.length} of the ${seen.size} formes pulled came out faulty, worst on pages `
+        + `${faulty.slice(0, 4).join(', ')}${faulty.length > 4 ? '\u2026' : ''}`
+      : '');
+  return [`${where}, ${side} \u2014 ${said[0]}${tail}`, said[1]];
 }
 
 /** Takes a [text, kind] pair, or nothing at all when the sheet has nothing to say. */
@@ -742,8 +948,13 @@ async function pullImpression() {
 
   if (made) {
     lastPrint = null;
-    view = { item, buffers: null, metrics: m, forms: [...view.forms] };
+    view = { item, buffers: null, metrics: m, forms: [...view.forms], formIds: [...view.formIds] };
     view.forms[state.forme] = res;
+    // The forme is the ink of this pull and of no other. The copy asks which pull a face
+    // of the book was printed by, and this is what answers it: a forme already in hand is
+    // only used for the copy that came from it, never for the sheet beside it.
+    view.formIds[state.forme] = item.id;
+    dropCopiedFormes();
   } else {
     lastPrint = { a: Uint8Array.from(res.cover, (v) => Math.round(v * 255)), w: res.w, h: res.h, setOff: model.setOff, t: started };
     view = { item, buffers: { recto: res.recto, verso: res.verso, w: res.w, h: res.h }, metrics: m, forms: [null, null] };
@@ -1148,8 +1359,10 @@ function inspect(item, card) {
     const side = item.formSide ?? 0;
     const p = impose({ makeUp: item.makeUp, pages: g.pages, first: (item.sheet ?? 0) * signature(item.makeUp).pages + 1 });
     const forme = printForme({ geom: g, makeUp: item.makeUp, placements: p.sides[side], recipe: item.recipe });
-    view = { item, buffers: null, metrics: m, forms: [null, null] };
+    view = { item, buffers: null, metrics: m, forms: [null, null], formIds: [null, null] };
     view.forms[side] = forme;
+    view.formIds[side] = item.id;
+    dropCopiedFormes();
     state.forme = side;
     syncControls();
     paintPager();
@@ -1163,7 +1376,11 @@ function inspect(item, card) {
   const sheet = printSheet({
     dist: f.dist, supply: f.supply, s: f.s, w: f.w, h: f.h, model: printModel(item.recipe),
   });
-  view = { item, buffers: { recto: sheet.recto, verso: sheet.verso, w: f.w, h: f.h }, metrics: m, forms: [null, null] };
+  view = {
+    item, buffers: { recto: sheet.recto, verso: sheet.verso, w: f.w, h: f.h }, metrics: m,
+    forms: [null, null], formIds: [null, null],
+  };
+  dropCopiedFormes();
   state.side = 'recto';
   els.flip.setAttribute('aria-pressed', 'false');
   syncControls();
@@ -1238,7 +1455,35 @@ function init() {
   });
 
   els.pull.addEventListener('click', pullImpression);
-  els.sheet.addEventListener('click', pullImpression);
+  // The arrows sit at the head of the bed and the leaf is under your hand, so on a touch
+  // screen a leaf also turns with a swipe across it. A swipe is not a tap: the click that
+  // follows a finger lifted after a horizontal drag must not put another sheet on the
+  // press, so the turn marks the moment and the tap stands down inside it.
+  let swipeAt = 0;
+  let drag = null;
+  els.sheet.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; });
+  els.sheet.addEventListener('pointercancel', () => { drag = null; });
+  els.sheet.addEventListener('pointerup', (e) => {
+    if (drag === null || !reading()) { drag = null; return; }
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    drag = null;
+    if (Math.abs(dx) < 44 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+    swipeAt = performance.now();
+    stepPager(dx < 0 ? 1 : -1);
+  });
+  els.sheet.addEventListener('click', (e) => {
+    if (performance.now() - swipeAt < 500) return;
+    // The bed means what it shows. While a sheet lies under the platen a tap on it pulls;
+    // while the copy is open a leaf is what the bed *is*, so a tap turns it -- the near
+    // half of the leaf forwards, the far half back, which is the way a hand does it.
+    if (reading()) {
+      const box = els.sheet.getBoundingClientRect();
+      stepPager(e.clientX - box.left < box.width * 0.45 ? -1 : 1);
+      return;
+    }
+    pullImpression();
+  });
   els.sheet.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pullImpression(); }
   });
@@ -1253,11 +1498,18 @@ function init() {
   els.fold.addEventListener('click', () => {
     if (!foldable()) return;
     state.folded = !state.folded;
-    state.leaf = 0;
-    paintBed(); paintPager(); readout(shown());
+    // The copy opens where the press has been working: fold the second sheet of a work
+    // and you are on page 9, not back at the beginning of a book you have not reached.
+    state.leaf = Math.min(state.sheet * signature(state.makeUp).pages, book().faces.length - 1);
+    const first = shown();
+    paintBed(); paintPager();
+    if (first === null) clearReadout(); else readout(first);
     if (state.folded) {
       const p = plan();
-      verdict('Folded', `The sheet is ${p.short}: ${p.leaves} leaves, ${p.pages} pages, reading ${p.reading[0]} to ${p.reading[p.pages - 1]}. The pages came out of that order because the forme was set for it -- turn the leaf with the arrows.`);
+      const more = book().sheets > 1
+        ? ` The work is ${book().sheets} sheets of this fold, stitched one to the next: the arrows read on past this quire into the rest of the copy, blank paper and all.`
+        : '';
+      verdict('Folded', `The sheet is ${p.short}: ${p.leaves} leaves, ${p.pages} pages, reading ${p.reading[0]} to ${p.reading[p.pages - 1]}. The pages came out of that order because the forme was set for it -- turn the leaf with the arrows.${more}`);
     }
     save();
   });
@@ -1271,7 +1523,8 @@ function init() {
     if (next === state.makeUp) return;
     state.makeUp = next;
     state.sheet = 0; state.forme = 0; state.folded = false; state.leaf = 0;
-    view = { item: null, buffers: null, metrics: view.metrics, forms: [null, null] };
+    view = { item: null, buffers: null, metrics: view.metrics, forms: [null, null], formIds: [null, null] };
+    dropCopiedFormes();
     syncControls(); paintPager(); paintBed(); clearReadout(); save();
   });
   // Three ways to put the press right. Each one moves a state a long way toward the
@@ -1342,6 +1595,22 @@ function init() {
       plan: plan().sides.map((s) => s.map((x) => ({ number: x.number, col: x.col, row: x.row, turn: x.turn }))),
       printed: view.forms.map((f) => (f === null ? null : { pages: f.printed.map((x) => x.number), inked: f.report.inked, coverage: f.coverage })),
     }),
+    // The book the pulled sheets make. Every face of the work, whether it has ink behind
+    // it, and which sheet of paper it lies on -- asked rather than inferred from pixels,
+    // because "page 9 has not been pulled yet" is a fact about the shop.
+    copy: () => {
+      const faces = copyFaces();
+      const r = reading() ? readFace() : null;
+      return {
+        faces: faces.length, sheets: book().sheets, focus: state.leaf,
+        printed: faces.reduce((n, f) => n + (f.item === null ? 0 : 1), 0),
+        numbers: faces.map((f) => f.number),
+        view: r === null ? null : {
+          number: r.face.number, sheet: r.face.sheet, side: r.face.side,
+          pulled: r.item !== null, inked: r.report === null ? null : r.report.inked,
+        },
+      };
+    },
     set(patch) {
       Object.assign(state, patch); syncControls();
       relayout(); paintOutputs(); paintGauge(); paintProof(); paintShop();

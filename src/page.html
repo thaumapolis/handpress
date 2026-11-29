@@ -123,6 +123,23 @@ canvas.sheet{background:var(--paper);border-radius:2px;
  * raster does not know this gradient exists. */
 .sheetwrap::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:2px;
   background:linear-gradient(135deg,rgba(255,255,255,.05) 0%,rgba(255,255,255,0) 38%,rgba(22,15,9,.06) 100%)}
+/* Reading the copy: a leaf of a bound book, not a sheet laid on a board. The rest of the
+ * gathered copy shows at the fore-edge as a few slivers of paper and the gutter side
+ * carries the shadow the fold casts, and which side is which follows the folio -- a recto
+ * is bound at its left, a verso at its right. That is the imposition seen from the other
+ * end: the fold decides it long before anybody looks at the page. The drop shadow still
+ * falls down and to the right whichever way the leaf turns, because the light is the
+ * bench's own from the upper left and does not care about the book's geometry. */
+.sheetwrap.book canvas.sheet{border-radius:1px 2px 2px 1px}
+.sheetwrap.book.verso canvas.sheet{border-radius:2px 1px 1px 2px}
+.sheetwrap.book.recto canvas.sheet{box-shadow:
+  inset 18px 0 22px -18px rgba(41,29,16,.55),
+  3px 1px 0 -1px #f3ebda,6px 2px 0 -2px #e6dcc5,9px 4px 0 -3px #d0c4aa,
+  4px 9px 12px -8px rgba(0,0,0,.6),15px 28px 44px -18px rgba(0,0,0,.85)}
+.sheetwrap.book.verso canvas.sheet{box-shadow:
+  inset -18px 0 22px -18px rgba(41,29,16,.55),
+  -3px 1px 0 -1px #f3ebda,-6px 2px 0 -2px #e6dcc5,-9px 4px 0 -3px #d0c4aa,
+  4px 9px 12px -8px rgba(0,0,0,.6),15px 28px 44px -18px rgba(0,0,0,.85)}
 .platen{position:absolute;inset:-4px -4px -4px auto;width:0;pointer-events:none;opacity:0;border-radius:3px;
   background:linear-gradient(90deg,rgba(0,0,0,0) 0%,rgba(60,48,34,.55) 35%,rgba(226,171,82,.20) 50%,rgba(60,48,34,.55) 65%,rgba(0,0,0,0) 100%)}
 .pull.platen{opacity:1;animation:sweep 460ms cubic-bezier(.4,0,.25,1)}
@@ -419,6 +436,7 @@ footer a{color:var(--brass)}
     <li><i>2</i><span><b>Work the shop.</b> You choose how much ink is on the slate, how hard the platen is screwed down, how wet the pile is dressed. Then look underneath at what the shop actually <i>has</i>: ink on the balls, damp in the pile, wear on the face. The proof strip prints a word as the shop stands this second, before you waste a sheet.</span></li>
     <li><i>3</i><span><b>Pull, and see what it cost.</b> The platen travels and you get a real print, front and back &mdash; and the pull has spent something to get it. Ink came off the balls, the pile is a little drier, the type is a little battered. <b>Work the balls</b>, <b>damp the paper</b>, <b>new fount</b>: three ways to put the press right again, and the rack is the record of when you did not. And when a sheet comes out well off a press that is on its way down, the line under it says so in brass &mdash; before the next sheet, which is the only time the warning is any use.</span></li>
     <li><i>4</i><span><b>Make the sheet up, then fold it.</b> At the top of the stick, choose what the sheet is made up as &mdash; <b>a leaf</b>, <b>a folio</b>, <b>a quarto</b> or <b>an octavo</b>. The bed then holds a whole sheet of type: print one <b>forme</b> (that is one side of the paper), turn to the other with the arrows, print that too, and <b>fold it</b>. The bed becomes a book &mdash; one leaf at a time, in reading order &mdash; which is the point: the pages were set out of order on purpose, because the fold puts them right. Copy longer than one sheet prints as several: the arrows carry on to the next quire, whose forme holds the <i>next</i> eight pages in the same cells, and the line under the make-up says which folios this sheet carries.</span></li>
+    <li><i>5</i><span><b>Read the copy.</b> A folded sheet is read as the whole work, not as the piece of paper under the platen: page 8, then page 9, on to the last folio the copy runs to. Every page keeps the ink of the <i>pull</i> that made it &mdash; a sheet drawn short of ink stays short in the finished book, because the page took what the balls were carrying at the time and nothing since can put more on it &mdash; and a forme nobody has printed stands in the copy as blank paper, saying which forme it is waiting for. <b>Tap</b> a leaf to turn it, or swipe across it; the arrows do the same, and <b>open it flat</b> takes you back to the press.</span></li>
   </ol>
   <details>
     <summary>What the print is made of — and what this model does not claim</summary>

@@ -47,8 +47,8 @@ const browser = await engine.launch({
 });
 
 const VIEWPORTS = [
-  { name: 'desktop', width: 1280, height: 800, goldens: ['firstlook', 'printed', 'foul'] },
-  { name: 'phone-portrait', width: 390, height: 844, isMobile: true, goldens: ['firstlook', 'printed'] },
+  { name: 'desktop', width: 1280, height: 800, goldens: ['firstlook', 'printed', 'foul', 'copy'] },
+  { name: 'phone-portrait', width: 390, height: 844, isMobile: true, goldens: ['firstlook', 'printed', 'copy'] },
   { name: 'phone-landscape', width: 844, height: 390, isMobile: true, goldens: ['firstlook'] },
 ];
 
@@ -63,6 +63,52 @@ const STATES = {
   firstlook: { pull: false },
   printed: { pull: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35 } },
   foul: { pull: true, recipe: { ink: 0.95, pressure: 0.9, damp: 0.9 } },
+  // A leaf of the copy, read in the second gathering of a two-sheet work. The other
+  // frames are a shop; this one is the thing the shop is for, and it is the only frame
+  // where the spine shadow and the fore-edge of a gathered copy are on the screen at all.
+  // It is also the frame that only exists if a forme can be re-printed from a recipe:
+  // page 9 is four folios into a sheet the press stopped printing three pulls ago.
+  copy: {
+    pull: false,
+    build: async (page) => {
+      await page.evaluate(() => {
+        [...document.querySelectorAll('#presets button')].find((b) => b.textContent.includes('A printer')).click();
+      });
+      await page.waitForTimeout(200);
+      const notes = await page.evaluate(() => document.getElementById('copy').value);
+      await page.evaluate((text) => window.handpress.set({ text: `${text}
+
+${text}` }), notes);
+      await page.waitForTimeout(300);
+      await page.evaluate(() => document.querySelector('#makeUp button[data-makeup=\"quarto\"]').click());
+      await page.waitForTimeout(200);
+      // Four pulls, and the arrows only between them: stepping past the last forme of a
+      // sheet starts the next one and wipes the bed, which would leave nothing to fold.
+      for (let i = 0; i < 4; i++) {
+        await page.evaluate(() => window.handpress.pull());
+        await page.waitForTimeout(650);
+        if (i < 3) {
+          await page.click('#nextPage');
+          await page.waitForTimeout(150);
+        }
+      }
+      await page.click('#fold');
+      await page.waitForTimeout(300);
+      // Back to the first folio of the work, which the press did not print last: the bed
+      // is on the second sheet, so reading page one has to print that forme again from the
+      // recipe of the pull that made it. The frame is the book's first leaf, and the state
+      // behind it is the claim.
+      const painted = () => page.evaluate(() => window.handpress.counters.bed);
+      for (let i = 0; i < 8; i++) {
+        const before = await painted();
+        await page.click('#prevPage');
+        for (let w = 0; w < 50; w++) {
+          await page.waitForTimeout(60);
+          if (await painted() > before) break;
+        }
+      }
+    },
+  },
 };
 
 /**
@@ -492,6 +538,40 @@ async function checkImpose(page, viewport) {
 ${text}` }), notes);
   await page.waitForTimeout(300);
 
+  /**
+   * Turn leaves until the reader stands on face `to` (0-based), and wait for the bed to
+   * have *painted* the leaf before answering.
+   *
+   * A fixed pause is not a wait here: stepping into a gathering that is not on the press
+   * re-prints that forme from the recipe of the pull that made it, which is a second of the
+   * press's own work. Sampled too early, the canvas still holds the leaf from before the
+   * turn, and a claim about two pages of the copy compares one page with itself -- which is
+   * exactly how this file first missed that the copy was not being drawn at all.
+   */
+  const stepTo = async (to) => {
+    const painted = () => page.evaluate(() => window.handpress.counters.bed);
+    for (let guard = 0; guard < 40; guard++) {
+      const at = await page.evaluate(() => window.handpress.copy().focus);
+      if (at === to) return at;
+      const id = at < to ? 'nextPage' : 'prevPage';
+      if (await page.evaluate((x) => document.getElementById(x).disabled, id)) break;
+      const before = await painted();
+      await page.click(`#${id}`);
+      for (let w = 0; w < 50; w++) {
+        await page.waitForTimeout(60);
+        if (await painted() > before) break;
+      }
+    }
+    return page.evaluate(() => window.handpress.copy().focus);
+  };
+
+  const work = await sheetPlan();
+  const pages = work.book;
+  const quires = Math.ceil(pages / 8);
+  const word = (n) => `${n} page${n === 1 ? '' : 's'}`;
+  const lastFolio = (quires - 1) * 8 + 1;
+  const lastBlanks = quires * 8 - pages;
+
   const chips = await page.evaluate(() => [...document.querySelectorAll('#makeUp button')]
     .map((b) => b.getBoundingClientRect().height));
   check(`${tag}: the make-up is four choices, each big enough for a thumb`,
@@ -512,7 +592,7 @@ ${text}` }), notes);
     /forme 1 of 2 . pages 2, 3, 6, 7/.test(label0), label0);
   const fit0 = await page.evaluate(() => document.getElementById('makeUpNote').textContent);
   check(`${tag}: and the note counts the sheets the copy needs, naming this one's folios`,
-    /runs to 17 pages, which is 3 sheets: this one carries pages 1 to 8/.test(fit0), fit0);
+    fit0.includes(`runs to ${word(pages)}, which is ${quires} sheets: this one carries pages 1 to 8`), fit0);
 
   // A folio stretches the bed sideways: two leaves of type side by side is a wider
   // sheet than a leaf, and the bed has to show that rather than pretend otherwise.
@@ -628,7 +708,7 @@ ${text}` }), notes);
   const folded = await page.evaluate(layout);
   const book = await sheetPlan();
   check(`${tag}: folded, the bed reads a book rather than a sheet`,
-    folded.label === `folded \u00b7 page 1 of ${book.book}` && book.folded === true, folded.label);
+    folded.label === `the copy \u00b7 page 1 of ${book.book} \u00b7 sheet 1 of 3` && book.folded === true, folded.label);
   const foldedHint = folded.hint;
   await page.click('#nextPage');
   await page.waitForTimeout(200);
@@ -643,24 +723,55 @@ ${text}` }), notes);
   check(`${tag}: a folded leaf is shown at the size of a leaf, not of a sheet`,
     bookBox.h > bookBox.w, `${bookBox.w}x${bookBox.h}`);
 
-  // A folded sheet is a quire and the copy is longer than a quire, so the reading runs
-  // out at page eight of seventeen. Stopping there is correct, and correct things that
-  // look broken still have to be explained: the app has to say where the rest of the book
-  // is, and then let you get to it.
-  // Walk the quire the way a reader does, and stop where the press stops them: the leaf
-  // count of the sheet, not of the book.
-  for (;;) {
-    if (await page.evaluate(() => document.getElementById('nextPage').disabled)) break;
-    await page.click('#nextPage');
-    await page.waitForTimeout(90);
-  }
+  // Which edge of a leaf is the spine follows the folio, and the picture has to say so:
+  // the gutter darkens the bound edge and the fore-edge of the gathered sheets shows on
+  // the other. It is a shadow outside the canvas rather than ink inside it, so it is read
+  // off the element -- the only way a class that never got applied could be caught.
+  const gutter = () => page.evaluate(() => {
+    // One shadow per comma outside parentheses, and the gutter is the only inset one. The
+    // keyword's place in the string is not portable -- Chromium writes it last, Firefox
+    // first -- so the length is taken from the shadow rather than from the keyword.
+    const list = getComputedStyle(document.getElementById('sheet')).boxShadow.split(/,(?![^(]*\))/);
+    for (const shadow of list) {
+      if (!shadow.includes('inset')) continue;
+      const len = shadow.match(/(-?[\d.]+)px/);
+      return len === null ? null : Number(len[1]);
+    }
+    return null;
+  });
+  const versoGutter = await gutter();
+  await page.click('#prevPage');
+  await page.waitForTimeout(250);
+  const rectoGutter = await gutter();
+  check(`${tag}: the gutter is on the bound side of the leaf, and it follows the folio`,
+    rectoGutter !== null && rectoGutter > 0 && versoGutter !== null && versoGutter < 0
+    && Math.abs(rectoGutter) === Math.abs(versoGutter),
+    `inset ${rectoGutter}px on the front of the leaf, ${versoGutter}px on the back`);
+  await page.click('#nextPage');
+  await page.waitForTimeout(200);
+
+  // A quire is not a book. The reading used to stop at the eighth leaf, because that is
+  // where the sheet under the platen stops, and the line beneath it had to explain where
+  // the rest of the work was -- a wall in an app about books. The copy is the work, so the
+  // arrow reads on into the second gathering, which has never been near the press, and
+  // what it finds there is paper: the day's work measured against the work itself.
+  await stepTo(pages - 1);
   const lastLeaf = await page.evaluate(layout);
-  check(`${tag}: the quire ends at page eight and says where the rest of the book is`,
-    /page 8 of 17/.test(lastLeaf.label) && /quire ends here/.test(lastLeaf.hint)
-    && /on to sheet 2/.test(lastLeaf.hint), `${lastLeaf.label} | ${lastLeaf.hint}`);
-  const stuck = await page.evaluate(() => document.getElementById('nextPage').disabled);
-  check(`${tag}: and a folded quire does not read on into a sheet nobody has printed`,
-    stuck === true, String(stuck));
+  check(`${tag}: the copy reads on past the quire, to the last folio the work runs to`,
+    lastLeaf.label.includes(`page ${pages} of ${pages} \u00b7 sheet ${quires} of ${quires}`), lastLeaf.label);
+  check(`${tag}: and the arrow stops where the copy ends, not where the quire does`,
+    await page.evaluate(() => document.getElementById('nextPage').disabled), 'arrow still live');
+
+  await stepTo(8);
+  const blankFolio = await page.evaluate(layout);
+  const blankPixels = await page.evaluate(canvasStats, 'sheet');
+  check(`${tag}: a folio of a sheet nobody has pulled is paper in the copy, and names the forme it wants`,
+    blankFolio.label.includes(`page 9 of ${pages} \u00b7 sheet 2 of ${quires} \u00b7 not printed`)
+    && /forme 2 of sheet 2 has never been pulled/.test(blankFolio.hint)
+    && blankPixels.dark < 0.01 && blankPixels.mean > 190,
+    `${blankFolio.label} | ${blankFolio.hint.slice(0, 58)} | ${(blankPixels.dark * 100).toFixed(2)}% dark`);
+  check(`${tag}: and a blank folio has nothing to measure, so the four numbers are dashes`,
+    blankFolio.readout.landed.trim() === '\u2014', blankFolio.readout.landed);
 
   // More than one sheet. Open the quire flat, step on, and the second sheet is the same
   // fold carrying the next eight folios: a press that has run out of copy and a press
@@ -715,6 +826,44 @@ ${text}` }), notes);
     quire2 !== null && [...quire2.pages].sort((a, b) => a - b).join(',') === '10,11,14,15',
     JSON.stringify(quire2 && quire2.pages));
 
+  // The last pull left the press short of ink, which is the state a working shop is in
+  // half the day. Pull this forme again with the balls nearly dry and the copy has to show
+  // two different pages: the one that was pulled in true, and the one that was not. That
+  // is only possible if a folio is re-printed from the recipe its own pull left behind,
+  // which is the claim the copy exists to make -- and the reason the shop's drift is worth
+  // tending rather than merely watched.
+  const shopTrue = await page.evaluate(() => window.handpress.shop());
+  await page.evaluate(() => window.handpress.setShop({ charge: 0.05 }));
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForTimeout(700);
+  // The other side of the same sheet, also on the dry ink: a sheet has to be whole before
+  // it can be folded, and this is the shop's own rule rather than a courtesy to the test.
+  await page.click('#nextPage');
+  await page.waitForTimeout(200);
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForTimeout(700);
+  await page.click('#fold');
+  await page.waitForTimeout(400);
+  await stepTo(9);
+  const dryPull = await page.evaluate(() => window.handpress.copy().view);
+  const dryLeaf = await page.evaluate(layout);
+  const dryPixels = await page.evaluate(canvasStats, 'sheet');
+  await stepTo(0);
+  const wetPull = await page.evaluate(() => window.handpress.copy().view);
+  const wetPixels = await page.evaluate(canvasStats, 'sheet');
+  check(`${tag}: the copy is not one print repeated -- each folio keeps the ink of its own pull`,
+    dryPull !== null && wetPull !== null && dryPull.pulled && wetPull.pulled
+    && dryPull.inked < wetPull.inked - 0.15 && dryPixels.mean > wetPixels.mean + 2,
+    `page ${dryPull.number} landed ${dryPull.inked?.toFixed(3)} (mean ${dryPixels.mean.toFixed(1)}) against `
+      + `page ${wetPull.number} at ${wetPull.inked?.toFixed(3)} (mean ${wetPixels.mean.toFixed(1)})`);
+  check(`${tag}: and the page that came off short says so in the copy, where the reader meets it`,
+    /short ink/.test(dryLeaf.hint) && dryLeaf.hint.includes(`page 10 of ${pages}`), dryLeaf.hint.slice(0, 62));
+  // The shop goes back as it was found: what a check leaves dirty is a fault that the next
+  // check pays for, and the fault would be invisible in its own right.
+  await page.evaluate((c) => window.handpress.setShop({ charge: c }), shopTrue.charge);
+  await page.click('#fold');
+  await page.waitForTimeout(250);
+
   // The last sheet of a work is the awkward one. Two arrows, no pulling needed, and the
   // note has to own up to the seven cells that will print nothing.
   await page.click('#nextPage');
@@ -722,8 +871,9 @@ ${text}` }), notes);
   await page.click('#nextPage');
   await page.waitForTimeout(180);
   const tail = await page.evaluate(() => document.getElementById('makeUpNote').textContent);
-  check(`${tag}: the last sheet names the one folio it carries, and the blanks with it`,
-    /carries page 17, and the other 7 pages of it print blank paper/.test(tail), tail);
+  check(`${tag}: the last sheet names the folios it carries, and the blanks with it`,
+    tail.includes(lastFolio === pages ? `carries page ${pages}, and the other ${word(lastBlanks)} of it print`
+      : `carries pages ${lastFolio} to ${pages}, and the other ${word(lastBlanks)} of it print`), tail);
 
   // Back the way we found it, so the checks that follow see the press they expect.
   await choose('leaf');
@@ -886,6 +1036,7 @@ async function checkResize(ctx, page, viewport) {
 
 async function captureGolden(page, viewport, name) {
   const state = STATES[name];
+  if (state.build) await state.build(page);
   if (state.recipe) await rig(page, state.recipe);
   if (state.pull) {
     await page.evaluate(() => window.handpress.pull());
