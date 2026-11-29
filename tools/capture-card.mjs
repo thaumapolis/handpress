@@ -25,7 +25,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const POSES = {
-  card: { out: 'docs/thumb.png', width: 2000, height: 1000, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35 } },
+  card: { out: 'docs/thumb.png', width: 1600, height: 800, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35 }, bare: true },
   pale: { out: 'docs/shot-pale.png', width: 1280, height: 800, recipe: { ink: 0.1, pressure: 0.45, damp: 0.2 } },
   foul: { out: 'docs/shot-foul.png', width: 1280, height: 800, recipe: { ink: 0.95, pressure: 0.9, damp: 0.9 } },
 };
@@ -63,6 +63,25 @@ await page.evaluate((recipe) => {
   window.handpress.set(recipe);
   window.handpress.pull();
 }, pose.recipe);
+if (pose.bare) {
+  // The stick is what you set up once and then stop looking at, and its column is the
+  // dense small text in the frame: a text area of reflowing type and a galley of the same
+  // setting again. Both are mush at card scale and both cost the encoder dearly -- the
+  // first card came out at 58 KB against the front page's 40 KB budget for exactly that
+  // reason. The pull bar goes too: it is an affordance for a hand rather than information
+  // about a print, and at card height it landed half out of the frame, which reads as a
+  // mistake. What is left is the leaf and the ink -- the part a stranger is being invited
+  // to look at.
+  await page.evaluate(() => {
+    document.querySelector('.stick').style.display = 'none';
+    document.querySelector('.actions').style.display = 'none';
+    document.querySelector('main').style.gridTemplateColumns = 'minmax(0,1fr) minmax(0,340px)';
+    document.querySelector('.press').style.gridColumn = '1';
+    document.querySelector('.ink').style.gridColumn = '2';
+    window.dispatchEvent(new Event('resize'));
+  });
+  await page.waitForTimeout(250);
+}
 await page.waitForTimeout(800);
 await page.evaluate(() => window.scrollTo(0, 0));
 await page.waitForTimeout(150);
