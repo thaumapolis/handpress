@@ -248,7 +248,10 @@ export function pull({ geom, pageIndex, recipe, ghost = null }) {
   const model = printModel(recipe);
   const f = typeField(geom, pageIndex);
   const sheet = printSheet({ dist: f.dist, supply: f.supply, s: f.s, w: f.w, h: f.h, model, ghost });
-  return { model, ...f, ...sheet, report: audit({ cover: sheet.cover, ink8: f.ink8, counters: f.mask }) };
+  // Measured off this forme's film (`own`), which is the same thing the platen did,
+  // rather than off the sheet as it now looks, which may include ink the last sheet
+  // gave up. `cover` is what goes on the bed; `own` is what the report is answerable to.
+  return { model, ...f, ...sheet, report: audit({ cover: sheet.own, ink8: f.ink8, counters: f.mask }) };
 }
 
 /**

@@ -337,6 +337,12 @@ export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER,
   const recto = new Uint8ClampedArray(n * 4);
   const verso = new Uint8ClampedArray(n * 4);
   const cover = new Float32Array(n);
+  // Set-off is another sheet's ink, not this forme's, so it is kept out of the copy
+  // the measurement is taken from: the array exists only when there is a ghost to keep
+  // out of it. A press starved of ink reads as starved even when the sheet it is
+  // printing onto happens to give some back, which is the difference between a number
+  // that describes the pull and a number that describes the paper.
+  const own = ghost === null ? null : new Float32Array(n);
   const { threshold, density, travel, fuzz, mottle, mottleCell, film, filmCell, showThrough, bite, dryness, seat, minFeature } = model;
   const p = paperField(w, h);
   const mot = lattice(w, h, mottleCell, 97, 5, 11);
@@ -385,6 +391,7 @@ export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER,
       let c = clamp01((filmHere * available - threshold - (1 - capacity) * seat) * inv) * density;
       // A light impression never seats the ink into the valleys of the sheet.
       c *= 1 - toothLoss * p.tooth[i];
+      if (own !== null) own[i] = c;
       if (ghost !== null) c = clamp01(c + ghost[i] * density);
       cover[i] = c;
 
@@ -418,7 +425,7 @@ export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER,
       verso[oo + 3] = 255;
     }
   }
-  return { recto, verso, cover };
+  return { recto, verso, cover, own: own ?? cover };
 }
 
 /**
@@ -429,7 +436,11 @@ export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER,
  * can ever tell the user something they did not already know.
  *
  *   inked    how much of the area the type carries took enough ink to see (cover
- *            above 0.35, where a mark stops being a ghost of itself)
+ *            above 0.35, where a mark stops being a ghost of itself). Audited from the
+ *            sheet's own film, not from the composite: see printSheet.
+ *            The picture a visitor sees still carries the set-off ghost, and the
+ *            verdict says so; what must not happen is a short forme being told it
+ *            printed 100% because the sheet below it was still wet.
  *   mean     how black the ink that landed looks, over that same area
  *   fouled   of the white the type shuts in -- its counters -- how much has taken ink
  *            anyway. The silting a printer looks for, measured where it happens.

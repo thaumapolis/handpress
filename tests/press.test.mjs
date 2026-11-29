@@ -180,6 +180,30 @@ ok('paper far from the type is untouched', mean(good.out.cover, isFarPaper) === 
 }
 
 {
+  // The audit answers for the forme, not for whatever sheet the forme happened to be
+  // printed onto. A ghost laid across the type is ink the sheet below gave up: the
+  // picture must show it and the numbers must not credit it, or a starved press reads
+  // as adequate whenever it prints onto damp paper. Measured in the page before this
+  // was fixed: a forme at 0.12 reported 70% of its surface landed under a wet sheet
+  // and 63% on a dry one, which is the difference between telling a printer to ink up
+  // and telling them they are fine.
+  const starving = pull({ ink: 0.12, pressure: 0.5, damp: 0.35 });
+  const onType = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) if (starving.dist[i] === 0) onType[i] = 0.9;
+  const wet = printSheet({ dist: starving.dist, supply: starving.supply, s: S, w: W, h: H, model: starving.model, ghost: onType });
+  const counters = counterMask(forme, W, H).mask;
+  const fromFilm = audit({ cover: wet.own, ink8: forme, counters });
+  const fromSheet = audit({ cover: wet.cover, ink8: forme, counters });
+  const dry = audit({ cover: starving.out.cover, ink8: forme, counters });
+  ok('a ghost laid across the type is not counted as this forme\u2019s ink',
+    fromFilm.inked === dry.inked && fromSheet.inked > fromFilm.inked,
+    `${(dry.inked * 100).toFixed(0)}% from the film against ${(fromSheet.inked * 100).toFixed(0)}% off the composite`);
+  ok('and the sheet still carries the ghost it was printed onto',
+    mean(wet.cover, isStem) > mean(starving.out.cover, isStem) + 0.1,
+    `stems ${mean(starving.out.cover, isStem).toFixed(2)} dry, ${mean(wet.cover, isStem).toFixed(2)} over a wet sheet`);
+}
+
+{
   // "Fouled" only means something if the mask knows a closed white from an open one.
   const ring = new Uint8Array(W * H);
   for (let y = 20; y < 60; y++) for (let x = 170; x < 220; x++) ring[y * W + x] = INK;
