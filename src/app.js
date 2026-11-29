@@ -26,15 +26,21 @@ const THUMB_W = 72;              // css px, per card on the rack
 
 const PRESETS = [
   {
-    // About a page of it at 24 picas in twelve point, which is the point: a sheet
-    // full of type is what the press is for, and the leftover whitespace on a short
-    // one is a fact about setting too little copy, not a layout bug.
+    // Long enough to fill a leaf and spill onto the next at 24 picas in twelve point,
+    // because a sheet full of type is what the press is for, and because the folio and
+    // the catchword are only real if there is a second page for them to talk about.
     id: 'genesis', label: 'Genesis, 1611', text:
       'In the beginning God created the Heauen and the Earth. And the Earth was without forme, and void; and darkenesse was vpon the face of the deepe. And the Spirit of God mooued vpon the face of the waters.\n' +
       'And God said, Let there be light: and there was light. And God saw the light, that it was good: and God diuided the light from the darkenesse.\n' +
       'And God called the light Day, and the darkenesse he called Night. And the euening and the morning were the first day.\n' +
       'And God said, Let there be a firmament in the midft of the waters, and let it diuide the waters from the waters. And it was fo. And God made the firmament, and diuided the waters which were vnder the firmament, from the waters which were vpon the firmament: and it was fo.\n' +
-      'And God called the firmament Heauen. And the euening and the morning were the fecond day.',
+      'And God called the firmament Heauen. And the euening and the morning were the fecond day.\n' +
+      'And God said, Let the waters vnder the heauen be gathered together vnto one place, and let the dry land appeare: and it was fo.\n' +
+      'And God called the dry land Earth; and the gathering together of the waters called he Seas: and God saw that it was good.\n' +
+      'And God said, Let the earth bring forth grafs, the herb yielding feed, and the fruit tree yielding fruit after his kinde, whose feed is in it felfe, vpon the earth: and it was fo.\n' +
+      'And God said, Let there be lights in the firmament of heauen to diuide the day from the night: and let them be for tokens, and for feasons, and for dayes and yeares.\n' +
+      'And God made two great lights; the greater light to rule the day, and the leffer light to rule the night: he made the ftars alfo. And God saw that it was good.\n' +
+      'And the euening and the morning were the fourth day.',
   },
   {
     id: 'chaucer', label: 'Chaucer, 1476', text:
@@ -308,7 +314,7 @@ function readout(item) {
   els.rLanded.innerHTML = `${pct(r.inked)} <small>of the inked surface</small>`;
   els.rDensity.innerHTML = `${pct(r.mean)} <small>mean blackness</small>`;
   els.rSilt.innerHTML = `${pct(r.fouled)} <small>of shut-in white</small>`;
-  els.rBite.innerHTML = item.bite > 0.7 ? 'biting' : item.bite > 0.35 ? 'firm' : item.bite > 0.12 ? 'light' : 'skimming';
+  els.rBite.innerHTML = item.bite > 0.7 ? 'biting through' : item.bite > 0.35 ? 'a ridge to read' : item.bite > 0.12 ? 'a faint ridge' : 'no ridge';
   if (r.inked < 0.7) {
     verdict('Short ink', `Only ${pct(r.inked)} of the surface the type carries reached the sheet, and the thinnest strokes went first. Charge the ball fuller, or damp the paper: damp fibres take the film more readily.`, 'bad');
   } else if (r.fouled > 0.2) {

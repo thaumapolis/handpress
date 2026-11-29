@@ -62,6 +62,16 @@ details .body p:last-child{margin-bottom:0}
 details .body b{color:var(--cream)}
 
 main{display:grid;gap:14px;align-items:start}
+/*
+ * Stacked, the order is the loop: pull, read what you got, judge the ink, pull again.
+ * The stick -- which you set up once and then leave alone -- goes below them both, so
+ * that tuning the ink is a flick away from the sheet rather than three screens of it.
+ */
+@media (max-width:999px){
+  .press{order:1}
+  .ink{order:2}
+  .stick{order:3}
+}
 @media (min-width:1000px){
   main{grid-template-columns:minmax(0,340px) minmax(0,1fr) minmax(0,318px)}
   .press{order:0;grid-column:2}
@@ -77,7 +87,7 @@ main{display:grid;gap:14px;align-items:start}
 .pressbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
 .pager{display:flex;align-items:center;gap:6px}
 .pager button,.ghost{background:var(--panel-2);color:var(--cream);border:1px solid var(--hair);border-radius:7px;
-  min-width:38px;min-height:34px;font:14px var(--ui);cursor:pointer}
+  min-width:40px;min-height:40px;font:14px var(--ui);cursor:pointer}
 .pager button:active,.ghost:active{transform:translateY(1px)}
 .pager span,.pagelabel{color:var(--muted);font-size:13px;min-width:8ch;text-align:center}
 .pressbar .grow{flex:1}
@@ -97,7 +107,7 @@ canvas.sheet{background:var(--paper);border-radius:2px;
 .hint{margin:0 0 8px;text-align:center;color:#8d7c67;font-size:13px;min-height:1.4em}
 .hint.good{color:var(--sage)}
 .hint.bad{color:var(--rust)}
-.pager button:disabled,.ghost:disabled{opacity:.35;cursor:default}
+.pager button:disabled,.ghost:disabled{opacity:.5;cursor:default;color:#8d7c67}
 .ghost[aria-pressed=true]{border-color:#8a6a2c;background:#3a2c17;color:var(--brass)}
 
 .actions{display:flex;gap:9px;align-items:stretch;flex-wrap:wrap}
@@ -123,7 +133,8 @@ button.pull[disabled]{filter:grayscale(.6) brightness(.7);cursor:progress}
 .ctl .lab span{color:#d9cbb4;font-size:13.5px}
 .ctl .lab output{font:600 13.5px var(--ui);color:var(--brass);font-variant-numeric:tabular-nums}
 .ctl .note{color:#8d7c67;font-size:12px}
-input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:34px;background:transparent;margin:0;cursor:pointer}
+/* The slot is taller than the track: on a phone the whole band is the drag target. */
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;background:transparent;margin:0;cursor:pointer}
 input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:linear-gradient(90deg,#6b5836,#3a3025)}
 input[type=range]::-moz-range-track{height:5px;border-radius:3px;background:linear-gradient(90deg,#6b5836,#3a3025)}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:22px;height:22px;margin-top:-8.5px;border-radius:50%;
@@ -137,7 +148,7 @@ textarea#copy{width:100%;min-height:155px;resize:vertical;background:#20190f;col
 textarea#copy:focus-visible{outline:2px solid var(--brass);outline-offset:1px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 9px}
 .chips button{background:var(--panel-2);border:1px solid var(--hair);color:#d9cbb4;border-radius:999px;
-  padding:7px 11px;font:13px var(--ui);cursor:pointer;min-height:32px}
+  padding:7px 11px;font:13px var(--ui);cursor:pointer;min-height:40px}
 .chips button[aria-pressed=true]{border-color:#8a6a2c;background:#3a2c17;color:var(--brass)}
 
 .galley{width:100%;display:block;border-radius:6px;background:var(--paper);box-shadow:0 6px 18px -10px #000}
@@ -216,7 +227,7 @@ footer a{color:var(--brass)}
       <div><div class="k">Ink landed</div><div class="v" id="rLanded">—</div></div>
       <div><div class="k">Density</div><div class="v" id="rDensity">—</div></div>
       <div><div class="k">Whites fouled</div><div class="v" id="rSilt">—</div></div>
-      <div><div class="k">Impression</div><div class="v" id="rBite">—</div></div>
+      <div><div class="k">Bite</div><div class="v" id="rBite">—</div></div>
       <p class="verdict" id="verdict">No impression yet. The sheet is damp and waiting.</p>
     </div>
   </section>
