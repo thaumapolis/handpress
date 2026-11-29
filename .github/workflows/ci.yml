@@ -36,7 +36,7 @@ jobs:
       # also compares the committed page against a fresh build of src/ -- a generated
       # artifact cannot silently drift from the sources it claims to be built from.
       # The two suites ride along: the line breaker (measure, indent, justification,
-      # the loose-line complaint) and, more importantly, the 38 assertions that the
+      # the loose-line complaint) and, more importantly, the 40 assertions that the
       # documented effects of ink still fall out of the three mechanisms rather than
       # having been painted in one by one. That is the claim this project makes, and it
       # is the one a model can quietly stop honouring while going on looking fine.

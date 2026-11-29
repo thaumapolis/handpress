@@ -140,21 +140,25 @@ function drawLines(ctx, lines, geom, s) {
  * The folio and the catchword, in the margins, smaller than the text. Drawn into the
  * same field as the type, so they ink and fail and bite exactly as the type does.
  */
-function drawFurniture(ctx, page, geom, s) {
+export function drawFurniture(ctx, page, geom, s) {
   if (!page || (page.folio === undefined && !page.catchword)) return;
   ctx.font = `${geom.sizePx * 0.78 * s}px ${FACE}`;
   ctx.textBaseline = 'alphabetic';
   const right = geom.pageW - geom.sidePx;
+  // Everything here is in the page's own units and then scaled, exactly as the type is:
+  // the font got its `s` from the start while the coordinates did not, which put the
+  // folio in the head margin by luck and the catchword in the middle of the text block,
+  // where it printed over the fourth line of every page that had one.
   if (page.folio !== undefined) {
     const mark = String(page.folio);
     ctx.textAlign = 'center';
-    ctx.fillText(mark, geom.pageW / 2, geom.firstBaseline - geom.sizePx * 0.9);
+    ctx.fillText(mark, (geom.pageW / 2) * s, (geom.firstBaseline - geom.sizePx * 0.9) * s);
   }
   if (page.catchword) {
     // A catchword is set at the foot, flush outside the measure, and never justified.
     const foot = geom.pageH - geom.tailPx * 0.45;
     ctx.textAlign = 'right';
-    ctx.fillText(page.catchword, right, foot);
+    ctx.fillText(page.catchword, right * s, foot * s);
   }
   ctx.textAlign = 'left';
 }

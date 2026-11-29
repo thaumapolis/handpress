@@ -13,7 +13,7 @@
  * hairline is one sample wide and the whole exercise degenerates into antialiasing.
  */
 import { printModel, printSheet, distanceField, counterMask, audit, PX_PER_MM, DEFAULTS } from '../src/press.js';
-import { dilateMax } from '../src/forme.js';
+import { dilateMax, drawFurniture } from '../src/forme.js';
 
 let failed = 0;
 const ok = (name, cond, detail = '') => {
@@ -205,6 +205,35 @@ ok('paper far from the type is untouched', mean(good.out.cover, isFarPaper) === 
   ok('a silted sheet reports itself fouled', fouled.fouled > 0.5, `${fouled.fouled.toFixed(2)}`);
   ok('an empty forme reports zero without dividing by it',
     audit({ cover: new Float32Array(4), ink8: new Uint8Array(4), counters: new Uint8Array(4) }).inked === 0);
+}
+
+/* ------------------------------------------------------------------ furniture -- */
+
+// The folio and the catchword are set into the same field as the type, so they have to be
+// placed in page units and scaled by the same factor: a font that scales while the
+// coordinates do not puts the catchword in the middle of the text block, printing a stray
+// word over the lines. Two things are pinned -- that placement is proportional to the
+// raster (which the bug violated), and that each mark sits where a compositor would look
+// for it relative to the type on the same page.
+{
+  const geom = { pageW: 400, pageH: 560, sidePx: 34, tailPx: 58, sizePx: 17, firstBaseline: 62 };
+  const page = [{ words: [{ word: 'In' }], baseline: 62 }, { words: [{ word: 'the' }], baseline: 82 }];
+  page.folio = 3;
+  page.catchword = 'beginning';
+  const marks = (q) => {
+    const seen = [];
+    const ctx = { font: '', textAlign: 'left', textBaseline: '', fillText: (txt, x, y) => seen.push({ txt, x, y }) };
+    drawFurniture(ctx, page, geom, q);
+    return Object.fromEntries(seen.map((m) => [m.txt, [m.x, m.y]]));
+  };
+  const one = marks(1), two = marks(2);
+  ok('furniture is placed in page units and scaled like the type',
+    one['3'][0] * 2 === two['3'][0] && one['3'][1] * 2 === two['3'][1]
+    && one.beginning[0] * 2 === two.beginning[0] && one.beginning[1] * 2 === two.beginning[1],
+    `folio ${one['3']} at 1x, ${two['3']} at 2x`);
+  ok('the folio sits above the first line and the catchword below the last',
+    two['3'][1] < page[0].baseline * 2 && two.beginning[1] > page[page.length - 1].baseline * 2,
+    `folio y ${two['3'][1]} against first ${page[0].baseline * 2}, catchword ${two.beginning[1]} against last ${page[page.length - 1].baseline * 2}`);
 }
 
 console.log(failed === 0 ? 'press: all passed' : `press: ${failed} FAILED`);
