@@ -1,0 +1,14 @@
+{
+  "name": "handpress",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A hand press: set type to a measure, judge the ink, pull an impression. No runtime dependencies; this file lists only the Node library the build imports, which nixpkgs does not carry (node, Playwright and the browsers come from the flake).",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "bash tools/check.sh"
+  },
+  "devDependencies": {
+    "esbuild": "^0.27.3"
+  }
+}

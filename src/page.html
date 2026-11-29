@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Handpress — set type, ink a forme, pull an impression</title>
+<meta name="description" content="A hand press in your browser. Set type to a measure, judge the ink, damp the paper and pull an impression. The print is computed from a coverage field, so too little ink breaks the hairlines and too much fills up the counters.">
+<style>
+/*
+ * A press shop is dark wood, brass and paper, so the interface stays out of the way
+ * of the one bright thing on it. Every colour here is one material: the bench, the
+ * iron, the brass, the sheet.
+ */
+:root{
+  --bench:#191410;
+  --panel:#221b14;
+  --panel-2:#2a2119;
+  --hair:#443a2c;
+  --cream:#f0e6d2;
+  --muted:#a3907a;
+  --brass:#e2ab52;
+  --rust:#c76b4a;
+  --sage:#9db48f;
+  --paper:#f4eede;
+  --book:"DejaVu Serif","Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  --ui:"DejaVu Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --r:10px;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:
+    radial-gradient(120% 80% at 50% -10%, #241d15 0%, transparent 60%),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.014) 0 1px, transparent 1px 3px),
+    var(--bench);
+  color:var(--cream);
+  font:15px/1.5 var(--ui);
+  padding:14px clamp(10px,2.5vw,26px) 26px;
+  -webkit-text-size-adjust:100%;
+}
+.wrap{max-width:1400px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px 16px;border-bottom:1px solid var(--hair);padding-bottom:10px}
+h1{font:600 26px/1.1 var(--book);letter-spacing:.10em;text-transform:uppercase;margin:0}
+h1 em{font-style:normal;color:var(--brass)}
+.lede{margin:0;color:var(--muted);flex:1 1 34ch;min-width:26ch;font-size:14.5px}
+.lede b{color:var(--cream);font-weight:600}
+
+.how{display:grid;gap:8px}
+.how ol{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+.how li{display:grid;grid-template-columns:22px 1fr;gap:9px;align-items:start;color:#d9cbb4;font-size:14px}
+.how li i{font:600 12px/1.7 var(--ui);font-style:normal;color:var(--brass);text-align:center;border:1px solid var(--hair);border-radius:50%}
+details{border:1px solid var(--hair);border-radius:var(--r);background:var(--panel);padding:0 12px}
+details summary{cursor:pointer;padding:10px 0;color:var(--muted);font-size:13.5px;list-style:none}
+details summary::-webkit-details-marker{display:none}
+details summary::before{content:"＋ ";color:var(--brass)}
+details[open] summary::before{content:"－ "}
+details[open] summary{border-bottom:1px solid var(--hair)}
+details .body{padding:10px 0 13px;color:#cbbca4;font-size:13.5px;max-width:96ch}
+details .body p{margin:0 0 9px}
+details .body p:last-child{margin-bottom:0}
+details .body b{color:var(--cream)}
+
+main{display:grid;gap:14px;align-items:start}
+@media (min-width:1000px){
+  main{grid-template-columns:minmax(0,340px) minmax(0,1fr) minmax(0,318px)}
+  .press{order:0;grid-column:2}
+  .stick{order:1;grid-column:1;grid-row:1}
+  .ink{order:2;grid-column:3;grid-row:1}
+}
+.panel{background:var(--panel);border:1px solid var(--hair);border-radius:var(--r);padding:13px}
+.panel > h2{margin:0 0 3px;font:600 12px/1.4 var(--ui);letter-spacing:.13em;text-transform:uppercase;color:var(--brass)}
+.panel > p.why{margin:0 0 11px;color:var(--muted);font-size:13px}
+
+/* the press */
+.press{background:linear-gradient(180deg,#251d15,#1d1710);border:1px solid var(--hair);border-radius:var(--r);padding:13px;display:flex;flex-direction:column;gap:11px}
+.pressbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.pager{display:flex;align-items:center;gap:6px}
+.pager button,.ghost{background:var(--panel-2);color:var(--cream);border:1px solid var(--hair);border-radius:7px;
+  min-width:38px;min-height:34px;font:14px var(--ui);cursor:pointer}
+.pager button:active,.ghost:active{transform:translateY(1px)}
+.pager span,.pagelabel{color:var(--muted);font-size:13px;min-width:8ch;text-align:center}
+.pressbar .grow{flex:1}
+.sidelabel{color:var(--muted);font-size:13px}
+
+.bed{position:relative;display:flex;justify-content:center;padding:16px 8px 20px;
+  background:radial-gradient(120% 100% at 50% 0,#2f261c 0%,#1b1610 70%);border-radius:8px;border:1px solid #382e22;overflow:hidden}
+.sheetwrap{position:relative;line-height:0}
+canvas.sheet{background:var(--paper);border-radius:2px;
+  box-shadow:0 1px 0 rgba(255,255,255,.10) inset,0 14px 30px -12px #000,0 2px 6px -2px #000;
+  touch-action:manipulation;cursor:pointer}
+.platen{position:absolute;inset:-4px -4px -4px auto;width:0;pointer-events:none;opacity:0;border-radius:3px;
+  background:linear-gradient(90deg,rgba(0,0,0,0) 0%,rgba(60,48,34,.55) 35%,rgba(226,171,82,.20) 50%,rgba(60,48,34,.55) 65%,rgba(0,0,0,0) 100%)}
+.pull.platen{opacity:1;animation:sweep 460ms cubic-bezier(.4,0,.25,1)}
+@keyframes sweep{from{width:0;opacity:1}to{width:calc(100% + 8px);opacity:1}}
+.pull.platen{width:auto;right:auto}
+.hint{margin:0 0 8px;text-align:center;color:#8d7c67;font-size:12.5px;min-height:1.4em}
+.pager button:disabled,.ghost:disabled{opacity:.35;cursor:default}
+
+.actions{display:flex;gap:9px;align-items:stretch;flex-wrap:wrap}
+button.pull{flex:1 1 190px;min-height:52px;border-radius:9px;border:1px solid #7a5b23;cursor:pointer;
+  background:linear-gradient(180deg,#e8b862,#c68f37);color:#241a09;font:600 16.5px var(--ui);letter-spacing:.02em;
+  box-shadow:0 6px 16px -8px #000,0 1px 0 rgba(255,255,255,.35) inset}
+button.pull:active{transform:translateY(2px);box-shadow:0 2px 6px -4px #000}
+button.pull[disabled]{filter:grayscale(.6) brightness(.7);cursor:progress}
+
+.readout{display:grid;gap:7px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));
+  background:var(--panel-2);border:1px solid var(--hair);border-radius:8px;padding:11px}
+.readout .k{color:var(--muted);font-size:11.5px;letter-spacing:.08em;text-transform:uppercase}
+.readout .v{font:600 17px/1.25 var(--ui)}
+.readout .v small{font:400 12px var(--ui);color:var(--muted)}
+.verdict{grid-column:1/-1;font-size:14px;color:#e5d8c1;border-top:1px solid var(--hair);padding-top:9px}
+.verdict b{color:var(--brass)}
+.verdict.bad b{color:var(--rust)}
+.verdict.good b{color:var(--sage)}
+
+/* controls */
+.ctl{display:grid;gap:3px;margin:0 0 11px}
+.ctl .lab{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.ctl .lab span{color:#d9cbb4;font-size:13.5px}
+.ctl .lab output{font:600 13.5px var(--ui);color:var(--brass);font-variant-numeric:tabular-nums}
+.ctl .note{color:#8d7c67;font-size:12px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:34px;background:transparent;margin:0;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:linear-gradient(90deg,#6b5836,#3a3025)}
+input[type=range]::-moz-range-track{height:5px;border-radius:3px;background:linear-gradient(90deg,#6b5836,#3a3025)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:22px;height:22px;margin-top:-8.5px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#f6d79a,#c8912f);border:1px solid #7a5b23;box-shadow:0 2px 5px -1px #000}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#f6d79a,#c8912f);border:1px solid #7a5b23;box-shadow:0 2px 5px -1px #000}
+input[type=range]:focus-visible{outline:2px solid var(--brass);outline-offset:3px;border-radius:4px}
+
+textarea#copy{width:100%;min-height:155px;resize:vertical;background:#20190f;color:#e7dcc6;border:1px solid var(--hair);
+  border-radius:8px;padding:10px;font:15px/1.5 var(--ui);margin:0 0 13px}
+textarea#copy:focus-visible{outline:2px solid var(--brass);outline-offset:1px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 9px}
+.chips button{background:var(--panel-2);border:1px solid var(--hair);color:#d9cbb4;border-radius:999px;
+  padding:7px 11px;font:13px var(--ui);cursor:pointer;min-height:32px}
+.chips button[aria-pressed=true]{border-color:#8a6a2c;background:#3a2c17;color:var(--brass)}
+
+.galley{width:100%;display:block;border-radius:6px;background:var(--paper);box-shadow:0 6px 18px -10px #000}
+.stat{color:var(--muted);font-size:12.5px;margin-top:7px;font-variant-numeric:tabular-nums}
+.stat b{color:#d9cbb4;font-weight:600}
+
+.gauge{display:grid;gap:5px;margin:2px 0 12px}
+.gauge .g{display:grid;grid-template-columns:64px 1fr 34px;align-items:center;gap:8px;color:#cbbca4;font-size:12px}
+.gauge .bar{height:6px;border-radius:3px;background:#3a3025;overflow:hidden}
+.gauge .bar i{display:block;height:100%;background:linear-gradient(90deg,#8a6a2c,var(--brass))}
+.gauge .n{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+canvas.proof{width:100%;height:74px;display:block;background:var(--paper);border-radius:6px;box-shadow:0 6px 18px -10px #000}
+.wear{display:flex;align-items:center;gap:9px;margin-top:11px;padding-top:11px;border-top:1px solid var(--hair)}
+.wear .bar{flex:1;height:6px;border-radius:3px;background:#3a3025;overflow:hidden}
+.wear .bar i{display:block;height:100%;background:linear-gradient(90deg,#6b5836,var(--rust))}
+.wear span{font-size:12px;color:var(--muted);white-space:nowrap}
+.wear button{min-height:32px}
+
+/* drying rack */
+.rack h2{margin:0 0 3px;font:600 12px/1.4 var(--ui);letter-spacing:.13em;text-transform:uppercase;color:var(--brass)}
+.rack p{margin:0 0 9px;color:var(--muted);font-size:13px}
+.shelves{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:thin}
+.card{position:relative;flex:0 0 auto;background:var(--panel);border:1px solid var(--hair);border-radius:8px;padding:7px;cursor:pointer}
+.card[aria-current=true]{border-color:#8a6a2c;box-shadow:0 0 0 1px #8a6a2c}
+.card canvas{display:block;background:var(--paper);border-radius:2px;box-shadow:0 4px 10px -6px #000}
+.card .meta{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:11px;margin-top:5px;font-variant-numeric:tabular-nums}
+.card .meta b{color:#d9cbb4;font-weight:600}
+.card .wet{position:absolute;top:-5px;right:-5px;width:13px;height:13px;border-radius:50%;background:var(--sage);
+  border:2px solid var(--panel);display:none}
+.card.wet .wet{display:block}
+.empty{color:#8d7c67;font-size:13px;padding:14px;border:1px dashed var(--hair);border-radius:8px}
+
+footer{color:#8d7c67;font-size:12.5px;border-top:1px solid var(--hair);padding-top:10px;max-width:100ch}
+footer a{color:var(--brass)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (prefers-reduced-motion:reduce){.pull.platen{animation:none;opacity:.5}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>Hand<em>press</em></h1>
+  <p class="lede">The machine that printed every book from 1450 to 1800: metal type, a leather ink ball, a damp sheet, a platen pulled across it. <b>Set the type, judge the ink, pull.</b></p>
+</header>
+
+
+<main>
+  <section class="panel press">
+    <div class="pressbar">
+      <div class="pager">
+        <button id="prevPage" type="button" aria-label="Previous page">&#8249;</button>
+        <span class="pagelabel" id="pageLabel">page 1 of 1</span>
+        <button id="nextPage" type="button" aria-label="Next page">&#8250;</button>
+      </div>
+      <span class="grow"></span>
+      <button class="ghost" id="flip" type="button" aria-pressed="false">back of sheet</button>
+    </div>
+    <div class="bed">
+      <div class="sheetwrap">
+        <canvas class="sheet" id="sheet" tabindex="0" role="img"
+          aria-label="The sheet on the press bed. Activate to pull an impression."></canvas>
+        <div class="platen" id="platen" aria-hidden="true"></div>
+      </div>
+    </div>
+    <p class="hint" id="bedHint"></p>
+    <div class="actions">
+      <button class="pull" id="pull" type="button">Pull the impression</button>
+    </div>
+    <div class="readout" id="readout">
+      <div><div class="k">Ink landed</div><div class="v" id="rLanded">—</div></div>
+      <div><div class="k">Density</div><div class="v" id="rDensity">—</div></div>
+      <div><div class="k">Whites fouled</div><div class="v" id="rSilt">—</div></div>
+      <div><div class="k">Impression</div><div class="v" id="rBite">—</div></div>
+      <p class="verdict" id="verdict">No impression yet. The sheet is damp and waiting.</p>
+    </div>
+  </section>
+
+  <section class="panel stick">
+    <h2>The stick</h2>
+    <p class="why">Type is set one word at a time into a metal stick, then locked up in the chase. The measure is the width you set the stick to.</p>
+    <div class="chips" id="presets"></div>
+    <label class="sr" for="copy">The copy to set</label>
+    <textarea id="copy" spellcheck="false" rows="6"></textarea>
+    <div class="ctl">
+      <div class="lab"><span>Measure</span><output id="oMeasure">24 picas</output></div>
+      <input id="measure" type="range" min="12" max="34" step="0.5" value="24">
+      <div class="note">width of a line of type, 12 points to a pica</div>
+    </div>
+    <div class="ctl">
+      <div class="lab"><span>Body</span><output id="oSize">12 pt</output></div>
+      <input id="size" type="range" min="7" max="26" step="0.5" value="12">
+      <div class="note">the height of the metal body the letters are cast on</div>
+    </div>
+    <div class="ctl">
+      <div class="lab"><span>Leading</span><output id="oLead">2 pt &middot; “12 on 14”</output></div>
+      <input id="lead" type="range" min="0" max="14" step="0.5" value="2">
+      <div class="note">lead strip laid between the lines; nought is “on solid”</div>
+    </div>
+    <canvas class="galley" id="galley" role="img" aria-label="The setting as a compositor would see it, before inking"></canvas>
+    <p class="stat" id="setStat"></p>
+  </section>
+
+  <section class="panel ink">
+    <h2>Ink &amp; paper</h2>
+    <p class="why">A leather ball charged with lamp black in linseed, a platen that comes down once per sheet, and paper wetted so it will take the film.</p>
+    <div class="ctl">
+      <div class="lab"><span>Ink on the forme</span><output id="oInk">full-ish</output></div>
+      <input id="ink" type="range" min="0" max="1" step="0.01" value="0.55">
+    </div>
+    <div class="ctl">
+      <div class="lab"><span>Pressure</span><output id="oPressure">middling</output></div>
+      <input id="pressure" type="range" min="0" max="1" step="0.01" value="0.5">
+    </div>
+    <div class="ctl">
+      <div class="lab"><span>Damp of the paper</span><output id="oDamp">damp</output></div>
+      <input id="damp" type="range" min="0" max="1" step="0.01" value="0.35">
+    </div>
+    <div class="gauge" id="gauge" aria-hidden="true"></div>
+    <canvas class="proof" id="proof" role="img" aria-label="A proof of one word at the current ink settings"></canvas>
+    <div class="wear">
+      <span>Face worn</span>
+      <div class="bar"><i id="wearBar" style="width:0%"></i></div>
+      <button class="ghost" id="recast" type="button">new fount</button>
+    </div>
+  </section>
+</main>
+
+<section class="how" aria-label="How to use this">
+  <ol>
+    <li><i>1</i><span><b>Set the type.</b> Write or choose some copy, then set the measure (how wide a line), the size of the type, and the leading (the lead strip laid between the lines). The galley below the stick shows the line breaks a compositor would get.</span></li>
+    <li><i>2</i><span><b>Judge the ink.</b> How much ink is on the forme, how hard the platen comes down, how damp the paper is. The proof strip prints a word as those settings would print it, before you waste a sheet.</span></li>
+    <li><i>3</i><span><b>Pull the impression.</b> The sheet goes down, the platen travels, and you get a sheet with a real print on it: front and back. Every pull wears the type a little, and a wet sheet marks the next one.</span></li>
+  </ol>
+  <details>
+    <summary>What the print is made of — and what this model does not claim</summary>
+    <div class="body">
+      <p>A glyph is a <b>coverage field</b>: how much ink sits where. Under the platen the film travels sideways, which is a blur of that field; and the paper only takes ink where there is enough of it, which is a threshold. Printing here is exactly those two operations — <b>threshold&nbsp;(&nbsp;spread&nbsp;(&nbsp;field&nbsp;)&nbsp;)</b> — and everything you see is meant to be a consequence of them rather than a separate effect painted on top:</p>
+      <p>Too little ink and the film is no longer continuous, so the print breaks up, first in the thinnest strokes. Too much and the film spreads into the whites: letters go fat and the counters — the enclosed whites inside <b>e</b>, <b>o</b>, <b>a</b> — silt up and close. Light pressure leaves the sheet's own texture standing through the image. Heavy pressure makes the type bite, and you can see the ridge on the back. Damp paper takes ink faster and lets the film run further. A sheet still wet when the next is laid on it gives up ink to it, as a mirrored ghost.</p>
+      <p><b>What it does not claim.</b> There is no published quantitative model of ink-film transfer on a hand press that I could implement, so this is a <b>craft-qualitative</b> model: it is built to reproduce the behaviours every printer describes, and to be honest about which settings ruin a sheet, rather than to predict a densitometer reading. The numbers on the readout are measured off the rendered sheet — they are not the settings restated.</p>
+      <p>The type you set is measured in real units: a point is 0.376065&nbsp;mm (the Didot point, a little over six per cent bigger than the point your screen uses), twelve to a pica. The face is whatever serif your device has, and its widths are that face's real widths, so the line breaks are genuinely the ones this setting would give.</p>
+    </div>
+  </details>
+</section>
+
+<section class="rack panel">
+  <h2>Drying rack</h2>
+  <p id="rackNote">Every impression you pull goes up here. A green dot means the sheet is still wet: pull the next one too soon and it will take ink off this one.</p>
+  <div class="shelves" id="shelves"><p class="empty" id="rackEmpty">Nothing printed yet.</p></div>
+</section>
+
+<footer id="foot"></footer>
+</div>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>

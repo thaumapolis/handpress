@@ -1,0 +1,229 @@
+/*
+ * From a setting to a coverage field, and back to pixels.
+ *
+ * This is the only file that touches a canvas. It knows two things: how a page is
+ * built out of a setting (margins, the block of type, how many lines the forme
+ * holds), and how to put that page on a raster either as *type as set* -- crisp,
+ * black, what the compositor sees when the stick comes off the galley board -- or as
+ * the *coverage field* the ink model consumes.
+ *
+ * Everything is measured in "layout px", where 1 px is 1/96 of an inch, and the
+ * conversion to the page's true size in millimetres is exact (see units.js). The
+ * raster is then laid over that at whatever scale fits the screen, times the device
+ * pixel ratio, so a line set at 24 picas is 24 picas wide when you hold a rule to
+ * the screen at 100%.
+ */
+
+import { pointsToPx, picasToPx, leadingPx } from './units.js';
+import { composeLines, layoutLines, wordPositions } from './compose.js';
+import { printModel, printSheet, audit, counterMask, distanceField, PAPER } from './press.js';
+
+/** The same sheet the model paints, for the parts the interface paints itself. */
+const hex = (c) => `#${[c.r, c.g, c.b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+export const PAPER_HEX = hex(PAPER);
+
+/**
+ * The face is the device's serif, and that is a fact to state rather than hide: the
+ * widths the compositor gets are the widths that face really has, so the line breaks
+ * on this page are genuinely the ones this setting would give on this machine.
+ */
+export const FACE = '"DejaVu Serif","Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif';
+
+/*
+ * The resolution a sheet is printed at, in raster pixels per layout pixel.
+ *
+ * Deliberately nothing to do with the screen. A page is a physical object: at 2 px
+ * per 1/96", a hairline in 12-point type is a couple of samples wide, which is about
+ * what it is on paper, and the model can then do the same thing every time. Bind the
+ * raster to devicePixelRatio instead and the same setting prints a different sheet on
+ * a phone than on a monitor -- which is exactly the sort of dishonesty that a viewer
+ * cannot see and a measurement catches (measured: 76% of the inked surface printing
+ * on a 1x screen against 86% on a 2x one, with the sliders untouched). The raster is
+ * downscaled to whatever fits the bed, which is what looking at a print from further
+ * away means.
+ */
+export const PRINT_Q = 2;
+
+/** The raster this leaf is printed at, and the scale from layout px to it. */
+export function raster(geom) {
+  const w = Math.round(geom.pageW * PRINT_Q), h = Math.round(geom.pageH * PRINT_Q);
+  return { w, h, s: w / geom.pageW };
+}
+
+// A book's page, in picas: the side margins, the space above the first line, the
+// space below the last. Roughly what a good 18th-century book carries.
+const SIDE = 2.4, HEAD = 3.2, TAIL = 4.2, LEAF_RATIO = 1.42;
+
+const canvases = new Map();
+function scratch(name, w, h) {
+  let c = canvases.get(name);
+  if (!c) { c = document.createElement('canvas'); canvases.set(name, c); }
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  return { c, ctx };
+}
+
+let measureScratch = null;
+/** Real advance widths of the device's serif at this size. */
+function widthOfFactory(sizePx) {
+  if (!measureScratch) measureScratch = document.createElement('canvas').getContext('2d');
+  measureScratch.font = `${sizePx}px ${FACE}`;
+  const ctx = measureScratch;
+  return (s) => ctx.measureText(s).width;
+}
+
+/**
+ * Set the copy: break it into lines, hang it on baselines, and divide it into pages.
+ *
+ * The forme is a fixed leaf, so the number of lines a page holds follows from the
+ * leading -- more leading, fewer lines, more pages. That is why changing the leading
+ * repaginates rather than merely re-spacing: it is what a compositor would get.
+ */
+export function layout({ text, sizePt, leadPt, measurePica }) {
+  const sizePx = pointsToPx(sizePt);
+  const leadPx = leadingPx(sizePt, leadPt);
+  const measurePx = picasToPx(measurePica);
+  const widthOf = widthOfFactory(sizePx);
+  const paragraphs = text.split(/\n+/);
+  const lines = composeLines(paragraphs, {
+    measurePx, widthOf, sizePx, firstIndentPx: sizePx * 0.5,
+  });
+
+  const pageW = measurePx + 2 * picasToPx(SIDE);
+  const pageH = pageW * LEAF_RATIO;
+  const headPx = picasToPx(HEAD), tailPx = picasToPx(TAIL), sidePx = picasToPx(SIDE);
+  const firstBaseline = headPx + sizePx * 0.74;
+  const linesPerPage = Math.max(6, Math.floor((pageH - headPx - tailPx) / leadPx));
+
+  const pages = [];
+  for (let i = 0; i < lines.length; i += linesPerPage) {
+    pages.push(layoutLines(lines.slice(i, i + linesPerPage), { leadingPxValue: leadPx, firstBaselinePx: firstBaseline }));
+  }
+  if (pages.length === 0) pages.push([]);
+  // Two things a compositor set as part of the forme, and which therefore have to be
+  // in the type geometry rather than drawn on top: the folio, so a reader knows where
+  // they are, and the catchword -- the first word of the *next* page, set alone at the
+  // foot of this one, so that a binder could tell whether the sheets were in order.
+  // It is generated by the pagination, which makes it the most honest thing on the
+  // page: change the measure and both change.
+  pages.forEach((page, i) => {
+    page.folio = i + 1;
+    const next = pages[i + 1]?.find((l) => l.words.length > 0);
+    page.catchword = next ? next.words[0] : null;
+  });
+
+  return {
+    sizePx, leadPx, measurePx, pageW, pageH, sidePx, tailPx, firstBaseline, linesPerPage, pages, lines,
+    widthOf,
+    // Enough identity to key a cache on: same copy, body, leading and measure means
+    // the same type geometry, whatever else has happened in the shop.
+    signature: `${text.length}:${text.slice(0, 32)}|${sizePt}|${leadPt}|${measurePica}`,
+    // mm, so the interface can say what the leaf actually is.
+    pageMM: { w: (pageW / 96) * 25.4, h: (pageH / 96) * 25.4 },
+  };
+}
+
+/** One line of type, word by word, at the positions the compositor left them. */
+function drawLines(ctx, lines, geom, s) {
+  ctx.font = `${geom.sizePx * s}px ${FACE}`;
+  ctx.textBaseline = 'alphabetic';
+  for (const line of lines) {
+    if (line.words.length === 0) continue;
+    for (const word of wordPositions(line, { widthOf: geom.widthOf })) {
+      ctx.fillText(word.word, (geom.sidePx + word.x) * s, line.baseline * s);
+    }
+  }
+}
+
+/**
+ * The folio and the catchword, in the margins, smaller than the text. Drawn into the
+ * same field as the type, so they ink and fail and bite exactly as the type does.
+ */
+function drawFurniture(ctx, page, geom, s) {
+  if (!page || (page.folio === undefined && !page.catchword)) return;
+  ctx.font = `${geom.sizePx * 0.78 * s}px ${FACE}`;
+  ctx.textBaseline = 'alphabetic';
+  const right = geom.pageW - geom.sidePx;
+  if (page.folio !== undefined) {
+    const mark = String(page.folio);
+    ctx.textAlign = 'center';
+    ctx.fillText(mark, geom.pageW / 2, geom.firstBaseline - geom.sizePx * 0.9);
+  }
+  if (page.catchword) {
+    // A catchword is set at the foot, flush outside the measure, and never justified.
+    const foot = geom.pageH - geom.tailPx * 0.45;
+    ctx.textAlign = 'right';
+    ctx.fillText(page.catchword, right, foot);
+  }
+  ctx.textAlign = 'left';
+}
+
+/** Draw one page of the setting into a raster, in black on white or white on black. */
+function drawPage(ctx, geom, pageIndex, s, { ink, paper }) {
+  ctx.fillStyle = paper;
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  ctx.fillStyle = ink;
+  const page = geom.pages[pageIndex] ?? [];
+  drawLines(ctx, page, geom, s);
+  drawFurniture(ctx, page, geom, s);
+}
+
+/**
+ * The type's geometry for one page: which pixels carry ink, how far every other
+ * pixel is from ink, and which whites the letters shut in.
+ *
+ * All three follow from the setting alone -- not from the ink, the pressure, or the
+ * screen -- so they are worked out once per setting and kept. The distance transform
+ * and the flood fill are the two expensive moves of a pull, and caching them is what
+ * keeps an impression inside a frame budget.
+ */
+const fieldCache = new Map();
+export function typeField(geom, pageIndex) {
+  const key = `${geom.signature}|${pageIndex}|${PRINT_Q}`;
+  const hit = fieldCache.get(key);
+  if (hit) return hit;
+  const s = PRINT_Q;
+  const w = Math.round(geom.pageW * s), h = Math.round(geom.pageH * s);
+  const crisp = scratch('crisp', w, h);
+  drawPage(crisp.ctx, geom, pageIndex, s, { ink: '#fff', paper: '#000' });
+  const data = crisp.ctx.getImageData(0, 0, w, h).data;
+  const ink8 = new Uint8Array(w * h);
+  for (let i = 0; i < ink8.length; i++) ink8[i] = data[i * 4];
+  const made = { ink8, dist: distanceField(ink8, w, h), w, h, s, ...counterMask(ink8, w, h) };
+  fieldCache.set(key, made);
+  // Two settings live at once at most: the one being set and the one on the bed.
+  if (fieldCache.size > 2) fieldCache.delete(fieldCache.keys().next().value);
+  return made;
+}
+
+/**
+ * Print a page: lay the type, let the film do what the settings say, then measure
+ * what landed against what was asked for.
+ */
+export function pull({ geom, pageIndex, recipe, ghost = null }) {
+  const model = printModel(recipe);
+  const f = typeField(geom, pageIndex);
+  const sheet = printSheet({ dist: f.dist, s: f.s, w: f.w, h: f.h, model, ghost });
+  return { model, ...f, ...sheet, report: audit({ cover: sheet.cover, ink8: f.ink8, counters: f.mask }) };
+}
+
+/**
+ * The setting as a compositor sees it: crisp black on paper, no ink involved. This is
+ * what the galley shows, and it is deliberately a different picture from the sheet --
+ * the type is not the print, and conflating them would hide every ink effect here.
+ */
+export function paintSetting(canvas, { geom, pageIndex, cssW, cssH, q }) {
+  const s = cssW / geom.pageW;
+  const w = Math.round(cssW * q), h = Math.round(cssH * q);
+  canvas.width = w; canvas.height = h;
+  canvas.style.width = `${cssW}px`; canvas.style.height = `${cssH}px`;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = PAPER_HEX;
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#1a1512';
+  const page = geom.pages[pageIndex] ?? [];
+  const visible = page.filter((line) => line.baseline * s <= cssH - 2);
+  drawLines(ctx, visible, geom, s);
+  return { linesShown: visible.length, linesTotal: page.length };
+}
