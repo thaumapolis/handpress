@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The acceptance checklist, in one command.
 #
-#   tools/check.sh            syntax, the three model suites, generated-page freshness
+#   tools/check.sh            syntax, the four model suites, generated-page freshness
 #   tools/check.sh --browser  also drive the built page in a headless browser
 #
 # Nothing here reaches the network. Node comes from PATH; esbuild from NODE_PATH,

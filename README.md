@@ -41,6 +41,26 @@ The laws are in `src/shop.js` and none of them is invented physics: they are boo
 
 The claim, measured rather than asserted: at `0.12` on the balls against `0.55` on the slate the sheet lands **70%** of its ink at a mean of **53%** black, and says *the balls carried 0.12 against the 0.55 you have on the slate: work them*. Two beatings later the same forme prints **100%** landed. That pair of numbers is a browser check (`the verdict says whose fault that is, in numbers`), not a figure of speech.
 
+## Making up a sheet
+
+A press does not print a page. It prints a **sheet of paper**, and the book is what that sheet becomes when somebody folds it. Choose the fold at the top of the stick -- a leaf, a folio, a quarto, an octavo -- and the bed becomes a chase of type: one, two, four or eight pages on one side of one sheet, some of them set upside down.
+
+![Forme 2 of a quarter sheet on the press bed: pages 1, 4, 5 and 8, the lower pair set half round, with folios in the head and catchwords at the foot](docs/shot-sheet.png)
+
+*Print one forme, turn to the other with the arrows, print that, and the* ***fold it*** *button lights. These four pages are what a quarto's outer forme carries, and they are not in reading order: set 1, 2, 3, 4 in a row and every page comes off beautifully printed while the book reads 1, 4, 2, 3. It is the one mistake in the shop that nobody can catch by looking at the sheet.*
+
+![The same sheet folded, shown as page 1 of 8 at the full size of a leaf, with the arrows turning one leaf at a time](docs/shot-book.png)
+
+*Folded, the sheet is a book: page 1 of 8, one leaf at a time, and the line under the bed says which leaf and which face of it you are looking at. The two pages that face each other in the reading are the front and the back of the same leaf. **Open it flat** puts the chase back.*
+
+**The arrangement is derived, not looked up.** Imposition tables are easy to copy and easy to get wrong, and a copied table would only prove that somebody copied one. `src/impose.js` folds a blank sheet crease by crease and writes the folios into the faces as they end up: a crease running up the sheet leaves the type as it was set, a crease across it turns the type half round, and neither ever mirrors it -- the mirror that folding seems to involve lives in *which side of the paper carries the ink*, which a reader never sees. `readQuire` folds a printed sheet and reads it back, which is a second route to the same answer and the reason a test can assert that a quarto's outer forme is 1, 4, 5, 8 instead of remembering it.
+
+**A bigger sheet is also a bigger drink.** Ink is spent on the surface of type that meets the balls, so the pull that takes 13.5% of the balls' charge for a proof leaf takes 28% for a folio -- and for anything bigger it meets the other law, that one impression cannot lift more than 30% of the film off the leather. On a made-up sheet you work the balls between pulls, or the third sheet tells you so. Both halves of that are browser checks (`a made-up sheet drinks the balls drier than a single leaf, never shallower`, `eight leaves cannot take more out of one pull than four can, because one pull has a ceiling`).
+
+**Copy has to fill the chase.** A quarter sheet wants eight pages and the shortest preset here runs to one, so the press says what it is doing instead of printing blanks quietly: *"A quarter sheet: 4 leaves, 8 pages. Your copy runs to 2 pages, so 6 of its 8 pages print blank paper: a compositor sets a full forme, and this one has run out of copy."* The preset **A printer's notes** is here for exactly this -- some nineteen hundred words written for this page, which is why it is labelled as that rather than dressed up as a period text. It is also the press's own instruction sheet, so what a visitor prints when they try the fold is an account of the fold.
+
+**What the sheet does not claim.** Creases run only along the two axes of the paper, so every page stands upright or upside down on the forme; a real octavo is often set **sideways**, which follows from paper grain and the size of the chase, and this is a plain press and says so. **Set-off** is worked out leaf onto leaf; between the two formes of a made-up sheet the wet face meets the packing of the tympan, and nothing here has a name for that cloth, so a forme says nothing about set-off rather than guessing at it. One pass of the balls is treated as laying an even film over the whole chase, so a made-up sheet costs more ink but prints no lighter across itself than a proof does, which a real forme would -- the trailing edge of a big inking needs the balls to have a *position*, and they do not have one here. And there is **one sheet**: the press makes a single quire, not a book, and the copy that does not fit waits.
+
 ## What the print is made of
 
 A glyph is a **coverage field**: how much of each sample the face covers. Under the platen the film travels sideways, which is a blur of that field; and paper takes ink only where there is enough of it, which is a threshold. Printing here is exactly those two operations — **threshold( blur( field ))** — and everything on the sheet is meant to be a consequence of them rather than a separate effect painted on top.
@@ -63,6 +83,7 @@ The type you set is measured in real units: a point is **0.376065 mm** (the Dido
 | Control | What it does |
 | --- | --- |
 | **Genesis, Chaucer, Caxton's colophon, All the letters** | Four settings to start from, in period spelling. The last is a set of pangrams spelled the old way -- `i` for `j`, `u` for `v` -- so every letter in the fount prints. |
+| **A printer's notes** | Copy long enough to fill a quarter sheet, written for this page and labelled as that. It is the instruction sheet for the press, set as type. |
 | **The copy box** | Set your own words. Everything below re-measures as you type. |
 | **Measure** | 12–34 picas: the width of a line of type. The stick you set to. |
 | **Body** | 7–26 pt: the height of the metal body the letters are cast on. |
@@ -72,7 +93,9 @@ The type you set is measured in real units: a point is **0.376065 mm** (the Dido
 | **Damp of the pile** | How wet you dressed the paper. Wet paper takes ink faster and lets the film run further. |
 | **Pull the impression**, or **tap the sheet** | Down goes the platen. You get a printed leaf, a verdict in words, four numbers measured off the print, and the sheet goes up on the rack. |
 | **back of sheet** | Turn the leaf over. The verso is computed, not mirrored from the front: it shows the ridge the type bit, and the ghost of set-off. |
-| **‹ page ›** | Move through the setting once it runs to more than one leaf. |
+| **fold it** / **open it flat** | Print both formes and the sheet can be folded: the bed becomes a book, one leaf at a time. It is disabled until both sides have been pulled, because there is nothing to fold before then. |
+| **a leaf / folio / quarto / octavo** | What the sheet is made up as: how many pages share one side of one sheet, and therefore how it folds. The note under the row says whether the copy actually fills it. |
+| **‹ ›** | Move through the copy, the side of the sheet, or the leaves of a folded book. The label between the arrows says which; the arrows say it to a screen reader too. |
 | **work the balls** | Charge the balls from the slate: most of the way in one go, never past it. Every pull spends the ink, so this is the button you come back to. |
 | **damp the paper** | The cloth over the pile. The pile dries a little with every sheet you print. |
 | **new fount** | Recast the worn type. Wear is not a punishment, it is a state of the face. |
@@ -93,7 +116,7 @@ The committed `index.html` is generated; `src/` is the source. Nix pins the tool
 ```
 nix develop                      # node, esbuild, playwright and its browsers
 node tools/build.mjs             # src/ -> index.html (single file, no requests)
-bash tools/check.sh              # syntax, the three model suites, page freshness
+bash tools/check.sh              # syntax, the four model suites, page freshness
 BROWSER=firefox bash tools/check.sh --browser
                                  # the same, plus driving the built page in a browser
 nix flake check                  # everything above in a fresh build
@@ -106,7 +129,8 @@ nix flake check                  # everything above in a fresh build
 | `tests/compose.test.mjs` | 23 claims about setting type: measure is respected, an indent never lets a line carry more than a flush one would, justification spreads what the metal allows and calls a line loose when it would need more. |
 | `tests/press.test.mjs` | 40 claims about the ink and the forme: monotonicity in pressure and ink, wear as a slow burn, a counter defined by flood-fill rather than by the threshold, set-off only where a wet sheet lay, and an empty forme that reports zero without dividing by it, plus the folio and the catchword being placed in page units and scaled like the type. |
 | `tests/shop.test.mjs` | 34 claims about what a pull costs: ink conserved and never borrowed, an empty forme that cannot drink, a beating that never overshoots the slate, a pile that cannot dry upwards, and a forty-sheet run left alone ending below a tenth of the charge it started on -- which is the claim that the shop is a state at all rather than decoration. |
-| `tools/browser-check.mjs` | The loop as a visitor performs it, at three viewports: the bed holds paper, pulling puts ink on it, the words agree with the numbers, the numbers agree with an audit of the pixels, the readout is not the dials restated, a press short of ink says so before you pull and names its own numbers afterwards, the slate is not the ink (moving it changes no recipe), the state of the press is on a phone's first screen, the ink is within reach of the sheet, everything is a touch target, a resize settles in four repaints rather than thrashing. |
+| `tests/impose.test.mjs` | 43 claims about the sheet and the fold: every page of a made-up sheet lies on exactly one forme and exactly one side of the paper, pages `2n-1` and `2n` share a leaf, the formes a folio, a quarto and an octavo actually carry are the ones the trade carries, half of each is set half round because the fold has to bring it up, and folding a printed sheet back reads 1 to N upright -- by a second route, through `readQuire`, rather than by unwinding the first. |
+| `tools/browser-check.mjs` | The loop as a visitor performs it, at three viewports: the bed holds paper, pulling puts ink on it, the words agree with the numbers, the numbers agree with an audit of the pixels, the readout is not the dials restated, a press short of ink says so before you pull and names its own numbers afterwards, the slate is not the ink (moving it changes no recipe), the state of the press is on a phone's first screen, the ink is within reach of the sheet, everything is a touch target, a resize settles in four repaints rather than thrashing, and the sheet: a quarter sheet's formes are the ones the trade uses, a forme prints every page that is on it, folding waits for both sides, the arrows turn a leaf and say which face you are on, a made-up sheet drains the balls in the right order and up to the ceiling, and no make-up puts paper under the pinned pull bar. |
 | `tests/golden/*.png` | Six frames, painted in Chromium: first look, printed, fouled; the same pair on a phone; and the short wide layout. |
 
 Baselines are re-recorded with `UPDATE_GOLDEN=1 node tools/browser-check.mjs`, and every one of them is looked at before it is committed.
