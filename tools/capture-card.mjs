@@ -25,7 +25,12 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const POSES = {
-  card: { out: 'docs/thumb.png', width: 1600, height: 800, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35 }, bare: true },
+  // Display size on purpose. A page of 12 pt book text is what the press is *for*, but at
+  // the front page's 1162 px card it is texture nobody can read, and texture of that
+  // density is what the byte budget is guarding against -- the first two cards, plain
+  // and cropped, came out at 58 KB and 43 KB. Set at 20 pt the leaf says what a card
+  // has to say: this is type, it is black, and the ink is doing something.
+  card: { out: 'docs/thumb.png', width: 1500, height: 750, chip: 'Caxton', recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 22, lead: 6 }, bare: true },
   pale: { out: 'docs/shot-pale.png', width: 1280, height: 800, recipe: { ink: 0.1, pressure: 0.45, damp: 0.2 } },
   foul: { out: 'docs/shot-foul.png', width: 1280, height: 800, recipe: { ink: 0.95, pressure: 0.9, damp: 0.9 } },
 };
@@ -59,6 +64,14 @@ page.on('console', (m) => { if (m.type() === 'error') problems.push(`console: ${
 await page.goto(pathToFileURL(path.resolve(root, 'index.html')).href);
 await page.waitForTimeout(400);
 
+if (pose.chip) {
+  // The setting comes from the app's own chip rather than from pasting text in, so the
+  // card cannot disagree with what the button does.
+  await page.evaluate((label) => {
+    [...document.querySelectorAll('#presets button')].find((b) => b.textContent.includes(label)).click();
+  }, pose.chip);
+  await page.waitForTimeout(150);
+}
 await page.evaluate((recipe) => {
   window.handpress.set(recipe);
   window.handpress.pull();
