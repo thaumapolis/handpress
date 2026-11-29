@@ -86,12 +86,14 @@ main{display:grid;gap:14px;align-items:start;grid-template-columns:minmax(0,1fr)
   .stick{order:1;grid-column:1;grid-row:1}
   .ink{order:2;grid-column:3;grid-row:1}
 }
-.panel{background:var(--panel);border:1px solid var(--hair);border-radius:var(--r);padding:13px}
+/* Raked from the same upper left as the bed and the bite: a panel is a flat plate
+ * leaning in one light, and four of them agreeing is what makes a room. */
+.panel{background:linear-gradient(158deg,#29211a,var(--panel) 52%,#1b1510);border:1px solid var(--hair);border-radius:var(--r);padding:13px}
 .panel > h2{margin:0 0 3px;font:600 12px/1.4 var(--ui);letter-spacing:.13em;text-transform:uppercase;color:var(--brass)}
 .panel > p.why{margin:0 0 11px;color:var(--muted);font-size:13px}
 
 /* the press */
-.press{background:linear-gradient(180deg,#251d15,#1d1710);border:1px solid var(--hair);border-radius:var(--r);padding:13px;display:flex;flex-direction:column;gap:11px}
+.press{background:linear-gradient(158deg,#2a221b,#221b14 52%,#1b1510);border:1px solid var(--hair);border-radius:var(--r);padding:13px;display:flex;flex-direction:column;gap:11px}
 .pressbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
 .pager{display:flex;align-items:center;gap:6px}
 .pager button,.ghost{background:var(--panel-2);color:var(--cream);border:1px solid var(--hair);border-radius:7px;
@@ -101,12 +103,26 @@ main{display:grid;gap:14px;align-items:start;grid-template-columns:minmax(0,1fr)
 .pressbar .grow{flex:1}
 .sidelabel{color:var(--muted);font-size:13px}
 
+/* A press bed is a board. bench.js draws the boards once, from sums of sines, and
+ * they are stretched to cover rather than tiled: a tile shows its seams, and a tile
+ * of fine grain moires against the screen. The light in the wood is LIGHT in
+ * bench.js -- the same upper left that shades the bite on the back of a sheet. */
 .bed{position:relative;display:flex;justify-content:center;padding:16px 8px 20px;
-  background:radial-gradient(120% 100% at 50% 0,#2f261c 0%,#1b1610 70%);border-radius:8px;border:1px solid #382e22;overflow:hidden}
+  background-color:#241c14;background-size:cover;background-position:center;
+  border-radius:8px;border:1px solid #382e22;overflow:hidden}
 .sheetwrap{position:relative;line-height:0}
 canvas.sheet{background:var(--paper);border-radius:2px;
-  box-shadow:0 1px 0 rgba(255,255,255,.10) inset,0 14px 30px -12px #000,0 2px 6px -2px #000;
+  /* Under that light the sheet's top-left edge catches a hairline of it and the
+   * shadow falls away down and to the right, which is the only thing here that says
+   * the paper is above the bed rather than painted onto it. */
+  box-shadow:0 1px 0 rgba(255,255,255,.14) inset,3px 6px 9px -6px rgba(0,0,0,.55),13px 24px 40px -18px rgba(0,0,0,.8);
   touch-action:manipulation;cursor:pointer}
+/* The falloff across the paper: a few percent of one channel, enough for the sheet to
+ * be lit and not enough to pull the eye off the ink it is here to be judged by. It is
+ * paint over the print, never paint in it -- the readout measures the raster, and the
+ * raster does not know this gradient exists. */
+.sheetwrap::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:2px;
+  background:linear-gradient(135deg,rgba(255,255,255,.05) 0%,rgba(255,255,255,0) 38%,rgba(22,15,9,.06) 100%)}
 .platen{position:absolute;inset:-4px -4px -4px auto;width:0;pointer-events:none;opacity:0;border-radius:3px;
   background:linear-gradient(90deg,rgba(0,0,0,0) 0%,rgba(60,48,34,.55) 35%,rgba(226,171,82,.20) 50%,rgba(60,48,34,.55) 65%,rgba(0,0,0,0) 100%)}
 .pull.platen{opacity:1;animation:sweep 460ms cubic-bezier(.4,0,.25,1)}
@@ -411,6 +427,7 @@ footer a{color:var(--brass)}
       <p>Too little ink and the film is no longer continuous, so the print breaks up, first in the thinnest strokes. Too much and the film spreads into the whites: letters go fat and the counters — the enclosed whites inside <b>e</b>, <b>o</b>, <b>a</b> — silt up and close. Light pressure leaves the sheet's own texture standing through the image. Heavy pressure makes the type bite, and you can see the ridge on the back: turn the sheet over and the printed parts stand proud, shaded as relief under one light, the deeper the platen the steeper the ring. Damp paper takes ink faster and lets the film run further. A sheet still wet when the next is laid on it gives up ink to it, as a mirrored ghost &mdash; and the page only calls that <b>set-off</b> where the ghost is dark enough to read. Every transfer leaves some trace, so the question the verdict answers is "does it show", not "did it happen".</p>
       <p><b>What it does not claim.</b> There is no published quantitative model of ink-film transfer on a hand press that I could implement, so this is a <b>craft-qualitative</b> model: it is built to reproduce the behaviours every printer describes, and to be honest about which settings ruin a sheet, rather than to predict a densitometer reading. The numbers on the readout are measured off the rendered sheet — they are not the settings restated.</p>
       <p><b>The sheet and the fold.</b> A <b>forme</b> is the type for one side of a sheet, locked up in the chase; the sheet folded is a <b>quire</b>. Which page has to lie in which cell of the forme is fixed arithmetic, so none of it is tabulated here: the code folds a blank sheet crease by crease and writes the folios into the faces as they end up. A crease running up the sheet leaves the type the way it was set; a crease across it turns the type half round &mdash; and neither ever mirrors it, because the mirror lives in <i>which side of the paper carries the ink</i>, which a reader never sees. Reading a printed sheet back is the same fold applied to a printed one, which is why a quarto's outer forme carries pages 1, 4, 5 and 8 rather than 1, 2, 3 and 4, and why a test can say so both ways. A book is several sheets of this, one quire stitched to the next: the second quarter sheet carries pages 9 to 16, folded and turned exactly as the first was, and the last sheet of a work carries whatever folios the copy has left &mdash; printing paper in the rest of its cells, which is what a real one did too.</p>
+      <p><b>What the paper is.</b> The sheet is <b>laid paper</b>: pressed on a mould strung with wires about a millimetre apart and tied by chain lines about twenty-five, which is why you can see fine lines in an old leaf held to a window. The texture is drawn from that geometry rather than from noise, for a reason worth knowing: a browser shrinking a picture takes one sample per screen pixel rather than averaging the ones it steps over, so a fibre hashed per pixel &mdash; finer than anybody could resolve &mdash; arrives as a grid nobody could see in the paper. Coarse structure survives a shrink; fine structure invents one. The one light on this page comes from the upper left and is the same light that shades the bite on the back of a leaf, so the bed, the sheet's shadow and the relief agree.</p>
       <p><b>Two things the sheet does not claim.</b> Only creases along the two axes of the sheet are folded, so every page stands upright or upside down on the forme: real octavos are often set <b>sideways</b>, which follows from paper grain and the size of the chase, and this press does not do that. And <b>set-off</b> &mdash; a wet sheet giving ink to the next &mdash; is worked out leaf onto leaf; between the two formes of a made-up sheet the wet face meets the packing of the tympan, and nothing here has a name for that cloth, so a forme says nothing about set-off rather than guessing at it.</p>
       <p>The type you set is measured in real units: a point is 0.376065&nbsp;mm (the Didot point, a little over six per cent bigger than the point your screen uses), twelve to a pica. The face is whatever serif your device has, and its widths are that face's real widths, so the line breaks are genuinely the ones this setting would give.</p>
     </div>

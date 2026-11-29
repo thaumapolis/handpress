@@ -26,6 +26,7 @@ import { DEFAULTS, READABLE, printModel, printSheet, distanceField } from './pre
 import { IN_TRUE, OUT, WORTH_A_WORD, afterPull, dampPile, needsWork, openShop, outOfTrue, workBalls } from './shop.js';
 import { MAKE_UP, impose, signature } from './impose.js';
 import { cropLeaf, printForme, sheetOf } from './sheet.js';
+import { bedSurface } from './bench.js';
 
 const STORE_KEY = 'handpress.v2';
 // What one impression costs the face: the drag of the sheet off a printed forme, plus
@@ -411,6 +412,25 @@ function bedMetrics() {
   return { cssW: Math.round(box.w * scale), cssH: Math.round(box.h * scale) };
 }
 
+/**
+ * The scale a canvas is drawn at, and the scale a finished picture can be drawn at.
+ *
+ * Both used to be `min(2, devicePixelRatio)`. That cap was written for a laptop and it
+ * is wrong on a phone: an Android at devicePixelRatio 3 was handed a canvas two thirds
+ * the size of the pixels it is drawn into, and the browser then enlarged the sheet by
+ * 1.5x to fill it -- the exact softness the cap exists to prevent, pushed into the
+ * compositor where nothing measures it. Measured in the flake's Chromium at 412x915
+ * and devicePixelRatio 3: the sheet's canvas held 682 backing pixels for 1023 of
+ * screen, and every stroke edge in it was resampled.
+ *
+ * `deviceScale` is the answer for a canvas this code draws into itself -- a setting of
+ * type, the plan of a forme -- where there is no source to run out of. `sampleScale`
+ * is the answer for a blit: past the source's own resolution resampling is
+ * unavoidable, so it belongs at the edge of the source rather than on top of it.
+ */
+const deviceScale = () => Math.min(3, window.devicePixelRatio || 1);
+const sampleScale = (cssW, srcW) => Math.max(1, Math.min(deviceScale(), srcW / cssW));
+
 let blitScratch = null;
 /**
  * Put a printed raster on the bed.
@@ -421,7 +441,7 @@ let blitScratch = null;
  * sampling rather than the printing.
  */
 function blit(canvas, source, srcW, srcH, cssW, cssH) {
-  const q = Math.min(2, window.devicePixelRatio || 1);
+  const q = sampleScale(cssW, srcW);
   const w = Math.max(1, Math.round(cssW * q)), h = Math.max(1, Math.round(cssH * q));
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   canvas.style.width = `${cssW}px`; canvas.style.height = `${cssH}px`;
@@ -454,7 +474,7 @@ function blankSheet(w, h) {
 
 function paintGalley() {
   const cssW = Math.max(120, els.galley.parentElement.clientWidth - 26);
-  const q = Math.min(2, window.devicePixelRatio || 1);
+  const q = deviceScale();
   const cssH = Math.min(300, Math.round(cssW / geom.pageW * geom.pageH));
   const r = paintSetting(els.galley, { geom, pageIndex: state.page, cssW, cssH, q });
   return r;
@@ -933,6 +953,9 @@ function paintOutputs() {
 const PROOF_TEXT = 'impression';
 
 function paintProof() { counters.proof++;
+  // Deliberately not `deviceScale`: this q chooses the supersampling of the proof
+  // field, and the ink model runs over that field twice over. The strip repaints on
+  // every move of a slider, so it keeps the old cap and the magnifier's own factor.
   const q = Math.min(2, window.devicePixelRatio || 1);
   const cssW = Math.max(120, els.proof.parentElement.clientWidth - 26), cssH = 74;
   els.proof.width = Math.round(cssW * q); els.proof.height = Math.round(cssH * q);
@@ -1041,7 +1064,7 @@ function renderThumb(canvas, item, cssW, cssH) {
       dist: f.dist, supply: f.supply, s: f.s, w: f.w, h: f.h, model: printModel(item.recipe),
     });
     const { w, h } = f;
-    const q = Math.min(2, window.devicePixelRatio || 1);
+    const q = sampleScale(cssW, w);
     const dw = Math.round(cssW * q), dh = Math.round(dw * (h / w));
     canvas.width = dw; canvas.height = dh;
     canvas.style.width = `${cssW}px`; canvas.style.height = `${Math.round(dw / q * (h / w))}px`;
@@ -1072,7 +1095,7 @@ function queue(job) {
 
 /** A forme, drawn as what it is: a grid of leaves with the pages it carries in them. */
 function renderPlanThumb(canvas, item, cssW, cssH) {
-  const q = Math.min(2, window.devicePixelRatio || 1);
+  const q = deviceScale();
   const dw = Math.round(cssW * q), dh = Math.round(cssH * q);
   canvas.width = dw; canvas.height = dh;
   canvas.style.width = `${cssW}px`; canvas.style.height = `${cssH}px`;
@@ -1268,6 +1291,7 @@ function init() {
   if ('ResizeObserver' in window) new ResizeObserver(onResize).observe(els.bed);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => relayout());
 
+  els.bed.style.backgroundImage = `url("${bedSurface()}")`;
   paintOutputs(); paintGauge(); paintShop(); relayout(); paintProof();
 
   if (run.length > 0) {

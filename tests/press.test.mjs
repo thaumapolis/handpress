@@ -12,7 +12,7 @@
  * (forme.PRINT_Q, two samples per layout pixel), with `s` set to match. At 1:1 a
  * hairline is one sample wide and the whole exercise degenerates into antialiasing.
  */
-import { printModel, printSheet, distanceField, counterMask, audit, PX_PER_MM, DEFAULTS } from '../src/press.js';
+import { printModel, printSheet, distanceField, counterMask, audit, paperField, laid01, chain01, LAYED_MM, CHAIN_MM, PX_PER_MM, DEFAULTS } from '../src/press.js';
 import { dilateMax, drawFurniture } from '../src/forme.js';
 
 let failed = 0;
@@ -277,6 +277,69 @@ ok('paper far from the type is untouched', mean(good.out.cover, isFarPaper) === 
   ok('the folio sits above the first line and the catchword below the last',
     two['3'][1] < page[0].baseline * 2 && two.beginning[1] > page[page.length - 1].baseline * 2,
     `folio y ${two['3'][1]} against first ${page[0].baseline * 2}, catchword ${two.beginning[1]} against last ${page[page.length - 1].baseline * 2}`);
+}
+
+{
+  // The paper's geometry, and whether a screen can hold it.
+  //
+  // A browser shrinking a picture takes about one sample per output pixel rather than
+  // averaging the ones it passes over, so a texture finer than the shrink does not turn
+  // into a softer texture: it turns into a grid that was never in the paper. That is how
+  // this sheet used to look on a desktop screen, and no amount of smoothing two-pixel
+  // noise mended it -- measured, the thinned field still stepped at 1.10 of its own
+  // spread against 1.34 for white noise and 1.41 for two independent draws. What does
+  // survive a shrink is structure that was coarse in the first place, which is what laid
+  // paper actually is: wires about a millimetre apart, tied by chain lines about
+  // twenty-five. So the claims are about distances, and the one below that a shrink needs
+  // two samples to a period is the difference between paper and a screen door.
+  const s = 2;
+  const pxPerMm = PX_PER_MM * s;
+  /** The pitch of a cosine along an axis, found by counting its crossings. */
+  const pitch = (at, axis, span) => {
+    const step = 0.02;
+    const line = (v) => (axis === 'y' ? at(0, v) : at(v, 0));
+    let sum = 0;
+    for (let v = 0; v <= span; v += step) sum += line(v);
+    const mid = sum / (span / step);
+    let cross = 0, prev = line(0) - mid;
+    for (let v = step; v <= span; v += step) {
+      const now = line(v) - mid;
+      if (now === 0 || now > 0 !== prev > 0) cross++;
+      prev = now;
+    }
+    return span / (cross / 2);
+  };
+  const laid = pitch((x, y) => laid01(x, y, s), 'y', 300);
+  const chain = pitch((x, y) => chain01(x, y, s), 'x', 3000);
+  ok('the sheet is laid paper, with the wires a millimetre apart',
+    Math.abs(laid / pxPerMm - LAYED_MM) < 0.02 * LAYED_MM,
+    `${(laid / pxPerMm).toFixed(2)} mm between the wires at ${s} samples to the layout pixel`);
+  ok('and chain lines tie them about twenty-five millimetres apart',
+    Math.abs(chain / pxPerMm - CHAIN_MM) < 0.2 * CHAIN_MM,
+    `${(chain / pxPerMm).toFixed(1)} mm`);
+  // The bed shrinks the raster to the screen: 2.56 raster pixels to one at
+  // devicePixelRatio 1, measured on a 1280-wide window. Two samples to a period is what
+  // a sampling cannot fold below.
+  const stride = 2.56;
+  ok('and the wires are coarse enough for a screen to hold without folding',
+    laid > 2 * stride * 1.2,
+    `${laid.toFixed(1)} raster px to a period against a shrink of ${stride} px per screen px`);
+
+  const p = paperField(320, 320, s);
+  const spreadAlong = (axis) => {
+    let m = 0, n = 0;
+    for (let y = 0; y < 320; y++) for (let x = 0; x < 320; x++) { m += p.fibre[y * 320 + x]; n++; }
+    m /= n;
+    let v = 0, c = 0;
+    for (let y = 0; y < 319; y++) for (let x = 0; x < 320; x++) {
+      v += Math.abs(p.fibre[y * 320 + x] - (axis === 'y' ? p.fibre[(y + 1) * 320 + x] : p.fibre[y * 320 + x + 1]));
+      c++;
+    }
+    return v / c;
+  };
+  ok('and the sheet carries that geometry, not only the code for it',
+    spreadAlong('y') > spreadAlong('x') * 1.15,
+    `the fibre steps ${(spreadAlong('y')).toFixed(4)} across the wires against ${(spreadAlong('x')).toFixed(4)} along them`);
 }
 
 console.log(failed === 0 ? 'press: all passed' : `press: ${failed} FAILED`);

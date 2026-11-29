@@ -86,7 +86,9 @@ async function openPage(browser, viewport) {
   const ctx = await browser.newContext({
     viewport: { width: viewport.width, height: viewport.height },
     hasTouch: !!viewport.isMobile,
-    deviceScaleFactor: 1,
+    // One is the honest default and what every baseline here is painted at; a check
+    // that wants to know what a phone does with the picture asks for its own.
+    deviceScaleFactor: viewport.dsf ?? 1,
     // `isMobile` is left alone deliberately. It is honoured by Chromium and WebKit
     // and ignored by Firefox -- except that a Firefox context created with it never
     // answers setViewportSize again, which is a rotation, which is the third shape a
@@ -109,6 +111,31 @@ async function openPage(browser, viewport) {
   await page.goto(pathToFileURL(pagePath).href);
   await page.waitForTimeout(300);
   return { ctx, page, problems };
+}
+
+/**
+ * The sheet at the resolution a phone actually has.
+ *
+ * Every other viewport here is painted at devicePixelRatio 1, because a baseline drawn
+ * at three scales is three baselines to keep. But a cap on the canvas scale only ever
+ * bites on a device with more pixels than that, so the viewport checked at three times
+ * is the whole point of the check: the canvas has to hold the screen's own pixels, or
+ * the browser enlarges the sheet and the printing -- the subject of this page -- goes
+ * soft before anybody can judge it. Measured in Chromium 153 at 412x915 and
+ * devicePixelRatio 3, while the cap was still there: 682 backing pixels for 1023 of
+ * screen, which is the browser magnifying every stroke by 1.5x.
+ */
+async function checkSharpness(browser) {
+  const { ctx, page, problems } = await openPage(browser, { width: 412, height: 915, isMobile: true, dsf: 3 });
+  const m = await page.evaluate(() => {
+    const cv = document.getElementById('sheet');
+    return { backing: cv.width, device: cv.getBoundingClientRect().width * window.devicePixelRatio, dpr: window.devicePixelRatio };
+  });
+  check(`phone-3x: the sheet is drawn at the phone's own resolution`,
+    m.backing >= m.device * 0.9,
+    `${m.backing} backing px for ${Math.round(m.device)} of screen at devicePixelRatio ${m.dpr}`);
+  check('phone-3x: the page runs clean at three times', problems.length === 0, problems.join(' | '));
+  await ctx.close();
 }
 
 /** Read one canvas back as ink statistics, the way a visitor reads it: dark or not. */
@@ -188,6 +215,9 @@ async function checkFrame(page, viewport) {
     `${(g.dark * 100).toFixed(1)}% of it is type`);
   check(`${tag}: the bed holds paper before anything is pulled`, s.dark < 0.01 && s.mean > 190,
     `${(s.dark * 100).toFixed(2)}% dark, mean ${s.mean.toFixed(0)}`);
+  const boards = await page.evaluate(() => getComputedStyle(document.querySelector('.bed')).backgroundImage);
+  check(`${tag}: the bed is a drawn board, not a flat panel`, boards.startsWith('url("data:image/png'),
+    boards.slice(0, 22));
   check(`${tag}: the sheet is the subject of the page`, s.w * s.h > 0.05 * viewport.width * viewport.height,
     `${Math.round(s.w)}x${Math.round(s.h)} raster px in ${viewport.width}x${viewport.height}`);
   check(`${tag}: nothing overflows sideways`, l.overflow.x <= 1, JSON.stringify(l.overflow));
@@ -891,6 +921,8 @@ for (const viewport of VIEWPORTS) {
   check(`${viewport.name}: every gesture left the page able to draw`, problems.length === 0, problems.join(' | '));
   await checkResize(ctx, page, viewport);
 }
+
+await checkSharpness(browser);
 
 await browser.close();
 

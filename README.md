@@ -94,6 +94,16 @@ It used to be a tint. The old drawing darkened the ridge and the show-through wi
 
 The type you set is measured in real units: a point is **0.376065 mm** (the Didot point, a little over six per cent bigger than the point your screen uses), twelve to a pica. The face is whatever serif your device has, and its widths are that face's real widths, so the line breaks are genuinely the ones this setting would give — which is why a loose line is called out rather than smoothed away.
 
+## The bench, the light and the paper
+
+Everything shaded on this page is shaded from one place: the upper left. That is the light the bite on the back of a leaf is drawn under, and the bed, the sheet's shadow and the falloff across the paper agree with it, because a page where each object is lit from wherever it suits is a stack of rectangles and a page with one light is a room. The bed is a board, drawn once at start-up from sums of sines rather than shipped as a bitmap, and the panels are raked the same way.
+
+**The sheet is laid paper.** Wires about a millimetre apart, tied by chain lines about twenty-five, which is what a mould makes and what a held-up old leaf shows. Its texture is also the reason this page cannot contain white noise: a browser shrinking a picture takes about one sample per output pixel rather than averaging the ones it steps over, so a fibre hashed per raster pixel -- finer than anything a reader could resolve -- arrives on the screen as a grid nobody could see in the paper and everybody could see on the bed. Measured at the shrink a desktop window applies (2.56 raster pixels to one screen pixel), the wires get **7.9 raster pixels to a period**, which is more than the two a sampling cannot go below, and the fibre's clumps are four tenths of a millimetre across. All of it is measured in `tests/press.test.mjs`, including the per-pixel hash that used to be there and fails the same claim.
+
+**The board is not a measurement of one.** Its periods were chosen to read as wood at the size the bed is, and the first attempt came out as venetian blinds: a periodic grain whose phase is warped by another sine makes beats at periods neither term has, which is arithmetic and not a tuning failure. The test says so in the open -- one pixel step carries **2.4%** of the shipped surface's contrast, against **22.5%** for the warped grain it replaced.
+
+**None of this touches the print.** The light, the wood and the shadow are paint over the picture of a sheet; the readout measures the printed raster, which does not know they exist. That is also why the sheet is drawn flat and top-down rather than in perspective: you are here to judge ink, and ink is judged on a page lying square to the eye.
+
 ## Controls
 
 | Control | What it does |
@@ -123,7 +133,7 @@ The four numbers in the readout — **Ink landed**, **Density**, **Whites fouled
 
 ## On a phone
 
-The loop is the whole interface, so on a small screen it is the whole first page: the sheet, the verdict under it, and the bar that pulls. Below that comes the ink, because tuning ink is what you do after looking at a sheet, and below that the stick, which you set up once. Everything you tap is at least 40 px. On its side, a phone is 844 × 390 and a leaf is taller than it is wide, so the sheet cannot be more than a page-thumbnail — but the bench comes beside it and the pull pins to the bottom of the screen. On a screen 390 px tall the bench has to choose what to show: the three rows of **state** win, because they are the only thing that says the balls have run short while you are looking at a sheet, and the proof strip (the ink close enough to read) sits below them. Both are asserted, because that is exactly the kind of decision a screenshot at one size gets wrong.
+The loop is the whole interface, so on a small screen it is the whole first page: the sheet, the verdict under it, and the bar that pulls. Below that comes the ink, because tuning ink is what you do after looking at a sheet, and below that the stick, which you set up once. Everything you tap is at least 40 px, and the sheet is drawn at the pixels the phone actually has: a canvas capped at two backing pixels per CSS pixel meant that a phone at `devicePixelRatio` 3 was handed 682 pixels for 1023 of screen at 412 × 915 and the browser magnified every stroke by 1.5× to fill the gap. It now holds 982 of them -- an enlargement of 1.04×, which is the print's own resolution rather than the compositor's opinion. Asserted as `the sheet is drawn at the phone's own resolution`. On its side, a phone is 844 × 390 and a leaf is taller than it is wide, so the sheet cannot be more than a page-thumbnail — but the bench comes beside it and the pull pins to the bottom of the screen. On a screen 390 px tall the bench has to choose what to show: the three rows of **state** win, because they are the only thing that says the balls have run short while you are looking at a sheet, and the proof strip (the ink close enough to read) sits below them. Both are asserted, because that is exactly the kind of decision a screenshot at one size gets wrong.
 
 ## Building and testing
 

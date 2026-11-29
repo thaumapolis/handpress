@@ -94,6 +94,9 @@ export const PX_PER_MM = PX_PER_CSS_INCH / MM_PER_CSS_INCH;
 /** Lamp black in linseed, dry: very dark, and not quite pure black. */
 export const INK = { r: 21, g: 18, b: 17 };
 
+/** Two pi, once. */
+const TAU = 2 * Math.PI;
+
 /** A laid white, warmed: the sheet the press prints on, exported so the interface
  *  can paint paper the same colour as the model does. */
 export const PAPER = { r: 250, g: 244, b: 231 };
@@ -309,19 +312,63 @@ export function counterMask(ink8, w, h) {
 // Paper's own appearance at a given raster size: fibre, freckles, and the tooth that
 // stands through a light impression. Independent of the ink model, so it is built
 // once per size and reused; deterministic because it is hashed, never random.
+//
+// THE TEXTURE IS SMOOTHED BECAUSE THE RASTER CANNOT RESOLVE IT
+// ------------------------------------------------------------
+// Fibre is far finer than a raster pixel, and the first version of this said so by
+// hashing every pixel independently. That is white noise at the pitch of the sampling,
+// which is the one thing a picture is not allowed to contain: the bed then shrinks the
+// sheet to fit the screen, and a texture nobody could see turned into a grid everybody
+// could. So the fibre and the tooth come off lattices a few raster pixels apart, which
+// is what a clump of fibre actually looks like when you are as far away as a reader --
+// and a freckle is a whole freckle, two by two, not one sampled pixel of one.
+//
+// Which is the second lesson, and it did not come from looking at this file: a browser
+// shrinking a picture takes about one sample per output pixel rather than averaging the
+// ones it steps over, so smoothing a field to two or three pixels does not save it --
+// measured, the thinned field still differed between neighbours at 1.10 of its own
+// spread against 1.34 for white noise and 1.41 for two independent draws. Nothing
+// survives that except structure that was coarse to begin with.
+//
+// So the sheet has the structure paper really has. It is laid paper: wires about a
+// millimetre apart in the mould, tied by chain lines about twenty-five, which is why a
+// held-up old leaf shows fine lines and a ladder of coarser ones. Those are coarse
+// enough to be seen from a reading distance, which is the only reason a picture of a
+// sheet is allowed to have any texture at all.
+export const LAYED_MM = 1.05;
+export const CHAIN_MM = 25;
+
+/**
+ * The two wires of the mould at a point, each 1 in the shadow of a wire and 0 on the
+ * raised paper between them. `s` is the raster's samples per layout pixel, because a
+ * wire is a distance and this has to be spoken to pixels.
+ *
+ * Laid lines run across the sheet and chain lines up it, which is a choice about the
+ * mould this press fixes rather than derives: grain direction decides it for real, and
+ * imposition here knows about grain but the paper does not yet.
+ */
+export const laid01 = (x, y, s) => 0.5 - 0.5 * Math.cos(TAU * y / (LAYED_MM * PX_PER_MM * s));
+export const chain01 = (x, y, s) => 0.5 - 0.5 * Math.cos(TAU * x / (CHAIN_MM * PX_PER_MM * s));
+
 const paperCache = new Map();
-function paperField(w, h) {
-  const key = `${w}x${h}`;
+
+export function paperField(w, h, s) {
+  const key = `${w}x${h}x${s}`;
   const hit = paperCache.get(key);
   if (hit) return hit;
   const n = w * h;
   const fibre = new Float32Array(n), speck = new Float32Array(n), tooth = new Float32Array(n);
+  // Clumps of pulp, at about four tenths of a millimetre: coarse enough that the bed
+  // can shrink the sheet and still find a clump on the far side of every pixel.
+  const pulp = lattice(w, h, 0.4 * PX_PER_MM * s, 251, 31, 47);
+  const teeth = lattice(w, h, 0.3 * PX_PER_MM * s, 241, 991, 37);
   for (let y = 0, k = 0; y < h; y++) {
     for (let x = 0; x < w; x++, k++) {
-      const g = hash2((x + 31) % 251, (y + 47) % 251);
-      fibre[k] = g;
-      speck[k] = hash2(x + 7717, y + 113) > 0.972 ? 1 : 0;
-      tooth[k] = hash2((x + 991) % 241, (y + 37) % 241);
+      // Pulp is the bulk of it; the wires are the part a reader could see holding the
+      // leaf to a window, and the chain lines the part visible from further off.
+      fibre[k] = 0.5 * sample(pulp, x, y) + 0.3 * laid01(x, y, s) + 0.2 * chain01(x, y, s);
+      speck[k] = hash2((x >> 1) + 7717, (y >> 1) + 113) > 0.972 ? 1 : 0;
+      tooth[k] = sample(teeth, x, y);
     }
   }
   const made = { w, h, fibre, speck, tooth };
@@ -355,7 +402,7 @@ export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER,
   // that describes the pull and a number that describes the paper.
   const own = ghost === null ? null : new Float32Array(n);
   const { threshold, density, travel, fuzz, mottle, mottleCell, film, filmCell, showThrough, bite, dryness, seat, minFeature } = model;
-  const p = paperField(w, h);
+  const p = paperField(w, h, s);
   const mot = lattice(w, h, mottleCell, 97, 5, 11);
   const fil = lattice(w, h, filmCell, 251, 31, 47);
   const inv = 1 / Math.max(1e-6, 1 - threshold);
@@ -377,7 +424,7 @@ export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER,
   for (let y = 0, i = 0; y < h; y++, o += w * 4) {
     for (let x = 0; x < w; x++, i++) {
       const oo = o + x * 4;
-      const shade = 1 - p.fibre[i] * 0.03 - p.speck[i] * 0.045;
+      const shade = 1 - p.fibre[i] * 0.038 - p.speck[i] * 0.045;
       const pr = paper.r * shade, pg = paper.g * shade, pb = paper.b * shade;
       // The back of the sheet faces the other way, so this pixel's ink is over there.
       const gi = y * w + (w - 1 - x);
