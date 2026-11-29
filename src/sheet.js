@@ -75,7 +75,14 @@ function paperLeaf(w, h) {
 export function printForme({ geom, makeUp, placements, recipe }) {
   const grid = signature(makeUp);
   const r = raster(geom);
-  const sheet = scratch(`forme-${grid.cols}x${grid.rows}`, r.w * grid.cols, r.h * grid.rows);
+  // A forme is kept: the press holds both sides of the sheet on the bed at once, and the
+  // folded book crops leaves out of whichever one carries them. So this canvas outlives
+  // the call, and a pooled one would be overwritten by the next forme -- which is exactly
+  // what it was, until both formes of a sheet turned out to be the same picture and a
+  // fresh quire showed ink nobody had pulled. Everything else in here is a buffer that is
+  // read before the next call, and pools safely.
+  const sheet = document.createElement('canvas');
+  sheet.width = r.w * grid.cols; sheet.height = r.h * grid.rows;
   const sctx = sheet.getContext('2d');
   const paper = paperLeaf(r.w, r.h);
   for (let row = 0; row < grid.rows; row++) {

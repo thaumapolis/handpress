@@ -550,6 +550,24 @@ ${text}` }), notes);
     && printed[0].pages.length === 4 && printed[1].pages.length === 4,
     JSON.stringify(printed.map((f) => f && f.pages.length)));
 
+  // The bed is a picture of the forme the pager names, not of whatever came off the press
+  // last. Both sides are inked here, so looking at the first one again has to be a
+  // different picture from the second: pooled scratch made every forme of a make-up one
+  // canvas, and the press then showed a side of the sheet it had not printed.
+  const sideB = await page.evaluate(canvasStats, 'sheet');
+  await page.click('#prevPage');
+  await page.waitForTimeout(250);
+  const sideA = await page.evaluate(canvasStats, 'sheet');
+  await page.click('#nextPage');
+  await page.waitForTimeout(200);
+  // The mean is the statistic that survives a small bed: on a phone in landscape the
+  // sheet is not much wider than the page's own margins, and 12 pt type anti-aliases to
+  // grey that never reaches the dark threshold at all. Two formes of one make-up differ by
+  // about two points of mean here; a shared canvas made the difference exactly nought.
+  check(`${tag}: the bed is the forme the pager names, not the last one pulled`,
+    Math.abs(sideA.mean - sideB.mean) > 0.5,
+    `forme 1 mean ${sideA.mean.toFixed(2)} against forme 2 mean ${sideB.mean.toFixed(2)}`);
+
   const after = await foldState();
   const foldBox = await page.evaluate(() => {
     const r = document.getElementById('fold').getBoundingClientRect();
@@ -627,6 +645,10 @@ ${text}` }), notes);
   check(`${tag}: the day counts sheets of paper, and names the formes they were pulled as`,
     daySheets < day.cards && dayFormes !== null && Number(dayFormes[1]) === day.cards
     && tallied(day.day) === daySheets, `${day.day.trim()} against ${day.cards} cards`);
+
+  const freshQuire = await page.evaluate(canvasStats, 'sheet');
+  check(`${tag}: a sheet nobody has printed is paper, not the last thing the press printed`,
+    freshQuire.dark < 0.01 && freshQuire.mean > 190, `${(freshQuire.dark * 100).toFixed(2)}% dark`);
 
   // Step on to the other side of a sheet nobody has printed, then back. A fresh quire has
   // no measurement to make, and an arrow inside it must not strand the readout on one.
