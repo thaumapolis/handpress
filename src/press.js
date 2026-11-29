@@ -86,6 +86,20 @@ export const DEFAULTS = { ink: 0.55, pressure: 0.5, damp: 0.35, wear: 0 };
  * here -- so it is defined once. It is a judgement about the eye, not a measurement:
  * below it are the faintest traces, which a press leaves on almost everything.
  */
+/**
+ * The least set-off a reader can see on the sheet, which is a weaker question than
+ * READABLE and cannot borrow its bar.
+ *
+ * READABLE asks whether a ghost is legible *as type*, which is what makes it a fault.
+ * This asks whether there is anything on the sheet at all that the words have not
+ * mentioned, and the answer came out of measuring the two things against each other in
+ * Chromium: a ghost this strong darkens the paper about three points of luma, which is
+ * as deep as the paper's own texture goes (its median to its darkest twentieth measures
+ * 3.4), and a second sheet pulled straight on top of the first, at the shop's own
+ * settings, leaves one at 0.21 -- round eleven points, and plainly on the leaf.
+ */
+export const SEEABLE = 0.06;
+
 export const READABLE = 0.35;
 
 /** Layout px (1/96 in) per millimetre: the travel of ink is a physical distance. */

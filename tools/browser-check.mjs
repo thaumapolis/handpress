@@ -143,15 +143,21 @@ function canvasStats(id) {
   const el = document.getElementById(id);
   const g = el.getContext('2d', { willReadFrequently: true });
   const img = g.getImageData(0, 0, el.width, el.height).data;
+  const luma = [];
   let dark = 0, mid = 0, sum = 0;
   for (let i = 0; i < img.length; i += 4) {
     const l = (img[i] * 3 + img[i + 1] * 4 + img[i + 2]) / 7;
     sum += l;
+    luma.push(l);
     if (l < 110) dark += 1;
     else if (l < 215) mid += 1;
   }
   const n = img.length / 4;
-  return { w: el.width, h: el.height, dark: dark / n, mid: mid / n, mean: sum / n };
+  // The quarter-dark point, because a wash over the whole sheet -- a ghost of the sheet
+  // that lay on this one -- barely moves a mean, and a mean is what would otherwise have
+  // to carry the claim.
+  luma.sort((a, b) => a - b);
+  return { w: el.width, h: el.height, dark: dark / n, mid: mid / n, mean: sum / n, p25: luma[Math.floor(n * 0.25)] };
 }
 
 function layout() {
@@ -391,15 +397,24 @@ async function checkPull(page, viewport) {
     `${l1.readout.landed.match(/\d+%/)} vs ${Math.round(a.inked * 100)}% audited`);
   check(`${tag}: the impression goes up on the rack`, l1.cards === l0.cards + 1, `${l0.cards} to ${l1.cards}`);
 
-  // A second sheet on top of a wet one takes ink off it, always has -- but at the shop's
-  // own settings that transfer peaks at about a fifth of what counts as a mark, and the
-  // press used to call every pull after the first "set-off" because a wet sheet had been
-  // there. So the claim runs both ways: invisible is not a fault, visible is.
+  // A second sheet on top of a wet one takes ink off it, always has. Two bars answer two
+  // different questions: READABLE is a fault, where the ghost reads as type; SEEABLE is a
+  // fact, where the ghost is as deep as the paper's own texture and the eye has therefore
+  // already found it. The press used to call every pull after the first a fault, then --
+  // after that was fixed -- went green over the shop's own settings while darkening the
+  // sheet by about eleven points of luma. Both halves are claimed: the pull stays clean,
+  // the line names the ghost, and the ghost is measurably on the paper.
+  const ghostBefore = after;
   await page.evaluate(() => window.handpress.pull());
   await page.waitForTimeout(350);
   const twice = await page.evaluate(layout);
-  check(`${tag}: a ghost too faint to see is not reported as set-off`,
-    /clean pull|work them/.test(twice.hint), twice.hint.slice(0, 66));
+  const ghostAfter = await page.evaluate(canvasStats, 'sheet');
+  check(`${tag}: a ghost you can see is named on the line, and the pull is still called clean`,
+    /clean pull|work them/.test(twice.hint) && /set-off from the wet sheet below/.test(twice.hint),
+    twice.hint.slice(0, 84));
+  check(`${tag}: and the ghost the line names is on the sheet as well`,
+    ghostAfter.p25 < ghostBefore.p25 - 3,
+    `the quarter-dark point went from ${ghostBefore.p25.toFixed(1)} to ${ghostAfter.p25.toFixed(1)}`);
   // Heavy ink, only lightly dressed paper, and a body big enough that the film has
   // nowhere near enough travel to shut the counters: otherwise the sheet is fouled, and
   // a fouled sheet is reported as fouled -- correctly, and ahead of set-off in the

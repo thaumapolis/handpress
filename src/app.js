@@ -22,7 +22,7 @@
  */
 
 import { layout, pull, raster, typeField, paintSetting, dilateMax, coverageOf, FACE, PRINT_Q, PAPER_HEX } from './forme.js';
-import { DEFAULTS, READABLE, printModel, printSheet, distanceField } from './press.js';
+import { DEFAULTS, READABLE, SEEABLE, printModel, printSheet, distanceField } from './press.js';
 import { IN_TRUE, OUT, WORTH_A_WORD, afterPull, dampPile, needsWork, openShop, outOfTrue, workBalls } from './shop.js';
 import { MAKE_UP, impose, signature } from './impose.js';
 import { cropLeaf, printForme, sheetOf } from './sheet.js';
@@ -307,7 +307,7 @@ function shown() {
   if (reading()) {
     const at = plan().order[state.leaf];
     const own = at ? view.forms[at.side]?.printed.find((x) => x.number === at.number) : null;
-    if (own) return { ...item, report: own.report, ghosted: false };
+    if (own) return { ...item, report: own.report, ghosted: false, ghostShows: false };
   }
   return item;
 }
@@ -715,7 +715,10 @@ async function pullImpression() {
   const item = {
     id: Date.now() + Math.round(performance.now()), t: Date.now(), recipe,
     report: res.report, bite: model.bite, setOff: model.setOff,
-    w: res.w, h: res.h, ghosted: made ? false : ghostPeak > READABLE, ghostPeak,
+    w: res.w, h: res.h, ghosted: made ? false : ghostPeak > READABLE,
+    // A ghost below READABLE is not a fault -- but it is on the sheet, and the sheet is
+    // what the reader is looking at, so it gets said. See SEEABLE in press.js.
+    ghostShows: made ? false : ghostPeak > SEEABLE, ghostPeak,
     wetUntil: Date.now() + DRY_MS,
     makeUp: state.makeUp, sheet: state.sheet, formSide: made ? state.forme : null, paper,
   };
@@ -804,7 +807,13 @@ function summary(item) {
   if (kind === GRADE.FOUL) return [`foul work \u00b7 ${pct(r.fouled)} of the counters have closed`, 'bad'];
   if (kind === GRADE.PALE) return [`pale \u00b7 the ink landed but only ${pct(r.mean)} black`, ''];
   if (kind === GRADE.SETOFF) return ['set-off \u00b7 the wet sheet above gave up ink onto this one', 'bad'];
-  return [`clean pull \u00b7 ${pct(r.inked)} landed \u00b7 ${pct(r.mean)} black \u00b7 counters open`, 'good'];
+  // The pull itself was clean, and that is the headline. If the sheet below was still
+  // wet it has left a ghost on this one, which is not this pull's doing and is still a
+  // thing the eye has already found: naming it in brass keeps the line truthful about
+  // both, instead of going green over ink the reader can see.
+  const marked = item.ghostShows ? ' \u00b7 set-off from the wet sheet below' : '';
+  return [`clean pull \u00b7 ${pct(r.inked)} landed \u00b7 ${pct(r.mean)} black \u00b7 counters open${marked}`,
+    item.ghostShows ? 'warn' : 'good'];
 }
 
 /**
@@ -842,7 +851,10 @@ function readout(item) {
   } else if (item.ghosted) {
     verdict('Set-off', `A good sheet -- but the one before it was still wet, so it has marked this one with a ghost of its own image. Let a sheet dry before pulling the next.`, 'bad');
   } else {
-    verdict('A clean pull', `${pct(r.inked)} of the inked surface printed at a mean blackness of ${pct(r.mean)}, and the whites stayed open. ${item.bite > 0.6 ? 'The type has bitten deep enough to read on the back.' : 'Turn the sheet over to see the back.'}`, 'good');
+    const ghostNote = item.ghostShows
+      ? ' The sheet below was still wet when this one was laid on it, so it has marked this one with a faint ghost of its own image: not a fault at that depth, but let a sheet dry before pulling the next.'
+      : '';
+    verdict('A clean pull', `${pct(r.inked)} of the inked surface printed at a mean blackness of ${pct(r.mean)}, and the whites stayed open. ${item.bite > 0.6 ? 'The type has bitten deep enough to read on the back.' : 'Turn the sheet over to see the back.'}${ghostNote}`, 'good');
   }
 }
 
