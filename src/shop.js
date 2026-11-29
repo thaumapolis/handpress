@@ -46,10 +46,14 @@ export const SHOP = {
   // A pile wrapped in a damp cloth overnight comes all but the last calliper back: the
   // cloth does in one go what the hand does in two.
   SOAK: 0.95,
-  // The share of its charge a forme takes, per unit of sheet the type covers.
+  // The share of its charge a forme takes, per leaf of type laid on the balls. A page of
+  // 12 point covers about a twelfth of a leaf, so a proof asks for roughly a seventh.
   PER_AREA: 1.5,
   // A forme cannot take the whole charge at once: the balls still carry film after the
   // hundredth sheet of an edition, which is what inking up feels like under the hand.
+  // The ceiling is what a day of made-up work runs into -- four or eight leaves of type
+  // ask for more than this at a single pull -- which is why a sheet is inked up between
+  // two pulls and a proof leaf, which does not reach it, can be run down for a while.
   MAX_DRAIN: 0.3,
   // Millimetres of water, so to speak: a pile this damp is bone dry in fifty sheets.
   DRY_PER_SHEET: 0.012,

@@ -210,8 +210,19 @@ export function dilateMax(src, w, h, radius) {
  * keeps an impression inside a frame budget.
  */
 const fieldCache = new Map();
+let fieldSig = null;
+/*
+ * A forme of eight leaves needs eight pages' fields at once, so the cache is kept per
+ * *setting* rather than globally: changing the setting drops every page of the old one
+ * (they are worthless and they are the expensive kind of memory), and within one setting
+ * a sheet's worth of pages is kept. The distance transforms are the bulk of a pull, so
+ * without this a forme would recompute eight of them on every impression.
+ */
+const FIELDS_KEPT = 12;
+
 export function typeField(geom, pageIndex) {
   const key = `${geom.signature}|${pageIndex}|${PRINT_Q}`;
+  if (fieldSig !== geom.signature) { fieldCache.clear(); fieldSig = geom.signature; }
   const hit = fieldCache.get(key);
   if (hit) return hit;
   const s = PRINT_Q;
@@ -235,8 +246,7 @@ export function typeField(geom, pageIndex) {
     ...counterMask(ink8, w, h),
   };
   fieldCache.set(key, made);
-  // Two settings live at once at most: the one being set and the one on the bed.
-  if (fieldCache.size > 2) fieldCache.delete(fieldCache.keys().next().value);
+  while (fieldCache.size > FIELDS_KEPT) fieldCache.delete(fieldCache.keys().next().value);
   return made;
 }
 
@@ -252,6 +262,34 @@ export function pull({ geom, pageIndex, recipe, ghost = null }) {
   // rather than off the sheet as it now looks, which may include ink the last sheet
   // gave up. `cover` is what goes on the bed; `own` is what the report is answerable to.
   return { model, ...f, ...sheet, report: audit({ cover: sheet.own, ink8: f.ink8, counters: f.mask }) };
+}
+
+/**
+ * How much of a leaf the type covers, off the forme's own coverage field: the share of
+ * its surface that can give ink to the balls, and so what a pull spends ink in.
+ *
+ * Measured rather than estimated because the whole point of spending ink by area is
+ * that it should follow the setting: change the body from 12 to 24 point and this
+ * number moves, and so does how long the balls last. A forme of eight leaves covers
+ * eight leaves, and drinks accordingly.
+ */
+export function coverageOf(ink8) {
+  let sum = 0;
+  for (let i = 0; i < ink8.length; i++) sum += ink8[i];
+  return sum / ink8.length / 255;
+}
+
+/**
+ * An unprinted sheet: the paper, and nothing else.
+ *
+ * Nothing anywhere is within reach of ink, so the model prints paper and stops. Kept
+ * here rather than in the interface because both a proof leaf and an empty cell of a
+ * made-up sheet need it, and the two must be the same paper.
+ */
+export function paperRaster(w, h, model) {
+  return printSheet({
+    dist: new Float32Array(w * h).fill(1e9), s: PRINT_Q, w, h, model,
+  });
 }
 
 /**

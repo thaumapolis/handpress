@@ -139,16 +139,24 @@ export function impose({ makeUp, pages }) {
   ]);
   const sides = [[], []];
 
+  const order = [];
   pile.forEach((f, i) => {
     const number = i + 1;
-    sides[f.side].push({
+    // The cell in the frame of the forme that prints it, which is what a reader of the
+    // printed sheet -- or of the folded book -- has to look at.
+    const at = { col: f.side === 0 ? f.col : sig.cols - 1 - f.col, row: f.row };
+    const place = {
       number,
       page: number <= pages.length ? pages[number - 1] : null,
       blank: number > pages.length,
-      col: f.side === 0 ? f.col : sig.cols - 1 - f.col,
-      row: f.row,
+      ...at,
       turn: (360 - f.turned) % 360,
-    });
+    };
+    sides[f.side].push(place);
+    // In reading order, where to find the page once the sheet is printed and folded:
+    // which side of the paper carries it, which cell of that forme, and how far the fold
+    // turns it -- which is the set turn undone, so a reader sees it stand up.
+    order.push({ ...at, side: f.side, number, blank: place.blank, turned: f.turned });
   });
   const byCell = (a, b) => a.row - b.row || a.col - b.col || a.number - b.number;
   sides.forEach((s) => s.sort(byCell));
@@ -161,6 +169,7 @@ export function impose({ makeUp, pages }) {
     leaves: sig.leaves,
     pages: sig.pages,
     sides,
+    order,
     reading: pile.map((_, i) => i + 1),
     alternates: pile.every((f, i) => f.up === (i % 2 === 0)),
   };

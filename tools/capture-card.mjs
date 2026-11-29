@@ -4,6 +4,8 @@
  *   node tools/capture-card.mjs            # docs/thumb.png, the 2:1 front-page card
  *   node tools/capture-card.mjs pale       # docs/shot-pale.png
  *   node tools/capture-card.mjs foul       # docs/shot-foul.png
+ *   node tools/capture-card.mjs sheet      # docs/shot-sheet.png -- a made-up forme
+ *   node tools/capture-card.mjs book       # docs/shot-book.png -- the same sheet folded
  *
  * Every state goes in through the app's own hook, in the same numbers the browser check
  * uses, so a picture is a fact about the code and not about when somebody pressed a
@@ -33,6 +35,14 @@ const POSES = {
   card: { out: 'docs/thumb.png', width: 1500, height: 750, chip: 'Caxton', recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 22, lead: 6 }, bare: true },
   pale: { out: 'docs/shot-pale.png', width: 1280, height: 800, recipe: { ink: 0.1, pressure: 0.45, damp: 0.2 } },
   foul: { out: 'docs/shot-foul.png', width: 1280, height: 800, recipe: { ink: 0.95, pressure: 0.9, damp: 0.9 } },
+  // The two figures for making up a sheet. The first is the thing itself: eight pages of
+  // type on one sheet, four of them set upside down because the fold will bring them up.
+  // The second is the reason: the same sheet folded, one leaf of a book at a time.
+  // The copy for both is the press's own notes, which is the one preset long enough to
+  // fill a quarter sheet -- so the figure shows a full chase rather than a half-empty
+  // one, and what the reader can see printed is the instruction sheet for doing it.
+  sheet: { out: 'docs/shot-sheet.png', width: 1280, height: 800, chip: 'A printer', makeUp: 'quarto', formes: 2, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
+  book: { out: 'docs/shot-book.png', width: 1280, height: 800, chip: 'A printer', makeUp: 'quarto', formes: 2, fold: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
 };
 
 const name = process.argv[2] ?? 'card';
@@ -79,8 +89,30 @@ await page.evaluate((recipe) => {
   // the state of the shop is posed with the settings. Set the controls alone and the
   // sheet would print with whatever the balls were carrying when the page opened.
   window.handpress.setShop({ charge: recipe.ink, wet: recipe.damp });
-  window.handpress.pull();
 }, pose.recipe);
+// A made-up sheet is a sequence, not a setting: the copy has to fill it, the chase has
+// to be chosen, and both sides have to be pulled before the fold is offered. Every
+// step goes in through the same button a visitor presses.
+if (pose.copy) {
+  await page.evaluate((n) => window.handpress.set({ text: document.getElementById('copy').value.repeat(n) }), pose.copy);
+  await page.waitForTimeout(300);
+}
+if (pose.makeUp) {
+  await page.evaluate((k) => document.querySelector(`#makeUp button[data-makeup="${k}"]`).click(), pose.makeUp);
+  await page.waitForTimeout(200);
+}
+for (let side = 0; side < (pose.formes ?? 1); side++) {
+  if (side > 0) {
+    await page.click('#nextPage');
+    await page.waitForTimeout(250);
+  }
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForTimeout(700);
+}
+if (pose.fold) {
+  await page.click('#fold');
+  await page.waitForTimeout(300);
+}
 if (pose.bare) {
   // The stick is what you set up once and then stop looking at, and its column is the
   // dense small text in the frame: a text area of reflowing type and a galley of the same

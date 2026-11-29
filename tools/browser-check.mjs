@@ -410,6 +410,177 @@ async function checkInk(page, viewport) {
   await rig(page, { ink: 0.55, pressure: 0.5, damp: 0.35 });
 }
 
+/**
+ * Making a sheet up, on the page rather than in the model.
+ *
+ * `tests/impose.test.mjs` proves the fold is right; these claims are about whether the
+ * page *does* the fold: that the forme on the bed carries the pages it should, that
+ * turning the sheet is a thing a visitor can do with the arrows they already know, that
+ * folding only becomes possible once both sides have been printed, and that a bigger
+ * forme costs more ink -- which is the one consequence of imposition a printer would
+ * feel in the hand.
+ */
+async function checkImpose(page, viewport) {
+  const tag = viewport.name;
+  const sheetPlan = () => page.evaluate(() => window.handpress.sheet());
+  const choose = (m) => page.evaluate((k) => {
+    document.querySelector(`#makeUp button[data-makeup="${k}"]`).click();
+  }, m);
+
+  // A made-up chase holds more copy than the default excerpt: an octavo sheet is sixteen
+  // pages, and a press given four prints twelve cells of blank paper. That is the press
+  // behaving correctly -- and it would make every claim below about the *sheet* a claim
+  // about emptiness, so the check sets a quire's worth of copy first and puts the
+  // original back at the end.
+  const shortCopy = await page.evaluate(() => {
+    const text = document.getElementById('copy').value;
+    window.handpress.set({ text: text.repeat(12) });
+    return text;
+  });
+
+  const chips = await page.evaluate(() => [...document.querySelectorAll('#makeUp button')]
+    .map((b) => b.getBoundingClientRect().height));
+  check(`${tag}: the make-up is four choices, each big enough for a thumb`,
+    chips.length === 4 && chips.every((h) => h >= 40), chips.join('/'));
+
+  await choose('quarto');
+  await page.waitForTimeout(200);
+  const q = await sheetPlan();
+  const numbers = (i) => q.plan[i].map((x) => x.number).sort((a, b) => a - b).join(',');
+  check(`${tag}: a quarter sheet's formes are the ones the trade uses`,
+    numbers(0) === '2,3,6,7' && numbers(1) === '1,4,5,8', `${numbers(0)} | ${numbers(1)}`);
+  check(`${tag}: and half of each forme is set half round, because the fold has to bring it up`,
+    q.plan.every((side) => side.filter((x) => x.turn === 180).length === side.length / 2),
+    q.plan.map((side) => side.filter((x) => x.turn === 180).length).join('/'));
+
+  const label0 = (await page.evaluate(layout)).label;
+  check(`${tag}: the bed says which forme is on the press, and what is on it`,
+    /forme 1 of 2 . pages 2, 3, 6, 7/.test(label0), label0);
+
+  // A folio stretches the bed sideways: two leaves of type side by side is a wider
+  // sheet than a leaf, and the bed has to show that rather than pretend otherwise.
+  await choose('folio');
+  await page.waitForTimeout(200);
+  const wide = await page.evaluate(() => {
+    const r = document.getElementById('sheet').getBoundingClientRect();
+    return { w: Math.round(r.width), h: Math.round(r.height) };
+  });
+  check(`${tag}: a folio sheet is wider on the bed than it is tall, because it is`,
+    wide.w > wide.h, `${wide.w}x${wide.h}`);
+
+  // The short wide screen pins the pull to the bottom of the window, and a made-up sheet
+  // is a different shape from a leaf -- twice as wide, or twice as wide and twice as
+  // tall -- so the pin is checked against each of them rather than assumed to hold.
+  if (viewport.height < 500) {
+    for (const m of ['folio', 'octavo']) {
+      await choose(m);
+      await page.waitForTimeout(200);
+      const g = await page.evaluate(layout);
+      check(`${tag}: a ${m} sheet keeps clear of the pinned pull bar`, !overlaps(g.pull, g.sheet),
+        `bar ${Math.round(g.pull.y0)}-${Math.round(g.pull.y1)}, paper to ${Math.round(g.sheet.y1)}`);
+    }
+  }
+
+  // One impression, from a charge both cases start with, and the shop left behind it.
+  const pullOnce = async () => {
+    await page.evaluate(() => window.handpress.setShop({ charge: 0.85 }));
+    await page.evaluate(() => window.handpress.pull());
+    await page.waitForTimeout(120);
+    return page.evaluate(() => window.handpress.shop().charge);
+  };
+  const foldState = () => page.evaluate(() => ({
+    disabled: document.getElementById('fold').disabled,
+    foldable: window.handpress.sheet().foldable,
+  }));
+
+  // Ink is spent on the surface of type that meets the balls, so a bigger sheet empties
+  // them faster -- until it meets the other law, which is that a single pull can only
+  // lift so much film off the leather. Both are measured here from the same charge, one
+  // pull each, and the two together are what the shape of a day at the press is made of.
+  await choose('leaf');
+  await page.waitForTimeout(150);
+  const leafLeft = await pullOnce();
+  await choose('folio');
+  await page.waitForTimeout(150);
+  const folioLeft = await pullOnce();
+  await choose('quarto');
+  await page.waitForTimeout(150);
+  const quartoLeft = await pullOnce();
+  await choose('octavo');
+  await page.waitForTimeout(150);
+  const octavoLeft = await pullOnce();
+  const drops = [leafLeft, folioLeft, quartoLeft, octavoLeft];
+  check(`${tag}: a made-up sheet drinks the balls drier than a single leaf, never shallower`,
+    folioLeft < leafLeft - 0.02 && drops.every((v, i) => i === 0 || v <= drops[i - 1] + 1e-12),
+    drops.map((v) => v.toFixed(3)).join(' > '));
+  const octavoForme = (await sheetPlan()).printed[0];
+  check(`${tag}: an octavo forme lays eight leaves of type on the balls at once`,
+    octavoForme !== null && octavoForme.pages.length === 8, JSON.stringify(octavoForme && octavoForme.pages));
+  check(`${tag}: and eight leaves cannot take more out of one pull than four can, because one pull has a ceiling`,
+    Math.abs(octavoLeft - quartoLeft) < 1e-12 && octavoLeft > 0.85 * 0.6,
+    `octavo ${octavoLeft.toFixed(3)} against quarto ${quartoLeft.toFixed(3)}, from 0.85`);
+
+  // Choosing a make-up clears the sheet, so nothing printed above counts towards folding.
+  await choose('quarto');
+  await page.waitForTimeout(150);
+  const before = await foldState();
+
+  // One side, then the other: a quarter sheet is not a book until both have been pulled.
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForTimeout(400);
+  await page.click('#nextPage');
+  await page.waitForTimeout(120);
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForTimeout(400);
+  const printed = (await sheetPlan()).printed;
+  check(`${tag}: a forme prints every page that is on it, and both sides of the sheet get printed`,
+    printed.length === 2 && printed[0] !== null && printed[1] !== null
+    && printed[0].pages.length === 4 && printed[1].pages.length === 4,
+    JSON.stringify(printed.map((f) => f && f.pages.length)));
+
+  const after = await foldState();
+  const foldBox = await page.evaluate(() => {
+    const r = document.getElementById('fold').getBoundingClientRect();
+    return { w: Math.round(r.width), h: Math.round(r.height) };
+  });
+  check(`${tag}: and folding is a control a thumb can hit`, foldBox.h >= 40, `${foldBox.w}x${foldBox.h}`);
+  check(`${tag}: folding waits until both formes have been printed`,
+    before.disabled === true && before.foldable === false && after.disabled === false
+    && after.foldable === true, `${before.disabled} then ${after.disabled}`);
+
+  await page.click('#fold');
+  await page.waitForTimeout(250);
+  const folded = await page.evaluate(layout);
+  const book = await sheetPlan();
+  check(`${tag}: folded, the bed reads a book rather than a sheet`,
+    /page 1 of \d+ . folded/.test(folded.label) && book.folded === true, folded.label);
+  const foldedHint = folded.hint;
+  await page.click('#nextPage');
+  await page.waitForTimeout(200);
+  const turned = await page.evaluate(layout);
+  check(`${tag}: and the arrows turn a leaf, saying which side of it you are on`,
+    /front of a leaf/.test(foldedHint) && /back of the same leaf/.test(turned.hint),
+    `${foldedHint.slice(-18)} | ${turned.hint.slice(-18)}`);
+  const bookBox = await page.evaluate(() => {
+    const r = document.getElementById('sheet').getBoundingClientRect();
+    return { w: Math.round(r.width), h: Math.round(r.height) };
+  });
+  check(`${tag}: a folded leaf is shown at the size of a leaf, not of a sheet`,
+    bookBox.h > bookBox.w, `${bookBox.w}x${bookBox.h}`);
+
+  // Back the way we found it, so the checks that follow see the press they expect.
+  await page.click('#fold');
+  await page.waitForTimeout(150);
+  await choose('leaf');
+  await page.waitForTimeout(150);
+  await page.evaluate((text) => window.handpress.set({ text }), shortCopy);
+  await page.waitForTimeout(150);
+  // ...and with a sheet on the bed, because every check after this one starts from a
+  // press that has printed something.
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForTimeout(650);
+}
+
 async function checkVerso(page, viewport) {
   const tag = viewport.name;
   await page.evaluate(() => window.handpress.pull());
@@ -561,6 +732,7 @@ for (const viewport of VIEWPORTS) {
   await checkFrame(page, viewport);
   await checkPull(page, viewport);
   await checkShop(page, viewport);
+  await checkImpose(page, viewport);
   if (viewport.name === 'phone-landscape') {
     await checkCockpit(page, viewport);
   } else {
