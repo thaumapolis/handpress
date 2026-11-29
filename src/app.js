@@ -227,14 +227,30 @@ function paintBed() {
   const src = view.buffers ?? blankSheet(r.w, r.h);
   const side = state.side === 'verso' ? 'verso' : 'recto';
   blit(els.sheet, src[side], src.w ?? r.w, src.h ?? r.h, m.cssW, m.cssH);
-  hint(view.buffers
-    ? (view.item && !sameSettings(view.item.recipe, recipeNow())
-      ? 'this sheet was pulled with other settings \u2014 pull another to see them' : null)
-    : 'tap the sheet, or press the bar, to pull an impression');
+  hint(bedSummary());
 }
 
-function hint(text, kind = '') {
-  els.bedHint.textContent = text ?? '';
+/**
+ * The line under the bed, for whichever sheet is on it.
+ *
+ * It used to be written only by the pull, which meant the sentence survived until the
+ * window changed size and the bed repainted the sheet without it: an inked leaf with
+ * nothing to say about itself. Deriving it from the sheet is the same information and
+ * cannot go missing, because there is no path that paints a sheet without painting this.
+ */
+function bedSummary() {
+  if (!view.buffers) return ['tap the sheet, or press the bar, to pull an impression', ''];
+  if (!view.item) return null;
+  if (!sameSettings(view.item.recipe, recipeNow())) {
+    return ['this sheet was pulled with other settings \u2014 pull another to see them', ''];
+  }
+  return summary(view.item);
+}
+
+/** Takes a [text, kind] pair, or nothing at all when the sheet has nothing to say. */
+function hint(what) {
+  const [text = '', kind = ''] = what ?? [];
+  els.bedHint.textContent = text;
   els.bedHint.className = `hint ${kind}`;
 }
 
@@ -286,10 +302,10 @@ async function pullImpression() {
   state.side = 'recto';
   els.flip.setAttribute('aria-pressed', 'false');
 
-  paintBed();
   // The loop closes here, under the sheet: what just happened, in a printer's words,
-  // measured off the print rather than read back from the dials.
-  hint(...summary(item));
+  // measured off the print rather than read back from the dials. paintBed asks the sheet
+  // for that sentence, so this is where it appears and where a repaint keeps it.
+  paintBed();
   readout(item);
   addCard(item);
   paintWear();

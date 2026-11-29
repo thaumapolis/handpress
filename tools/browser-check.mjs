@@ -322,6 +322,12 @@ async function checkResize(ctx, page, viewport) {
   const s = await page.evaluate(canvasStats, 'sheet');
   check(`${viewport.name}: and leaves a usable sheet`, s.h > 120 && s.mean > 120,
     `${Math.round(s.w)}x${Math.round(s.h)} px, mean ${s.mean.toFixed(0)}`);
+  // The line under the bed belongs to the sheet, not to the moment it was pulled. It used
+  // to be written only by the pull, so a rotation -- or any resize, which is what a phone
+  // does on a bus -- left an inked sheet with nothing under it.
+  const said = await page.evaluate(() => document.getElementById('bedHint').textContent);
+  check(`${viewport.name}: and the resize keeps the line under the sheet`,
+    /clean pull|short ink|foul work|pale|set-off|other settings/.test(said), said.slice(0, 52) || '(blank)');
   await ctx.close();
 }
 
