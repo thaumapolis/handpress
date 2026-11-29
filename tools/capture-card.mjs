@@ -6,6 +6,7 @@
  *   node tools/capture-card.mjs foul       # docs/shot-foul.png
  *   node tools/capture-card.mjs sheet      # docs/shot-sheet.png -- a made-up forme
  *   node tools/capture-card.mjs book       # docs/shot-book.png -- the same sheet folded
+ *   node tools/capture-card.mjs quires     # docs/shot-quires.png -- the next sheet of the book
  *
  * Every state goes in through the app's own hook, in the same numbers the browser check
  * uses, so a picture is a fact about the code and not about when somebody pressed a
@@ -43,6 +44,11 @@ const POSES = {
   // one, and what the reader can see printed is the instruction sheet for doing it.
   sheet: { out: 'docs/shot-sheet.png', width: 1280, height: 800, chip: 'A printer', makeUp: 'quarto', formes: 2, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
   book: { out: 'docs/shot-book.png', width: 1280, height: 800, chip: 'A printer', makeUp: 'quarto', formes: 2, fold: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
+  // The second sheet. The copy runs past one quire, so the press is now printing a book
+  // rather than a broadside, and the figure has to show the three things that say so: the
+  // pager naming the sheet, and the note naming the eight folios this chase carries. The
+  // rack is out of frame at this height: two formes of the first sheet are on it.
+  quires: { out: 'docs/shot-quires.png', width: 1280, height: 800, chip: 'A printer', copy: 2, makeUp: 'quarto', formes: 2, step: 1, again: 1, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
 };
 
 const name = process.argv[2] ?? 'card';
@@ -94,7 +100,12 @@ await page.evaluate((recipe) => {
 // to be chosen, and both sides have to be pulled before the fold is offered. Every
 // step goes in through the same button a visitor presses.
 if (pose.copy) {
-  await page.evaluate((n) => window.handpress.set({ text: document.getElementById('copy').value.repeat(n) }), pose.copy);
+  // Joined with a blank line, because a run-on of two copies of the same text would set a
+  // word that exists in neither the copy nor the language.
+  await page.evaluate((n) => {
+    const text = document.getElementById('copy').value;
+    window.handpress.set({ text: Array.from({ length: n }, () => text).join('\n\n') });
+  }, pose.copy);
   await page.waitForTimeout(300);
 }
 if (pose.makeUp) {
@@ -102,6 +113,20 @@ if (pose.makeUp) {
   await page.waitForTimeout(200);
 }
 for (let side = 0; side < (pose.formes ?? 1); side++) {
+  if (side > 0) {
+    await page.click('#nextPage');
+    await page.waitForTimeout(250);
+  }
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForTimeout(700);
+}
+// One quire done, the arrow goes on to the next: a different chase and the next eight
+// folios, on paper that has nothing printed on it yet.
+for (let i = 0; i < (pose.step ?? 0); i++) {
+  await page.click('#nextPage');
+  await page.waitForTimeout(250);
+}
+for (let side = 0; side < (pose.again ?? 0); side++) {
   if (side > 0) {
     await page.click('#nextPage');
     await page.waitForTimeout(250);
