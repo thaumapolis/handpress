@@ -80,6 +80,24 @@ const reads = (cover, xs, width) => {
   }
   return sum / xs.length;
 };
+/**
+ * How much the pixels of a region disagree with one another, in units of 0..255.
+ *
+ * A relief cannot be measured by darkening: under one light the side of a ridge turned
+ * to it brightens while the side turned away darkens, and the two cancel in a mean. The
+ * bite is the disagreement, not the average -- which is also exactly what makes it legible.
+ */
+const spread = (rgba, test) => {
+  const luma = [];
+  for (let i = 0; i < rgba.length; i += 4) {
+    const k = i / 4;
+    if (test(k % W, (k / W) | 0)) luma.push(rgba[i]);
+  }
+  if (luma.length === 0) return 0;
+  const m = luma.reduce((a, b) => a + b, 0) / luma.length;
+  return luma.reduce((a, b) => a + Math.abs(b - m), 0) / luma.length;
+};
+
 const darkness = (rgba, test) => {
   let n = 0, sum = 0;
   for (let i = 0; i < rgba.length; i += 4) {
@@ -160,9 +178,10 @@ ok('paper far from the type is untouched', mean(good.out.cover, isFarPaper) === 
   const hard = pull({ pressure: 1, damp: 0.5 });
   const soft = pull({ pressure: 0, damp: 0.5 });
   ok('a heavy platen leaves a ridge along the printed edge',
-    darkness(hard.out.verso, isRidge) > darkness(soft.out.verso, isRidge) + 0.03,
-    `${darkness(hard.out.verso, isRidge).toFixed(3)} vs ${darkness(soft.out.verso, isRidge).toFixed(3)}`);
-  ok('a light platen leaves almost none', darkness(soft.out.verso, isRidge) < 0.2);
+    spread(hard.out.verso, isRidge) > spread(soft.out.verso, isRidge) + 2,
+    `${spread(hard.out.verso, isRidge).toFixed(1)} vs ${spread(soft.out.verso, isRidge).toFixed(1)} of grey`);
+  ok('a light platen leaves almost none', spread(soft.out.verso, isRidge) < 0.4 * spread(hard.out.verso, isRidge),
+    `${spread(soft.out.verso, isRidge).toFixed(1)} against ${spread(hard.out.verso, isRidge).toFixed(1)}`);
   ok('and the front of the sheet is the same sheet either way',
     darkness(hard.out.recto, isFarPaper) === darkness(soft.out.recto, isFarPaper));
 }

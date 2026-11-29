@@ -711,6 +711,41 @@ async function checkVerso(page, viewport) {
   await page.waitForTimeout(150);
 }
 
+/*
+ * The bite has to be something a visitor can see.
+ *
+ * The readout has always had a word for the ridge and the back of the sheet has always
+ * had *a* rendering of it, which meant the rendering could show nothing at all and every
+ * claim would still pass: the word comes off a scalar, and the drawing tinted the ridge
+ * and the show-through the same grey, so a hammered sheet and a kissed one differed by a
+ * shade nobody could find. The back is drawn as relief now -- one fixed light, the slope
+ * shaded -- and these claims ask for a picture that deepens with the platen at the same
+ * ink, which is the whole reason to draw it that way.
+ */
+async function checkBite(page, viewport) {
+  const tag = viewport.name;
+  const versoAt = async (pressure) => {
+    await page.evaluate((p) => {
+      window.handpress.set({ ink: 0.6, damp: 0.45, pressure: p, size: 20, lead: 6 });
+      window.handpress.setShop({ charge: 0.6, wet: 0.45 });
+    }, pressure);
+    await page.waitForTimeout(250);
+    await page.evaluate(() => window.handpress.pull());
+    await page.waitForTimeout(700);
+    await page.click('#flip');
+    await page.waitForTimeout(300);
+    const s = await page.evaluate(canvasStats, 'sheet');
+    await page.click('#flip');
+    await page.waitForTimeout(200);
+    return s;
+  };
+  const kissed = await versoAt(0.05);
+  const hammered = await versoAt(0.95);
+  check(`${tag}: the back of the sheet shows the bite, and shows more of it under a heavier platen`,
+    hammered.mid > kissed.mid * 1.5 && hammered.mid > 0.005,
+    `mid-grey ${(kissed.mid * 100).toFixed(1)}% kissed against ${(hammered.mid * 100).toFixed(1)}% hammered`);
+}
+
 async function checkPages(page, viewport) {
   const tag = viewport.name;
   const first = await page.evaluate(layout);
@@ -851,6 +886,7 @@ for (const viewport of VIEWPORTS) {
     await checkPages(page, viewport);
     await checkLeading(page, viewport);
     await checkInk(page, viewport);
+    await checkBite(page, viewport);
   }
   check(`${viewport.name}: every gesture left the page able to draw`, problems.length === 0, problems.join(' | '));
   await checkResize(ctx, page, viewport);

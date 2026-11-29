@@ -367,6 +367,11 @@ export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER,
   const minFeaturePx = minFeature * s;
   const noCapacity = supply === null;
   const toothLoss = 0.32 * dryness * dryness;
+  // How far past a printed edge the sheet is still stretched: the deformation is not a
+  // line, and a slope spread over nothing is a scratch rather than a ridge.
+  const skirt = 10 * Math.max(3, 3 * rPx);
+  const relief = 0.5;
+  const clampByte = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
 
   let o = 0;
   for (let y = 0, i = 0; y < h; y++, o += w * 4) {
@@ -427,12 +432,24 @@ export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER,
       // darkness on the back whether the platen came down at full weight or not at
       // all). At travels above a sample the outline sits just inside the printed edge
       // rather than on it, which is a fifth of a millimetre and invisible here.
-      const onEdge = dist[gi] === 0 && ((x + 1 < w && dist[gi - 1] > 0) || (x > 0 && dist[gi + 1] > 0)
-        || (y > 0 && dist[gi - w] > 0) || (y + 1 < h && dist[gi + w] > 0)) ? 1 : 0;
-      const v = clamp01(onEdge * bite * 0.55 + showThrough * at);
-      verso[oo] = pr + (pr * 0.72 - pr) * v;
-      verso[oo + 1] = pg + (pg * 0.7 - pg) * v;
-      verso[oo + 2] = pb + (pb * 0.68 - pb) * v;
+      const v = clamp01(showThrough * at);
+      // The bite, drawn as the shape it is. The type stretches the sheet around its
+      // edges, so from the back the printed parts stand proud and the only thing the eye
+      // can catch is the slope at the boundary -- which is why a bite is described as a
+      // ridge and not as a mark. Shading that slope under one fixed light is the same
+      // fact the readout puts a word on, seen rather than counted: the deeper the platen
+      // went, the steeper the ring and the brighter the side of it turned to the light.
+      const hump = (hx, hy) => {
+        const cx = hx < 0 ? 0 : hx >= w ? w - 1 : hx;
+        const cy = hy < 0 ? 0 : hy >= h - 1 ? h - 1 : hy;
+        return bite * (1 - Math.min(1, dist[cy * w + (w - 1 - cx)] / skirt));
+      };
+      // Light from the upper left: two edges of every stem catch it and two are in
+      // shadow, which is what a ridge looks like under a window.
+      const lit = 1 + relief * (hump(x + 1, y) - hump(x - 1, y) + hump(x, y + 1) - hump(x, y - 1));
+      verso[oo] = clampByte(pr * lit * (1 - 0.28 * v));
+      verso[oo + 1] = clampByte(pg * lit * (1 - 0.30 * v));
+      verso[oo + 2] = clampByte(pb * lit * (1 - 0.32 * v));
       verso[oo + 3] = 255;
     }
   }
