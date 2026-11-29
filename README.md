@@ -1,0 +1,87 @@
+# Handpress
+
+<!-- Front page image: docs/thumb.png -->
+
+[![check](https://github.com/thaumapolis/handpress/actions/workflows/ci.yml/badge.svg)](https://github.com/thaumapolis/handpress/actions/workflows/ci.yml)
+
+A hand press you can work: set type in a stick, lock it up, ink a leather ball, damp the sheet, pull an impression. The print is not a filter laid over text. It is computed from a field of ink, so the ways it fails are the ways a real sheet fails — **too little ink takes the hairlines off first**, and **too much fattens the letters until the counters silt up and close**.
+
+**▶ [Work it](https://raw.githack.com/thaumapolis/handpress/main/index.html)** — no install, no network, nothing to build.
+
+*About that link: it is served by [raw.githack.com](https://raw.githack.com), which fetches the committed `index.html` from this repo on GitHub. It needs the network to load; once loaded the page asks for nothing else. Opening [`index.html`](index.html) from disk behaves identically and needs no network at all. Your setting and the sheets you have pulled are kept in `localStorage` where the page has somewhere to keep them, and the press works exactly the same where it does not.*
+
+![A hand press in three panels: the stick with a setting of Genesis, a printed leaf on the bed, and three sliders for ink, pressure and damp beside a magnified word](docs/thumb.png)
+
+**The claim worth checking.** Pull the ink back to about `0.1` — a forme that has been on the rack too long — and the thin strokes of every letter go while the thick ones stay. That is not a rule about hairlines written anywhere in the code. It falls out of one arithmetic applied to the type's own face: measured at the print raster, this machine's hairline is **0.26 mm wide at every body size**, while the stem it belongs to is **0.63 mm at 12 pt** and **1.06 mm at 24 pt**. At that ink, 6% of the hairline survives and 28% of the stem does. Turn the same ink up past `0.9` with a heavy platen and damp paper and the page goes grey and fat, and the app tells you what closed: **45% of the counters** — the whites shut inside `e`, `o`, `a`. Both numbers are counted off the rendered sheet, and the check that CI runs compares three of the four readouts against an independent audit of the rendered pixels rather than against the dials that produced them.
+
+![The same leaf with almost no ink: the thin strokes have broken out of the letters and the words are holes](docs/shot-pale.png)
+
+*The short-ink sheet, photographed at ink 0.1, pressure 0.45, damp 0.2. The line under the bed is the app's own — `short ink · only 57% of the inked surface reached the sheet` — and the proof tile on the right is the same evidence closer: of the word "impression", the stems are left and the thin strokes are gone. That figure is `node tools/capture-card.mjs pale` and the card above is `node tools/capture-card.mjs`, so both are the page rather than a drawing of it.*
+
+![The same leaf fouled: the letters are swollen, the whites inside them closed, the page grey rather than black](docs/shot-foul.png)
+
+*And the same leaf over-inked: ink 0.95, hammer 0.9, sodden 0.9. `foul work · 45% of the counters have closed`. The proof tile on the right is the same word magnified, and the white inside the `o` and the `e` has all but gone. `node tools/capture-card.mjs foul`.*
+
+## What the print is made of
+
+A glyph is a **coverage field**: how much of each sample the face covers. Under the platen the film travels sideways, which is a blur of that field; and paper takes ink only where there is enough of it, which is a threshold. Printing here is exactly those two operations — **threshold( blur( field ))** — and everything on the sheet is meant to be a consequence of them rather than a separate effect painted on top.
+
+- **Too little ink** and the film is no longer continuous, so the print breaks up, and it breaks first where the film is thinnest: the hairlines.
+- **Too much** and the film spreads into the whites. Letters go fat, then the counters — the white shut inside a letter — silt up and close. Whether a white is a *counter* is decided by flood-filling it: white that reaches the edge of the forme is paper, white that does not is a counter, so the count does not move with the ink threshold.
+- **Light pressure** leaves the paper's own texture standing through the image, and the film does not reach into the paper's hollows.
+- **Heavy pressure** makes the type bite: you can see the ridge on the back of the sheet, along the outline the type actually has.
+- **Damp paper** takes ink faster and lets the film run further, so it buys blackness and loses definition — a real trade, not a difficulty dial.
+- A sheet still **wet** when the next is laid on it gives up ink to it, as a mirrored ghost.
+- Every pull **wears** the face a little, and a worn face prints greyer and raises the threshold. Recast it when you have had enough.
+
+**What it does not claim.** There is no published quantitative model of ink-film transfer on a hand press that I could implement, so this is a **craft-qualitative** model: built to reproduce the behaviours every printer describes, and to be honest about which settings ruin a sheet, rather than to predict a densitometer reading. The print is computed at about **3.8 samples per millimetre**, which is the width of a fine hairline — this is a press seen from across the shop rather than through a loupe, and a hairline that survives here does so on about one sample. The same page shown smaller on your screen is the *same print*: the window decides how big the preview is and nothing else.
+
+The type you set is measured in real units: a point is **0.376065 mm** (the Didot point, a little over six per cent bigger than the point your screen uses), twelve to a pica. The face is whatever serif your device has, and its widths are that face's real widths, so the line breaks are genuinely the ones this setting would give — which is why a loose line is called out rather than smoothed away.
+
+## Controls
+
+| Control | What it does |
+| --- | --- |
+| **Genesis, Chaucer, Caxton's colophon, All the letters** | Four settings to start from, in period spelling. The last is a set of pangrams spelled the old way -- `i` for `j`, `u` for `v` -- so every letter in the fount prints. |
+| **The copy box** | Set your own words. Everything below re-measures as you type. |
+| **Measure** | 12–34 picas: the width of a line of type. The stick you set to. |
+| **Body** | 7–26 pt: the height of the metal body the letters are cast on. |
+| **Leading** | 0–14 pt of lead strip between the lines. Nought is "on solid", and it says so. |
+| **Ink on the forme** | How much lamp black is on the leather ball. Short ink breaks hairlines; over-ink silts counters. |
+| **Pressure** | How hard the platen comes down. Also how deep the bite on the back of the sheet. |
+| **Damp of the paper** | Wetted paper takes ink faster and lets the film run further. |
+| **Pull the impression**, or **tap the sheet** | Down goes the platen. You get a printed leaf, a verdict in words, four numbers measured off the print, and the sheet goes up on the rack. |
+| **back of sheet** | Turn the leaf over. The verso is computed, not mirrored from the front: it shows the ridge the type bit, and the ghost of set-off. |
+| **‹ page ›** | Move through the setting once it runs to more than one leaf. |
+| **new fount** | Recast the worn type. Wear is not a punishment, it is a state of the face. |
+| **the rack** | Every impression you have pulled, newest first. Tap one to lay it on the bed again. |
+
+The four numbers in the readout — **Ink landed**, **Density**, **Whites fouled**, **Bite** — are measured off the sheet that was just printed. Turning a dial does not change them; the sheet does.
+
+## On a phone
+
+The loop is the whole interface, so on a small screen it is the whole first page: the sheet, the verdict under it, and the bar that pulls. Below that comes the ink, because tuning ink is what you do after looking at a sheet, and below that the stick, which you set up once. Everything you tap is at least 40 px. On its side, a phone is 844 × 390 and a leaf is taller than it is wide, so the sheet cannot be more than a page-thumbnail — but the bench comes beside it, the pull pins to the bottom of the screen, and the proof strip (the ink close enough to read) keeps the place the four gauges had.
+
+## Building and testing
+
+The committed `index.html` is generated; `src/` is the source. Nix pins the toolchain, and nothing here reaches the network.
+
+```
+nix develop                      # node, esbuild, playwright and its browsers
+node tools/build.mjs             # src/ -> index.html (single file, no requests)
+bash tools/check.sh              # syntax, the two model suites, page freshness
+BROWSER=firefox bash tools/check.sh --browser
+                                 # the same, plus driving the built page in a browser
+nix flake check                  # everything above in a fresh build
+```
+
+`tools/check.sh` is what CI runs. There is no skip path in it: the layer that proves the page paints is the layer that must not shrug when a browser is missing, and every golden failure names the engine that painted it, because a frame from one engine is not a baseline for the other.
+
+| Layer | What it holds down |
+| --- | --- |
+| `tests/compose.test.mjs` | 23 claims about setting type: measure is respected, an indent never lets a line carry more than a flush one would, justification spreads what the metal allows and calls a line loose when it would need more. |
+| `tests/press.test.mjs` | 38 claims about the ink: monotonicity in pressure and ink, wear as a slow burn, a counter defined by flood-fill rather than by the threshold, set-off only where a wet sheet lay, and an empty forme that reports zero without dividing by it. |
+| `tools/browser-check.mjs` | The loop as a visitor performs it, at three viewports: the bed holds paper, pulling puts ink on it, the words agree with the numbers, the numbers agree with an audit of the pixels, the readout is not the dials restated, the ink is within reach of the sheet, everything is a touch target, a resize settles in four repaints rather than thrashing. |
+| `tests/golden/*.png` | Six frames, painted in Chromium: first look, printed, fouled; the same pair on a phone; and the short wide layout. |
+
+Baselines are re-recorded with `UPDATE_GOLDEN=1 node tools/browser-check.mjs`, and every one of them is looked at before it is committed.
