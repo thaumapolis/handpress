@@ -38,6 +38,9 @@ if "$NODE_BIN" tests/shop.test.mjs | sed 's/^/  /'; then :; else status=1; fi
 echo "== the bench =="
 if "$NODE_BIN" tests/bench.test.mjs | sed 's/^/  /'; then :; else status=1; fi
 
+echo "== the commissions =="
+if "$NODE_BIN" tests/orders.test.mjs | sed 's/^/  /'; then :; else status=1; fi
+
 echo "== making up =="
 if "$NODE_BIN" tests/impose.test.mjs | sed 's/^/  /'; then :; else status=1; fi
 
