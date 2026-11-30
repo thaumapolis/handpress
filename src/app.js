@@ -130,7 +130,7 @@ const els = {
   oInk: $('oInk'), oPressure: $('oPressure'), oDamp: $('oDamp'),
   gauge: $('gauge'), proof: $('proof'), galley: $('galley'), setStat: $('setStat'),
   sheet: $('sheet'), sheetwrap: document.querySelector('.sheetwrap'), platen: $('platen'), pladim: $('pladim'), bedHint: $('bedHint'), proofNote: $('proofNote'), bed: document.querySelector('.bed'),
-  pull: $('pull'), flip: $('flip'), fold: $('fold'), prevPage: $('prevPage'), nextPage: $('nextPage'), pageLabel: $('pageLabel'),
+  ticket: $('ticket'), pull: $('pull'), flip: $('flip'), fold: $('fold'), prevPage: $('prevPage'), nextPage: $('nextPage'), pageLabel: $('pageLabel'),
   makeUp: $('makeUp'), oMakeUp: $('oMakeUp'), makeUpNote: $('makeUpNote'),
   rLanded: $('rLanded'), rDensity: $('rDensity'), rSilt: $('rSilt'), rBite: $('rBite'), verdict: $('verdict'),
   rowBalls: $('rowBalls'), ballsBar: $('ballsBar'), ballsN: $('ballsN'), beatInk: $('beatInk'),
@@ -170,6 +170,12 @@ let run = [];
 /** Counts sheets of paper laid on the bed, so the day's account cannot count one pull twice. */
 let lastPaper = 0;
 let pulling = false;
+/**
+ * True from the moment the page belongs to a first-time visitor until the shop has finished
+ * pulling their proof. `pulling` alone cannot answer that: the proof waits for the fonts, so
+ * there is a stretch in which nothing is being printed and the first screen is still blank.
+ */
+let opening = false;
 /** Counted because a layout that repaints itself is a bug a screenshot cannot see. */
 const counters = { relayout: 0, bed: 0, proof: 0, pull: 0 };
 
@@ -818,9 +824,15 @@ function bedSummary() {
   const shortBalls = state.ink - shop.charge > WORTH_A_WORD;
   const dryPile = state.damp - shop.wet > WORTH_A_WORD;
   if (shortBalls || dryPile) {
-    return shortBalls
-      ? [`the balls carry ${shop.charge.toFixed(2)} of the ${state.ink.toFixed(2)} on the slate \u2014 work them, or the next sheet will say so`, 'warn']
-      : [`the pile is at ${shop.wet.toFixed(2)} of the ${state.damp.toFixed(2)} you dressed it to \u2014 damp the paper`, 'warn'];
+    // Both halves are true and the line now says both: the sheet came out well, *and* the
+    // press that made it is on its way down. The nudge used to replace the grade outright,
+    // which meant a visitor who pulled two sheets in a row was never told what their own
+    // settings had done -- only that something was behind. Brass, not rust: this is the
+    // press asking for a hand, not a sheet to be thrown away.
+    const nudge = shortBalls
+      ? `the balls are down to ${shop.charge.toFixed(2)} of the ${state.ink.toFixed(2)} on the slate \u2014 work them, or the next sheet will say so`
+      : `the pile is at ${shop.wet.toFixed(2)} of the ${state.damp.toFixed(2)} you dressed it to \u2014 damp the paper`;
+    return [`${said[0]}; ${nudge}`, 'warn'];
   }
   if (madeUp()) {
     // A made-up sheet is not finished until both sides have had their turn on the bed,
@@ -934,6 +946,11 @@ async function pullImpression() {
   }
   pulling = true;
   els.pull.disabled = true;
+  // The shop's note is about the sheet the shop pulled. The moment anybody asks for another
+  // it has said its piece, and the bed belongs to that sheet. It stands down here, before
+  // the plate moves, because the paper grows into the room it has just been given -- and a bed resizing
+  // itself under a descending platen is a press doing two things at once.
+  if (!opening) els.ticket.hidden = true;
   // The plate starts down before the press does any work. Everything between here and the
   // contact below -- the transfer, the audit, the price the shop pays -- is computed while
   // the plate travels, and the sheet is repainted only once the iron covers the bed. So
@@ -1054,6 +1071,34 @@ async function pullImpression() {
   setPlate(null);
   els.pull.disabled = false;
   pulling = false;
+}
+
+/**
+ * The first sheet, pulled by the shop rather than by the visitor.
+ *
+ * Nothing about it is staged: this is `pullImpression` with no click, so the proof spends
+ * the ink and the water a sheet really spends, and the four numbers under the bed are
+ * measured off this raster like any other's. The day therefore opens one sheet short of
+ * true on the ink row, which is the honest cost of showing a stranger what the press does
+ * instead of telling them in a paragraph they have to scroll to.
+ */
+async function pullProof() {
+  const charged = shop.charge;
+  await pullImpression();
+  // A proof goes up on the rack; it does not stay under the next sheet. Set-off is what
+  // happens between two sheets printed one onto the other, and the visitor's first sheet
+  // is not that -- so the proof is laid aside to dry, which is exactly what the instructions
+  // under the bed tell anybody handling a wet sheet to do.
+  lastPrint = null;
+  const item = view.item;
+  if (item === null) return;
+  const landed = Math.round(item.report.inked * 100);
+  verdict('Printer\'s proof',
+    `The first sheet off the forme, pulled before you touched anything. It landed ${landed}% of`
+    + ` the inked surface, and it cost the shop doing it: the balls went from ${charged.toFixed(2)} to`
+    + ` ${shop.charge.toFixed(2)}, and the pile gave up some of its water. Every sheet after this`
+    + ` one is paid for the same way. The three buttons on the right are how you put the press`
+    + ` back: work the balls, damp the paper, cast a new fount.`);
 }
 
 /* ------------------------------------------------------------------- reading -- */
@@ -1641,6 +1686,22 @@ function init() {
     readout(run[0]);
     paintDay();
     verdict('From the rack', `${run.length} sheet${run.length > 1 ? 's' : ''} from an earlier sitting. Tap one to put it back on the bed.`);
+  } else {
+    // An empty bench is what a press really looks like before anyone touches it, and it
+    // used to be the first thing every visitor met: a sheet of blank paper, a brass bar,
+    // and the explanation of what the bar does several screens below the fold. So the shop
+    // pulls a proof before the visitor does -- the same code path as any other pull, plate
+    // and price included -- and the first screen is a printed page with its measured
+    // verdict under it. Waiting for the fonts is not courtesy: a proof set with fallback
+    // metrics is a setting nobody would ever get, and the galley's whole claim is that the
+    // breaks it shows are the ones a compositor would have had.
+    opening = true;
+    els.ticket.hidden = false;
+    const ready = document.fonts === undefined ? Promise.resolve() : document.fonts.ready;
+    void ready.then(async () => {
+      await pullProof();
+      opening = false;
+    });
   }
   setInterval(refreshWet, 5000);
 
@@ -1690,6 +1751,10 @@ function init() {
       relayout(); paintOutputs(); paintGauge(); paintProof(); paintShop();
     },
     setShop(patch) { shop = { ...shop, ...patch }; paintShop(); paintGauge(); paintProof(); },
+    // A page that pulls a proof on its own is a page a screenshot has to wait for. The
+    // check asks rather than sleeps, because the pull is the slowest thing here and a
+    // fixed pause would be either too long for a laptop or a race on a runner.
+    busy: () => opening || pulling,
     async pull() { await pullImpression(); },
     audit: () => view.item ? view.item.report : null,
   };

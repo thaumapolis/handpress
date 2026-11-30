@@ -200,13 +200,30 @@ canvas.sheet{background:var(--paper);border-radius:2px;
 @keyframes platen-up{from{transform:translateY(0) scale(1)}to{transform:translateY(-116%) scale(1.05)}}
 @keyframes dim-down{from{opacity:0}to{opacity:.88}}
 @keyframes dim-up{from{opacity:.88}to{opacity:0}}
-.hint{margin:0 0 8px;text-align:center;color:#8d7c67;font-size:13px;min-height:1.4em}
+.hint{margin:0 0 8px;text-align:center;color:#a7967f;font-size:13px;min-height:1.4em}
 .hint.good{color:var(--sage)}
 .hint.bad{color:var(--rust)}
 /* The press is not failing yet; it is on its way to failing. Kept out of the fault
  * colour so that a brass line never means "this sheet is bad" -- the sheet above it
  * was fine, and that is the point of the sentence. */
 .hint.warn{color:var(--brass)}
+/* The note the shop leaves on the bed for a first visitor. It lives above the paper, not
+ * under the bar, because everything under the bar -- the four numbers and the verdict --
+ * is below the fold on an 800 px laptop, which is to say that the explanation of this page
+ * used to be somewhere you had to go looking for it. It is brass-edged because it is not a
+ * measurement of the sheet: the line under the paper is that, and always will be. */
+.ticket{margin:0 0 8px;padding:7px 11px;border:1px solid rgba(214,168,90,.42);
+  border-left-width:3px;border-radius:6px;background:rgba(214,168,90,.07);
+  color:#e7dac2;font-size:13.5px;line-height:1.45}
+.ticket b{color:var(--brass)}
+.ticket[hidden]{display:none}
+/* A window short enough to pin the pull bar to its bottom -- a phone on its side -- has
+ * nothing left to give, and the paper is the thing that must not be cut down to pay for a
+ * sentence: measured at 844 x 390, one line above the bed took the sheet to its floor and
+ * pushed 6 px of it under the bar. So the note stands down whenever the bar is pinned, and
+ * the line under the sheet, which reserves its own height already, is left to say what the
+ * sheet is. */
+@media (max-height:620px){.ticket{display:none}}
 .pager button:disabled,.ghost:disabled{opacity:.5;cursor:default;color:#8d7c67}
 .ghost[hidden]{display:none}
 /* The shop's actions are disabled whenever the press is already in true, which is most
@@ -392,6 +409,9 @@ footer a{color:var(--brass)}
       <button class="ghost" id="fold" type="button" aria-pressed="false" hidden>fold it</button>
       <button class="ghost" id="flip" type="button" aria-pressed="false">back of sheet</button>
     </div>
+    <p class="ticket" id="ticket" hidden>
+      <b>Pulled before you arrived.</b> The shop's proof. Tap the paper or the bar to pull your own.
+    </p>
     <div class="bed">
       <div class="sheetwrap">
         <canvas class="sheet" id="sheet" tabindex="0" role="img"

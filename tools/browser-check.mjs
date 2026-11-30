@@ -155,7 +155,13 @@ async function openPage(browser, viewport) {
     try { localStorage.clear(); } catch { /* no storage: nothing to clear */ }
   });
   await page.goto(pathToFileURL(pagePath).href);
-  await page.waitForTimeout(300);
+  // A first visit is not settled when the load event fires. The shop pulls a proof, which
+  // is the slowest thing on the page and the one that decides what the first look shows,
+  // and it starts when the fonts are ready rather than when the HTML is. Waiting for the
+  // press to stand down is also the only way to keep a baseline out of the plate's travel:
+  // a fixed pause would be too long on a laptop and a race on a runner.
+  await page.waitForFunction(() => window.handpress !== undefined && !window.handpress.busy());
+  await page.waitForTimeout(200);
   return { ctx, page, problems };
 }
 
@@ -253,6 +259,17 @@ function layout() {
 }
 
 const percent = (text) => Number((text.match(/(\d+)%/) ?? [0, -1])[1]);
+/**
+ * The part of a canvas that is no longer paper.
+ *
+ * "Inked" is dark or middling rather than dark alone. How dark a printed line gets on
+ * screen depends on how many samples the window gives it: a full page shown 320 px wide
+ * has 4.7% of its pixels below 110 luma, the same page shown 155 px wide has 0.1%,
+ * because the lines are anti-aliased into grey before they are ever black. The mean and
+ * this fraction are claims about the print at any scale; a fixed blackness threshold is a
+ * claim about the rasteriser.
+ */
+const inkedOf = (s) => s.dark + s.mid;
 /** The counts in the day's account: everything after the dash, added up. */
 const tallied = (text) => [...text.split('\u2014').slice(1).join('').matchAll(/\d+/g)]
   .reduce((n, m) => n + Number(m[0]), 0);
@@ -266,8 +283,36 @@ async function checkFrame(page, viewport) {
 
   check(`${tag}: the galley shows a setting, not a blank stick`, g.dark > 0.02,
     `${(g.dark * 100).toFixed(1)}% of it is type`);
-  check(`${tag}: the bed holds paper before anything is pulled`, s.dark < 0.01 && s.mean > 190,
-    `${(s.dark * 100).toFixed(2)}% dark, mean ${s.mean.toFixed(0)}`);
+  // The first screen used to be a sheet of blank paper, which is the press's own truth and
+  // the worst possible way to meet a press: nothing printed, and the reason to pull several
+  // screens below the fold. The shop now pulls a proof before you arrive, so the first look
+  // is the thing this page is about -- type on paper, the press's verdict under it, and the
+  // four numbers measured off that print rather than dashes.
+  check(`${tag}: the bed holds a pulled sheet before you touch anything`,
+    inkedOf(s) > 0.02 && /printer's proof/i.test(l.verdict) && /%/.test(l.readout.landed),
+    `${(inkedOf(s) * 100).toFixed(1)}% of it is type, verdict opens "${l.verdict.slice(0, 20)}"`);
+  // The explanation used to live under the pull bar, which on an 800 px laptop means under
+  // the fold. The note sits above the paper now, so the first screen carries the answer to
+  // "what am I looking at and what do I do" without anybody scrolling for it.
+  const ticket = await page.evaluate(() => {
+    const el = document.getElementById('ticket');
+    if (!el || el.hidden || getComputedStyle(el).display === 'none') return null;
+    const r = el.getBoundingClientRect();
+    return { y0: r.top + scrollY, y1: r.bottom + scrollY, text: el.textContent.replace(/\s+/g, ' ').trim() };
+  });
+  // The window that has to pin its pull bar to the bottom -- a phone on its side -- has
+  // nothing to spare, and there the paper keeps the space: see the max-height rule in the
+  // stylesheet. So the note is claimed where it fits and *not* claimed where it does not,
+  // which is what stops either half drifting.
+  const pinned = viewport.height <= 620 && viewport.width >= 700;
+  check(pinned
+    ? `${tag}: the note stands down when the bar is pinned, and the paper keeps its room`
+    : `${tag}: the first screen says what the sheet is and what to do about it`,
+    pinned
+      ? ticket === null
+      : ticket !== null && ticket.text.toLowerCase().includes('proof')
+        && ticket.y0 >= 0 && ticket.y1 <= l.scrollY + viewport.height && ticket.y1 < l.sheet.y0,
+    ticket === null ? 'no note on the bed' : `"${ticket.text.slice(0, 44)}"`);
   const boards = await page.evaluate(() => getComputedStyle(document.querySelector('.bed')).backgroundImage);
   check(`${tag}: the bed is a drawn board, not a flat panel`, boards.startsWith('url("data:image/png'),
     boards.slice(0, 22));
@@ -287,13 +332,21 @@ async function checkFrame(page, viewport) {
   check(`${tag}: the pull is on the same screen as the paper`,
     l.pull.y1 <= fold + 1 && l.pull.y0 >= l.sheet.y1 - 1,
     `bar ${Math.round(l.pull.y0)}-${Math.round(l.pull.y1)}, fold at ${Math.round(fold)}`);
-  // Only here, because this is the one function that runs on a page nobody has pulled
-  // on yet: the shop is spent by a pull, so "the day opens in true" cannot be asked
-  // anywhere later without lying about what a first look shows.
-  check(`${tag}: the day opens with the press in true with what you asked for`,
-    l.shop.charge === l.shop.aim && l.shop.wet === l.shop.dressed
-    && !l.shop.ballsWant && !l.shop.pileWant && !l.shop.beatable,
-    `balls ${l.shop.charge.toFixed(2)} against slate ${l.shop.aim.toFixed(2)}`);
+  // The proof is what a fresh shop is measured by now. The claim used to be a still
+  // life -- balls equal to slate, nothing wanting -- and the shop no longer stands still
+  // before the first look. What replaces it is the claim that actually matters to a
+  // stranger: a shop dressed to the sliders prints a clean sheet at those settings, and
+  // the ink row then admits what the sheet cost. A press that opened spent, dry or
+  // fouled would fail this on the first screen, in the first second.
+  // A leaf at the default setting takes an eighth of the charge off the balls -- measured at
+  // 0.47 from 0.55 -- so "in true" cannot mean "untouched" any more. A quarter of the slate
+  // is the bound: enough for the one sheet the shop pulled, not enough to hide a press that
+  // opened dry, which is the failure this is here to catch.
+  check(`${tag}: the day opens in true, and the proof is the evidence`,
+    /clean pull/.test(l.hint) && l.shop.charge > l.shop.aim * 0.75
+    && l.shop.wet > l.shop.dressed - 0.08,
+    `balls ${l.shop.charge.toFixed(2)} against slate ${l.shop.aim.toFixed(2)}, pile`
+    + ` ${l.shop.wet.toFixed(2)} against ${l.shop.dressed.toFixed(2)}; "${l.hint.slice(0, 40)}"`);
   // The claim the reorder buys: on a phone the ink comes straight after the press.
   if (viewport.width < 1000) {
     const inkPanel = l.panels.find((p) => p.id === '.ink');
@@ -464,7 +517,7 @@ async function checkReading(page, viewport) {
       const [x, y] = [luma(cs.color), luma(bg)].sort((p, q) => q - p);
       return { ch: width / ch, contrast: (x + 0.05) / (y + 0.05) };
     };
-    return { step: probe('.how ol li span'), foot: probe('#foot') };
+    return { step: probe('.how ol li span'), foot: probe('#foot'), hint: probe('#bedHint') };
   });
   check(`${tag}: the instructions are set in a column an eye can carry`,
     m.step !== null && m.step.ch <= 80 && m.step.ch >= 24,
@@ -472,6 +525,12 @@ async function checkReading(page, viewport) {
   check(`${tag}: and the small print clears a legible margin`,
     m.foot !== null && m.foot.contrast >= 4.5 && m.foot.ch <= 90,
     m.foot === null ? 'no footer found' : `${m.foot.contrast.toFixed(2)}:1 at ${m.foot.ch.toFixed(0)} characters`);
+  // The line under the bed is read on every single pull, and it was set in the same grey as
+  // the footer -- the grey that measured 4.54:1, four hundredths of a point over the floor
+  // and against a panel rather than the page.
+  check(`${tag}: and the line under the sheet is legible too`,
+    m.hint !== null && m.hint.contrast >= 4.5,
+    m.hint === null ? 'no line under the bed' : `${m.hint.contrast.toFixed(2)}:1`);
 }
 
 /**
@@ -616,8 +675,33 @@ async function checkPlaten(page, viewport) {
   await page.evaluate(() => window.handpress.setShop({ charge: 0.55, wet: 0.35 }));
 }
 
+/**
+ * Blank paper on the bed, by the gesture the shop itself uses.
+ *
+ * The day opens with a proof on the bench, so a check that wants to watch ink arrive on
+ * paper -- rather than on top of a print, where the mean barely moves -- has to take that
+ * sheet off first. Changing the make-up is the press's own way of doing it: it puts a
+ * different piece of paper on the bed and says so, leaving the setting alone. Out and back
+ * leaves the leaf the rest of this file assumes, and the claim that paper is what comes
+ * back with it is made here, where it is true.
+ */
+async function layFreshPaper(page, tag) {
+  const pick = (make) => page.evaluate((m) => {
+    [...document.querySelectorAll('.stick [data-makeup]')].find((b) => b.dataset.makeup === m).click();
+  }, make);
+  await pick('folio');
+  await page.waitForTimeout(150);
+  await pick('leaf');
+  await page.waitForTimeout(250);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const s = await page.evaluate(canvasStats, 'sheet');
+  check(`${tag}: and the proof comes off the bed to leave paper`, s.dark < 0.01 && s.mean > 190,
+    `${(s.dark * 100).toFixed(2)}% dark, mean ${s.mean.toFixed(0)}`);
+}
+
 async function checkPull(page, viewport) {
   const tag = viewport.name;
+  await layFreshPaper(page, tag);
   const before = await page.evaluate(canvasStats, 'sheet');
   const l0 = await page.evaluate(layout);
   await page.evaluate(() => window.handpress.pull());
@@ -632,10 +716,9 @@ async function checkPull(page, viewport) {
   // because the lines are anti-aliased into grey before they are ever black. The mean and
   // the fraction of the sheet that is no longer paper are claims about the print at any
   // scale; a fixed blackness threshold is a claim about the rasteriser.
-  const inked = (s) => s.dark + s.mid;
   check(`${tag}: pulling puts ink on the sheet`,
-    after.mean < before.mean - 20 && inked(after) > inked(before) + 0.02,
-    `mean ${before.mean.toFixed(0)} to ${after.mean.toFixed(0)}, ${(inked(after) * 100).toFixed(1)}% of it inked`);
+    after.mean < before.mean - 20 && inkedOf(after) > inkedOf(before) + 0.02,
+    `mean ${before.mean.toFixed(0)} to ${after.mean.toFixed(0)}, ${(inkedOf(after) * 100).toFixed(1)}% of it inked`);
   check(`${tag}: the sheet says what happened, in words`,
     l1.verdict !== l0.verdict && /clean pull|short ink|foul|pale|set-off/i.test(l1.verdict), l1.verdict.slice(0, 60));
   check(`${tag}: the line under the bed agrees with the verdict`, /clean pull|short ink|foul work|pale|set-off/.test(l1.hint),
@@ -646,6 +729,10 @@ async function checkPull(page, viewport) {
     && percent(l1.readout.silt) === Math.round(a.fouled * 100),
     `${l1.readout.landed.match(/\d+%/)} vs ${Math.round(a.inked * 100)}% audited`);
   check(`${tag}: the impression goes up on the rack`, l1.cards === l0.cards + 1, `${l0.cards} to ${l1.cards}`);
+  // It said its piece once. Left on the bed it would caption somebody else's print, and a
+  // note that never goes away is a note nobody reads twice.
+  const ticketGone = await page.evaluate(() => document.getElementById('ticket').hidden);
+  check(`${tag}: and the shop's note stands down once you have pulled your own`, ticketGone, String(ticketGone));
 
   // A second sheet on top of a wet one takes ink off it, always has. Two bars answer two
   // different questions: READABLE is a fault, where the ghost reads as type; SEEABLE is a

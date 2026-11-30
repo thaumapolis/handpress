@@ -98,7 +98,12 @@ const problems = [];
 page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
 page.on('console', (m) => { if (m.type() === 'error') problems.push(`console: ${m.text()}`); });
 await page.goto(pathToFileURL(path.resolve(root, 'index.html')).href);
-await page.waitForTimeout(400);
+// The shop pulls a proof for a first visitor, and a pose that starts clicking while that is
+// still happening would photograph the press mid-impression: the plate would be over the
+// bed, and the shop would be spent by a sheet the pose did not ask for. So the figure waits
+// for the press to stand down, which is the same thing a visitor's eye waits for.
+await page.waitForFunction(() => window.handpress !== undefined && !window.handpress.busy());
+await page.waitForTimeout(200);
 
 if (pose.chip) {
   // The setting comes from the app's own chip rather than from pasting text in, so the
