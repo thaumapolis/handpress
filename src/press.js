@@ -184,22 +184,35 @@ export function printModel({ ink, pressure, damp, wear = 0 }) {
     // The width at which a feature is broad enough to meet the sheet somewhere along
     // it and so seat ink as easily as anything, in layout px.
     //
-    // Chosen by measuring the face this press actually sets, not by assuming: the
-    // widths of real inked features at the print raster, read off the inward distance
-    // transform of DejaVu Serif at the sizes the interface offers (2 samples per layout
-    // px, 1 sample = 0.132 mm). Full width, percentiles of the inked area:
+    // Measured, not assumed, and re-measured the week the sheet changed fount: the
+    // widths below are the shipped face under `tools/measure-face.mjs`, which draws the
+    // page's own copy and reads stroke widths off the ridges of an inward distance
+    // transform. Two rasters are worth having. At 8 samples per layout px the measure is
+    // of the face; at the 2 samples this press prints at, it is of what the model can
+    // actually see.
     //
-    //   10 pt   2.0 - 2.4 samples   0.26 - 0.32 mm
-    //   12 pt   2.0 - 4.8 samples   0.26 - 0.63 mm
-    //   18 pt   2.0 - 6.8 samples   0.26 - 0.90 mm
-    //   24 pt   2.0 - 8.0 samples   0.26 - 1.06 mm
+    //   pt   hairline (p05)   stem (p95)   widest   stem at the print raster
+    //    7        0.07 mm      0.24 mm     0.33 mm        0.27 mm
+    //   10        0.07 mm      0.33 mm     0.42 mm        0.53 mm
+    //   12        0.07 mm      0.40 mm     0.51 mm        0.62 mm
+    //   18        0.07 mm      0.60 mm     0.77 mm        0.79 mm
+    //   26        0.07 mm      0.84 mm     1.06 mm        1.06 mm
     //
-    // A hairline is 0.26 mm at every body size, because a hairline is a hairline. Half
-    // a millimetre therefore sits just above the hairline and just below the stems of
-    // the smallest type, which is the only place this number can go and still have the
-    // mechanism exist; and it makes the consequence true rather than tuned -- set the
-    // same words at 24 point and the whole face is over the line, so display type
-    // forgives a short ink that 10 point would not.
+    // A hairline is 0.07 mm at every size, because a hairline is a hairline -- and that
+    // is the number the whole mechanism lives on. The face this page was set in until
+    // now, DejaVu Serif, had a thinnest stroke of 0.26 mm against a median of 0.26 mm:
+    // a face with no hairlines, so `seat` had nothing to sort and a short ink could only
+    // make the page pale. The EB Garamond cut has hairlines one fifth as thick as its
+    // smallest stem, which is why the same constant now prints a page that loses its
+    // thinnest strokes before its thickest.
+    //
+    // Half a millimetre sits seven hairlines above the hairline and, at body sizes,
+    // above the stems too -- which changes the character of the mechanism and is worth
+    // saying plainly rather than leaving to the arithmetic. At 12 point nothing in the
+    // face reaches the line, so the cost is graded across the whole setting instead of
+    // sorting strokes into two classes, and only display type from about 18 point up
+    // has stems broad enough to seat freely. That is the honest reading of a garalde;
+    // it is also why a 26 point heading forgives a thin film that 10 point cannot.
     minFeature: PX_PER_MM * 0.5,
     // What a feature that falls short of that width pays in extra film before it
     // seats at all. Worst on a dry sheet under a light pull, because that is the pair
@@ -207,13 +220,18 @@ export function printModel({ ink, pressure, damp, wear = 0 }) {
     // hairline black.
     //
     // The size of it is bounded from both ends by what a reader sees, and was swept
-    // rather than guessed (0.2 sample hairline against a 16 sample stem, the measured
-    // pair). Below about 0.12 a short ink leaves the hairline barely weaker than the
-    // stem, so the mechanism does not exist; above about 0.35 the hairline is down to
-    // 80% of the stem at the shop default, and a page whose finest strokes are a
-    // different colour from its thickest is a bad page. 0.2 keeps a hairline at 90% of
-    // a stem where the press is set properly, and costs it 30% when the ink is cut
-    // back -- which, at two samples wide, is where hairlines stop reading at all.
+    // rather than guessed. Below about 0.12 a short ink leaves the hairline barely
+    // weaker than the stem, so the mechanism does not exist; above about 0.35 the
+    // hairline is down to 80% of the stem at the shop default, and a page whose finest
+    // strokes are a different colour from its thickest is a bad page. 0.2 keeps a
+    // hairline at 90% of a stem where the press is set properly, and costs it 30% when
+    // the ink is cut back -- which, at the one sample wide the shipped face's hairlines
+    // get at this raster, is where hairlines stop reading at all.
+    //
+    // The sweep was run against the previous fount's stroke widths and has not been
+    // re-run since, so the two bounds are quoted from it rather than re-measured. What
+    // is not in doubt is the ordering it was swept for, because that is asserted twice
+    // over: `tests/press.test.mjs` on synthetic regions, and the page's own pictures.
     seat: 0.2 * (0.6 + 0.4 * clamp01((1 - pressure) * (1 - 0.6 * damp))),
     // Granularity: a thin film is not a continuous one. Amplitude falls to nothing as
     // the film becomes an actual film, which is why a well-inked forme prints solid

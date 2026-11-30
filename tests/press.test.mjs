@@ -31,7 +31,11 @@ const rect = (x0, y0, x1, y1) => {
 // a single hairline measures which side of a noise cell they happened to fall on;
 // three of each averages that away and leaves the mechanism.
 for (const x of [20, 44, 68]) rect(x, 10, x + 16, 110);      // stems, 16 samples: 8 layout px
-for (const x of [100, 108, 116]) rect(x, 10, x + 2, 110);    // hairlines, 2 samples: 0.26 mm, as measured
+for (const x of [100, 108, 116]) rect(x, 10, x + 2, 110);    // hairlines, 2 samples
+// The pair the shipped face really offers at 12 pt is one sample against eight
+// (0.07 mm and 0.40 mm -- see tools/measure-face.mjs). Four times that pair is used
+// here because a one-sample hairline is a rounding test, not an ink test; what is
+// asserted is the *ordering* the widths imply, which is scale-free.
 rect(150, 5, 177, 20); rect(150, 100, 177, 115);             // caps above and below...
 rect(150, 20, 162, 100); rect(165, 20, 177, 100);            // ...and two jaws: 3 of white, shut in
 
