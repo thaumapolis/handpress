@@ -36,7 +36,10 @@ const POSES = {
   // density is what the byte budget is guarding against -- the first two cards, plain
   // and cropped, came out at 58 KB and 43 KB. Set at 20 pt the leaf says what a card
   // has to say: this is type, it is black, and the ink is doing something.
-  card: { out: 'docs/thumb.png', width: 1500, height: 750, chip: 'Caxton', recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 22, lead: 6 }, bare: true },
+  // 1600 x 800 rather than 1500 x 750: the leaf grew with the commission slip, and at
+  // 750 the line under the bed hung below the frame. The frame guard at the foot of this
+  // file is what keeps that from happening again.
+  card: { out: 'docs/thumb.png', width: 1600, height: 800, chip: 'Caxton', recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 22, lead: 6 }, bare: true },
   pale: { out: 'docs/shot-pale.png', width: 1280, height: 800, recipe: { ink: 0.1, pressure: 0.45, damp: 0.2 } },
   foul: { out: 'docs/shot-foul.png', width: 1280, height: 800, recipe: { ink: 0.95, pressure: 0.9, damp: 0.9 } },
   // The two figures for making up a sheet. The first is the thing itself: eight pages of
@@ -274,6 +277,21 @@ const saidPlate = await page.evaluate(() => document.getElementById('bednote').t
 const saidChase = await page.evaluate(() => document.getElementById('makeUpNote').textContent);
 const out = path.join(root, pose.out);
 mkdirSync(path.dirname(out), { recursive: true });
+// A frame guard, because a published picture is a claim and nobody re-opens the app to
+// check it. The line under the bed is the sentence the README quotes, so a card that
+// clips it in half publishes a half-sentence: the leaf grew and did exactly that at
+// 750 px, and the tool printed the words while the picture cut them off. Asking whether
+// the line the tool just read out is inside the frame costs one evaluate and turns that
+// into a failed command.
+const straddle = await page.evaluate((h) => {
+  const el = document.getElementById('bedHint');
+  if (el === null || getComputedStyle(el).display === 'none' || el.textContent.trim() === '') return null;
+  return Math.round(el.getBoundingClientRect().bottom - h);
+}, pose.height);
+if (straddle !== null && straddle > 0) {
+  await browser.close();
+  throw new Error(`${pose.out}: the line under the bed hangs ${straddle} px below the frame`);
+}
 await page.screenshot({ path: out });
 await browser.close();
 if (problems.length > 0) throw new Error(`the page did not run clean: ${problems.join(' | ')}`);
