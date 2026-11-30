@@ -422,6 +422,148 @@ async function checkShop(page, viewport) {
   await page.waitForTimeout(150);
 }
 
+/**
+ * The impression as something a visitor watches.
+ *
+ * The plate is the only motion in the app and it is the moment the press exists for, so it
+ * carries two claims that can be settled from outside. One is geometry: the plate really
+ * covers the paper while the press works, because a plate you could see through would show
+ * the swap happening and lose the argument. The other is ordering: the sheet on the bed is
+ * still the last print until the plate is over it, which is what lets a print arrive with
+ * the light rather than appear under a shadow that is on its way somewhere else. That
+ * ordering is what the old sweep got wrong -- it painted the new sheet at t=0 and then
+ * walked a bar across it, so there was nothing to see happen.
+ *
+ * The phases are *held* at a point in their own animation rather than waited for in wall
+ * clock. A screenshot of a 340 ms animation is a race; a paused animation is a fact.
+ *
+ * This runs after checkPull, which needs blank paper to notice ink on.
+ */
+async function checkPlaten(page, viewport) {
+  const tag = viewport.name;
+  const setPhase = (phase, ms) => page.evaluate(([ph, t]) => {
+    for (const el of [document.getElementById('platen'), document.getElementById('pladim')]) {
+      el.classList.remove('down', 'up');
+      for (const a of el.getAnimations()) a.cancel();
+      if (ph === null) continue;
+      void el.offsetWidth;
+      el.classList.add(ph);
+      for (const a of el.getAnimations()) { a.pause(); a.currentTime = t; }
+    }
+  }, [phase, ms]);
+  /** How much of the paper the plate covers, and how opaque the plate is there. */
+  const cover = () => page.evaluate(() => {
+    const p = document.getElementById('platen').getBoundingClientRect();
+    const sheet = document.getElementById('sheet').getBoundingClientRect();
+    const across = Math.max(0, Math.min(p.right, sheet.right) - Math.max(p.left, sheet.left));
+    const down = Math.max(0, Math.min(p.bottom, sheet.bottom) - Math.max(p.top, sheet.top));
+    return {
+      over: (across * down) / (sheet.width * sheet.height),
+      opacity: Number(getComputedStyle(document.getElementById('platen')).opacity),
+    };
+  });
+  const timing = await page.evaluate(() => {
+    const v = (n) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(n));
+    return { down: v('--platen-down'), dwell: v('--platen-dwell'), up: v('--platen-up') };
+  });
+  check(`${tag}: the plate has three phases to move in`,
+    [timing.down, timing.dwell, timing.up].every((n) => Number.isFinite(n) && n > 0),
+    `${timing.down}/${timing.dwell}/${timing.up} ms`);
+
+  await page.evaluate(() => window.handpress.pull());
+  await setPhase('down', 0);
+  const start = await cover();
+  check(`${tag}: the plate starts clear of the bed`, start.over < 0.02,
+    `${Math.round(start.over * 100)}% of the paper covered at 0 ms`);
+  await setPhase('down', timing.down);
+  const home = await cover();
+  check(`${tag}: and by the bottom of its travel it hides the paper outright`,
+    home.over > 0.98 && home.opacity > 0.99,
+    `${Math.round(home.over * 100)}% covered, at opacity ${home.opacity}`);
+  await setPhase(null, 0);
+
+  // Ordering. A starved charge is set first so that the next pull is unmistakably paler: if
+  // any part of it reached the bed before the plate did, this would see it.
+  //
+  // The moment is found by watching frames in the page rather than by waiting out here. Two
+  // reasons, both learned the hard way. `evaluate` does not answer until the press has
+  // finished computing, so a timer started from Node silently absorbs the compute and the
+  // sample lands after the paint -- measured failing on Chromium and passing on Firefox at a
+  // *later* offset. And the sheet could legitimately change later than the bottom of the
+  // travel, on a forme that takes a while to print, so the claim worth asserting is not "it
+  // changed at the contact" but "it never changed before the plate was over the paper".
+  //
+  // The skim reads every thousandth pixel, which is enough to notice a whole sheet changing
+  // and cheap enough to do on every frame; the full statistics below are what decide that a
+  // real print actually happened.
+  await page.evaluate(() => window.handpress.setShop({ charge: 0.03 }));
+  const before = await page.evaluate(canvasStats, 'sheet');
+  const watch = await page.evaluate(async ({ down, dwell }) => {
+    const el = document.getElementById('sheet');
+    const ctx = el.getContext('2d', { willReadFrequently: true });
+    const skim = () => {
+      const d = ctx.getImageData(0, 0, el.width, el.height).data;
+      let sum = 0;
+      for (let i = 0; i < d.length; i += 4000) sum += d[i];
+      return sum;
+    };
+    const start = skim();
+    const cards0 = document.querySelectorAll('#shelves > *').length;
+    const t0 = performance.now();
+    window.handpress.pull();
+    const compute = performance.now() - t0;
+    // A second demand for a sheet a third of the way down, the way a visitor taps twice.
+    // The guard at the top of pullImpression is what makes that safe, and the rack is how
+    // an outside eye can tell whether it worked: two impressions would leave two cards.
+    setTimeout(() => { window.handpress.pull(); }, Math.max(10, down / 3));
+    let changed = null;
+    let frames = 0;
+    let held = false;
+    await new Promise((resolve) => {
+      const tick = () => {
+        frames++;
+        if (changed === null && skim() !== start) {
+          changed = performance.now() - t0;
+          held = document.getElementById('pull').disabled;
+        }
+        if (changed !== null && !document.getElementById('pull').disabled) return resolve();
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    return { changed, compute, frames, held, sheets: document.querySelectorAll('#shelves > *').length - cards0 };
+  }, timing);
+  check(`${tag}: the sheet is ready before the plate lifts`, watch.compute < timing.down + timing.dwell,
+    `${Math.round(watch.compute)} ms to print, ${timing.down} + ${timing.dwell} ms of plate down, ${watch.frames} frames drawn while it travelled`);
+  check(`${tag}: nothing reaches the bed before the plate is over it`,
+    watch.changed !== null && watch.changed >= timing.down - 8,
+    watch.changed === null ? 'the sheet never changed'
+      : `the sheet changed ${Math.round(watch.changed)} ms in, against a ${timing.down} ms descent`);
+
+  await page.waitForFunction(() => !document.getElementById('pull').disabled, null, { timeout: 8000 });
+  const after = await page.evaluate(canvasStats, 'sheet');
+  check(`${tag}: the press will not take a second sheet mid-impression`,
+    watch.sheets === 1 && watch.held === true,
+    watch.sheets === 1 ? 'the pull was held, one card for two asks' : `${watch.sheets} cards for two asks`);
+  check(`${tag}: and a print did arrive behind the plate`, after.mean > before.mean + 3,
+    `mean ${before.mean.toFixed(2)} before the pull, ${after.mean.toFixed(2)} after`);
+
+  // Reduced motion: the same pull, with nothing to watch and nothing to wait for.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const quick = await page.evaluate(async () => {
+    const t0 = performance.now();
+    await window.handpress.pull();
+    return { ms: performance.now() - t0, plate: getComputedStyle(document.getElementById('platen')).opacity };
+  });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  check(`${tag}: reduced motion pulls at once and shows no plate`,
+    quick.ms < (timing.down + timing.dwell + timing.up) / 2 && quick.plate === '0',
+    `${Math.round(quick.ms)} ms against ${(timing.down + timing.dwell + timing.up) / 2} ms of animation, plate at opacity ${quick.plate}`);
+
+  // Leave the press fit to work with: this check exists to starve it deliberately.
+  await page.evaluate(() => window.handpress.setShop({ charge: 0.55, wet: 0.35 }));
+}
+
 async function checkPull(page, viewport) {
   const tag = viewport.name;
   const before = await page.evaluate(canvasStats, 'sheet');
@@ -1094,6 +1236,13 @@ for (const viewport of VIEWPORTS) {
     await checkInk(page, viewport);
     await checkBite(page, viewport);
   }
+  // Last, because it is the one check that leaves the press in a state nobody else wants:
+  // it starves the balls on purpose to make the next print unmistakable, and the sheet it
+  // pulls is therefore nearly inkless. Set-off is measured off the last print -- a ghost is
+  // ink that came off the sheet underneath -- so a check that runs after this one and
+  // assumes a printed sheet behind it would be reading a pale one. Nothing here does, and
+  // this is where that is kept true.
+  await checkPlaten(page, viewport);
   check(`${viewport.name}: every gesture left the page able to draw`, problems.length === 0, problems.join(' | '));
   await checkResize(ctx, page, viewport);
 }
