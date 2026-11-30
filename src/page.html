@@ -25,6 +25,15 @@
   --book:"DejaVu Serif","Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
   --ui:"DejaVu Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
   --r:10px;
+  /* The three phases of one impression. These live in the stylesheet because the
+   * stylesheet performs them; app.js asks for the numbers rather than keeping its own
+   * copy, so the wait and the animation cannot disagree. browser-check asserts all three
+   * are present and non-zero, because app.js treats a missing one as "no motion", which
+   * would turn the pull into an instantaneous swap with nothing on screen to say a press
+   * has been worked. */
+  --platen-down:340ms;
+  --platen-dwell:110ms;
+  --platen-up:380ms;
 }
 *{box-sizing:border-box}
 html,body{margin:0}
@@ -140,21 +149,45 @@ canvas.sheet{background:var(--paper);border-radius:2px;
   inset -18px 0 22px -18px rgba(41,29,16,.55),
   -3px 1px 0 -1px #f3ebda,-6px 2px 0 -2px #e6dcc5,-9px 4px 0 -3px #d0c4aa,
   4px 9px 12px -8px rgba(0,0,0,.6),15px 28px 44px -18px rgba(0,0,0,.85)}
-/* The platen, seen as the bed rolls under it. What the eye gets is not a sheen--it is
-   the sheet going into shadow and a hard edge travelling across the paper. So the region
-   the platen has already covered sits darker (the iron overhead between the paper and the
-   window), and the leading edge is a dark rule with one pixel of brass where the iron
-   catches the light. The edge is held in pixels off the right-hand side rather than in
-   percentages, because the box's own width is what the animation drives: a percentage
-   gradient would stretch its edge into whatever width it happened to have reached, which
-   is why the first version of this looked like a lens flare rather than a plate. */
-.platen{position:absolute;inset:-4px -4px -4px auto;width:0;pointer-events:none;opacity:0;border-radius:3px;
-  background:linear-gradient(to right,rgba(20,14,9,.11) 0,rgba(20,14,9,.15) calc(100% - 30px),
-    rgba(12,8,5,.36) calc(100% - 4px),rgba(9,6,4,.55) calc(100% - 2px),
-    rgba(238,196,116,.8) calc(100% - 1px),rgba(20,14,9,0) 100%)}
-.pull.platen{opacity:1;animation:sweep 460ms cubic-bezier(.4,0,.25,1)}
-@keyframes sweep{from{width:0;opacity:1}to{width:calc(100% + 8px);opacity:1}}
-.pull.platen{width:auto;right:auto}
+/* The platen coming down onto the sheet. What the eye gets at a press is not a sheen and
+ * not a wipe across the paper: the light goes out first, because a plate arriving between
+ * the window and the bed is a shadow before it is an object; then the iron fills the bed
+ * and the sheet is out of sight until the plate is screwed up again. So this is two
+ * layers and three phases -- a dimming the paper can be seen to fall under, and an opaque
+ * plate travelling over it -- rather than one gradient stretched across the sheet, which
+ * is what the first version was. That version animated the width of a translucent box
+ * from left to right, and had never been looked at mid-flight, because every screenshot
+ * lands after the animation. Seen at 25% in: the covered side was a tenth of a luma
+ * darker, which is less than the paper's own texture moves, and a hard vertical rule
+ * crossing the text is the one thing a plate must never look like. It was a scanner bar
+ * with a glint on it, over a sheet that had already been printed anyway.
+ *
+ * Only transform and opacity are animated. The print is computed on the main thread while
+ * the plate is on its way down -- that is the point of the ordering -- and those two
+ * properties run off the main thread, so the plate keeps travelling while the press does
+ * the arithmetic. */
+.platelayer{position:absolute;inset:-16px;overflow:hidden;pointer-events:none;border-radius:6px}
+.pladim{position:absolute;inset:16px;pointer-events:none;border-radius:2px;opacity:0;
+  background:linear-gradient(118deg,rgba(9,6,4,.36) 0%,rgba(9,6,4,.52) 58%,rgba(9,6,4,.66) 100%)}
+/* The iron: a plate wider than the sheet it covers, lit from the bench's own upper left
+ * and bound with the brass rule a platen is bound with. Opaque on purpose -- a visitor who
+ * can see the type through the plate has no reason to believe an impression happened. */
+.platen{position:absolute;inset:10px;pointer-events:none;border-radius:3px;opacity:0;
+  transform:translateY(-116%) scale(1.05);
+  background:linear-gradient(112deg,rgba(255,238,206,.14) 0%,rgba(255,238,206,.05) 24%,rgba(255,238,206,0) 52%),
+    linear-gradient(148deg,#6d6459 0%,#4d453c 24%,#342d27 66%,#211c17 100%);
+  box-shadow:inset 0 0 0 2px rgba(14,10,6,.8),inset 0 0 0 4px rgba(226,171,82,.34),
+    inset 0 1px 0 rgba(255,240,214,.26),inset 1px 0 0 rgba(255,240,214,.12),
+    inset 0 -16px 24px -16px rgba(0,0,0,.72),0 18px 26px -14px rgba(0,0,0,.85)}
+.platen.down,.platen.up,.pladim.down,.pladim.up{opacity:1}
+.platen.down{animation:platen-down var(--platen-down) cubic-bezier(.36,.04,.22,1) both}
+.platen.up{animation:platen-up var(--platen-up) cubic-bezier(.52,0,.74,.98) both}
+.pladim.down{animation:dim-down var(--platen-down) cubic-bezier(.36,.04,.22,1) both}
+.pladim.up{animation:dim-up var(--platen-up) cubic-bezier(.52,0,.74,.98) both}
+@keyframes platen-down{from{transform:translateY(-116%) scale(1.05)}to{transform:translateY(0) scale(1)}}
+@keyframes platen-up{from{transform:translateY(0) scale(1)}to{transform:translateY(-116%) scale(1.05)}}
+@keyframes dim-down{from{opacity:0}to{opacity:.88}}
+@keyframes dim-up{from{opacity:.88}to{opacity:0}}
 .hint{margin:0 0 8px;text-align:center;color:#8d7c67;font-size:13px;min-height:1.4em}
 .hint.good{color:var(--sage)}
 .hint.bad{color:var(--rust)}
@@ -320,7 +353,10 @@ canvas.proof{width:100%;height:74px;display:block;background:var(--paper);border
 footer{color:#8d7c67;font-size:12.5px;border-top:1px solid var(--hair);padding-top:10px;max-width:100ch}
 footer a{color:var(--brass)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-@media (prefers-reduced-motion:reduce){.pull.platen{animation:none;opacity:.5}}
+@media (prefers-reduced-motion:reduce){
+  .platen.down,.platen.up,.pladim.down,.pladim.up{animation:none;opacity:0}
+  .platen{transform:none}
+}
 </style>
 </head>
 <body>
@@ -348,7 +384,10 @@ footer a{color:var(--brass)}
       <div class="sheetwrap">
         <canvas class="sheet" id="sheet" tabindex="0" role="img"
           aria-label="The sheet on the press bed. Activate to pull an impression."></canvas>
-        <div class="platen" id="platen" aria-hidden="true"></div>
+        <div class="platelayer" aria-hidden="true">
+          <div class="pladim" id="pladim"></div>
+          <div class="platen" id="platen"></div>
+        </div>
       </div>
     </div>
     <p class="hint" id="bedHint"></p>
@@ -444,7 +483,7 @@ footer a{color:var(--brass)}
   <ol>
     <li><i>1</i><span><b>Set the type.</b> Write or choose some copy, then set the measure (how wide a line), the size of the type, and the leading (the lead strip laid between the lines). The galley below the stick shows the line breaks a compositor would get.</span></li>
     <li><i>2</i><span><b>Work the shop.</b> You choose how much ink is on the slate, how hard the platen is screwed down, how wet the pile is dressed. Then look underneath at what the shop actually <i>has</i>: ink on the balls, damp in the pile, wear on the face. The proof strip prints a word as the shop stands this second, before you waste a sheet.</span></li>
-    <li><i>3</i><span><b>Pull, and see what it cost.</b> The platen travels and you get a real print, front and back &mdash; and the pull has spent something to get it. Ink came off the balls, the pile is a little drier, the type is a little battered. <b>Work the balls</b>, <b>damp the paper</b>, <b>new fount</b>: three ways to put the press right again, and the rack is the record of when you did not. And when a sheet comes out well off a press that is on its way down, the line under it says so in brass &mdash; before the next sheet, which is the only time the warning is any use.</span></li>
+    <li><i>3</i><span><b>Pull, and see what it cost.</b> The light goes out, the platen comes down over the sheet, and what it uncovers is a real print, front and back &mdash; and the pull has spent something to get it. Ink came off the balls, the pile is a little drier, the type is a little battered. <b>Work the balls</b>, <b>damp the paper</b>, <b>new fount</b>: three ways to put the press right again, and the rack is the record of when you did not. And when a sheet comes out well off a press that is on its way down, the line under it says so in brass &mdash; before the next sheet, which is the only time the warning is any use.</span></li>
     <li><i>4</i><span><b>Make the sheet up, then fold it.</b> At the top of the stick, choose what the sheet is made up as &mdash; <b>a leaf</b>, <b>a folio</b>, <b>a quarto</b> or <b>an octavo</b>. The bed then holds a whole sheet of type: print one <b>forme</b> (that is one side of the paper), turn to the other with the arrows, print that too, and <b>fold it</b>. The bed becomes a book &mdash; one leaf at a time, in reading order &mdash; which is the point: the pages were set out of order on purpose, because the fold puts them right. Copy longer than one sheet prints as several: the arrows carry on to the next quire, whose forme holds the <i>next</i> eight pages in the same cells, and the line under the make-up says which folios this sheet carries.</span></li>
     <li><i>5</i><span><b>Read the copy.</b> A folded sheet is read as the whole work, not as the piece of paper under the platen: page 8, then page 9, on to the last folio the copy runs to. Every page keeps the ink of the <i>pull</i> that made it &mdash; a sheet drawn short of ink stays short in the finished book, because the page took what the balls were carrying at the time and nothing since can put more on it &mdash; and a forme nobody has printed stands in the copy as blank paper, saying which forme it is waiting for. <b>Tap</b> a leaf to turn it, or swipe across it; the arrows do the same, and <b>open it flat</b> takes you back to the press.</span></li>
   </ol>

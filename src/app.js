@@ -129,7 +129,7 @@ const els = {
   ink: $('ink'), pressure: $('pressure'), damp: $('damp'),
   oInk: $('oInk'), oPressure: $('oPressure'), oDamp: $('oDamp'),
   gauge: $('gauge'), proof: $('proof'), galley: $('galley'), setStat: $('setStat'),
-  sheet: $('sheet'), sheetwrap: document.querySelector('.sheetwrap'), platen: $('platen'), bedHint: $('bedHint'), proofNote: $('proofNote'), bed: document.querySelector('.bed'),
+  sheet: $('sheet'), sheetwrap: document.querySelector('.sheetwrap'), platen: $('platen'), pladim: $('pladim'), bedHint: $('bedHint'), proofNote: $('proofNote'), bed: document.querySelector('.bed'),
   pull: $('pull'), flip: $('flip'), fold: $('fold'), prevPage: $('prevPage'), nextPage: $('nextPage'), pageLabel: $('pageLabel'),
   makeUp: $('makeUp'), oMakeUp: $('oMakeUp'), makeUpNote: $('makeUpNote'),
   rLanded: $('rLanded'), rDensity: $('rDensity'), rSilt: $('rSilt'), rBite: $('rBite'), verdict: $('verdict'),
@@ -892,6 +892,38 @@ function hint(what) {
 
 /* ------------------------------------------------------------------- pulling -- */
 
+/*
+ * How long one phase of the impression lasts.
+ *
+ * The stylesheet owns these three numbers because the stylesheet performs the motion (see
+ * `--platen-*` in page.html), and app.js asks for them rather than keeping a copy: a pull
+ * that waited on its own constants would repaint the sheet while the plate was still on
+ * its way down, or hold it covered after the plate had gone, and nothing but a screenshot
+ * mid-animation would show which.
+ *
+ * A name that cannot be read back yields nought, which makes the pull instant -- the press
+ * still prints, and the browser check that asserts all three are non-zero is what notices
+ * the animation has gone. A thrown error here would take the pull button down with it.
+ */
+function motionMs(name) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 0;
+  const n = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
+  return Number.isFinite(n) ? n : 0;
+}
+
+/** Move the plate and its shadow to another phase, restarting the animation cleanly. */
+function setPlate(phase) {
+  for (const el of [els.platen, els.pladim]) {
+    el.classList.remove('down', 'up');
+    if (phase === null) continue;
+    void el.offsetWidth;
+    el.classList.add(phase);
+  }
+}
+
+/** Wait until `ms` after `started`, however long the press itself took. */
+const until = (started, ms) => new Promise((r) => setTimeout(r, Math.max(0, ms - (performance.now() - started))));
+
 async function pullImpression() {
   if (pulling) return;
   counters.pull++;
@@ -902,9 +934,17 @@ async function pullImpression() {
   }
   pulling = true;
   els.pull.disabled = true;
-  els.platen.classList.remove('pull');
-  void els.platen.offsetWidth;
-  els.platen.classList.add('pull');
+  // The plate starts down before the press does any work. Everything between here and the
+  // contact below -- the transfer, the audit, the price the shop pays -- is computed while
+  // the plate travels, and the sheet is repainted only once the iron covers the bed. So
+  // what a visitor watches is the light going out, the press working in the dark, and the
+  // light coming back on a printed sheet. The order used to be the other way round: the
+  // new print went on the bed at t=0 and a shadow was swept over it afterwards, which is
+  // why there was nothing to see happen.
+  const down = motionMs('--platen-down');
+  const dwell = motionMs('--platen-dwell');
+  const up = motionMs('--platen-up');
+  setPlate('down');
   const started = performance.now();
 
   const m = bedMetrics();
@@ -993,6 +1033,11 @@ async function pullImpression() {
   // The loop closes here, under the sheet: what just happened, in a printer's words,
   // measured off the print rather than read back from the dials. paintBed asks the sheet
   // for that sentence, so this is where it appears and where a repaint keeps it.
+  // Contact. The plate is over the bed, so this is where the sheet is allowed to change:
+  // the print arrives with the light rather than under a shadow crossing it, and the shop
+  // pays for it in the same instant, which is the only moment the two can be seen to
+  // belong to one another.
+  await until(started, down);
   paintBed();
   paintPager();
   readout(shown() ?? item);
@@ -1003,9 +1048,10 @@ async function pullImpression() {
   paintDay();
   save();
 
-  const wait = Math.max(0, 470 - (performance.now() - started));
-  await new Promise((r) => setTimeout(r, wait));
-  els.platen.classList.remove('pull');
+  await until(started, down + dwell);
+  setPlate('up');
+  await until(started, down + dwell + up);
+  setPlate(null);
   els.pull.disabled = false;
   pulling = false;
 }
