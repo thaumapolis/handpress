@@ -57,12 +57,18 @@ const POSES = {
   // sheet: the book read across a gathering, which is the thing the shop is for. The leaf
   // is drawn with its gutter shadow and the fore-edge of the sheets under it, and the line
   // under it is the copy's own -- folio, sheet of paper, and what the pull was worth.
-  copy: { out: 'docs/shot-copy.png', width: 720, height: 900, chip: 'A printer', copy: 2, makeUp: 'quarto', formes: 2, step: 1, again: 2, fold: true, turn: 8, solo: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
+  // Two gatherings meeting at one fold: the sheet the press finished and the one it went on
+  // to, facing each other with the stitch between them. The pose folds with sheet 2 done, and
+  // folding opens the book where the press was working, so the seam is where it lands.
+  copy: { out: 'docs/shot-copy.png', width: 720, height: 900, chip: 'A printer', copy: 2, makeUp: 'quarto', formes: 2, step: 1, again: 2, fold: true, solo: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
   // The same work with only its first sheet pulled, open at the ninth folio. This is the
   // state the copy exists to make legible: a book that is a third finished, showing the
   // other two thirds as paper, and saying -- in the line under the leaf -- which forme
   // each blank is waiting for. Nothing here is padded to look complete.
-  wants: { out: 'docs/shot-wants.png', width: 720, height: 900, chip: 'A printer', copy: 2, makeUp: 'quarto', formes: 2, fold: true, turn: 8, turnTo: 'nextPage', solo: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
+  // The same opening as the frame above, with only the first gathering pulled: ink on the
+  // left, paper on the right, and four turns instead of eight because an opening turns two
+  // pages at a time.
+  wants: { out: 'docs/shot-wants.png', width: 720, height: 900, chip: 'A printer', copy: 2, makeUp: 'quarto', formes: 2, fold: true, turn: 4, turnTo: 'nextPage', solo: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
   // The platen on its way down, held a little past half of a 340 ms descent. An animation
   // cannot be photographed by waiting for it -- the shutter lands wherever it likes, or
   // after the whole thing -- so the figure asks the stylesheet how long the phase is and

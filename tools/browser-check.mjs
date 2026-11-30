@@ -19,7 +19,7 @@
  * accepting it. BROWSER=firefox|chromium picks the engine, and the engine is named in
  * every failure, because a frame painted by one engine is not a baseline for the other.
  */
-import { mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { comparePng, goldenDir, listGoldens, shouldUpdate, writeBaseline } from './golden.mjs';
@@ -100,6 +100,7 @@ ${text}` }), notes);
       // behind it is the claim.
       const painted = () => page.evaluate(() => window.handpress.counters.bed);
       for (let i = 0; i < 8; i++) {
+        if (await page.evaluate(() => document.getElementById('prevPage').disabled)) break;
         const before = await painted();
         await page.click('#prevPage');
         for (let w = 0; w < 50; w++) {
@@ -191,10 +192,15 @@ async function checkSharpness(browser) {
 }
 
 /** Read one canvas back as ink statistics, the way a visitor reads it: dark or not. */
-function canvasStats(id) {
-  const el = document.getElementById(id);
+function canvasStats(arg) {
+  // Either a canvas id, or {id, from, to} to take a slice of its width. An opening is two
+  // pages of which one may be blank paper, and a statistic over both says nothing about
+  // either.
+  const opts = typeof arg === 'string' ? { id: arg } : arg;
+  const el = document.getElementById(opts.id);
   const g = el.getContext('2d', { willReadFrequently: true });
-  const img = g.getImageData(0, 0, el.width, el.height).data;
+  const x0 = Math.round(el.width * (opts.from ?? 0));
+  const img = g.getImageData(x0, 0, Math.round(el.width * (opts.to ?? 1)) - x0, el.height).data;
   const luma = [];
   let dark = 0, mid = 0, sum = 0;
   for (let i = 0; i < img.length; i += 4) {
@@ -842,9 +848,9 @@ ${text}` }), notes);
   const stepTo = async (to) => {
     const painted = () => page.evaluate(() => window.handpress.counters.bed);
     for (let guard = 0; guard < 40; guard++) {
-      const at = await page.evaluate(() => window.handpress.copy().focus);
-      if (at === to) return at;
-      const id = at < to ? 'nextPage' : 'prevPage';
+      const on = await reader();
+      if (on.faces.includes(to)) return to;
+      const id = to > on.faces[on.faces.length - 1] ? 'nextPage' : 'prevPage';
       if (await page.evaluate((x) => document.getElementById(x).disabled, id)) break;
       const before = await painted();
       await page.click(`#${id}`);
@@ -853,8 +859,29 @@ ${text}` }), notes);
         if (await painted() > before) break;
       }
     }
-    return page.evaluate(() => window.handpress.copy().focus);
+    return (await reader()).faces.at(-1);
   };
+
+  /**
+   * What the bed is showing, in the reader's terms: which leaves of the work, and whether it
+   * is showing them as an opening of two or as a single leaf.
+   *
+   * Every claim about the copy asks this instead of assuming a layout, because the layout is a
+   * decision about the window. A phone is entitled to one page and a desktop to two, and the
+   * facts they are asked about -- which page is under the eye, which leaf faces it -- hold in
+   * both. The one claim that may not be conditional is the one about which layout won, and
+   * that is made against the viewport directly below.
+   */
+  const reader = () => page.evaluate(() => {
+    const c = window.handpress.copy();
+    return {
+      spread: c.opening !== null,
+      opening: c.opening,
+      faces: c.shown.map((n) => n - 1),
+      pages: c.shown,
+      view: c.view,
+    };
+  });
 
   const work = await sheetPlan();
   const pages = work.book;
@@ -998,21 +1025,33 @@ ${text}` }), notes);
   await page.waitForTimeout(250);
   const folded = await page.evaluate(layout);
   const book = await sheetPlan();
+  const open0 = await reader();
   check(`${tag}: folded, the bed reads a book rather than a sheet`,
-    folded.label === `the copy \u00b7 page 1 of ${book.book} \u00b7 sheet 1 of 3` && book.folded === true, folded.label);
-  const foldedHint = folded.hint;
+    book.folded === true && folded.label === `the copy \u00b7 page 1 of ${book.book} \u00b7 sheet 1 of ${book.sheets}`
+    && book.book > 8, folded.label);
+  // Two pages side by side is a decision about the window, so the window is what answers for
+  // it. Nothing else in this file would notice the opening silently switching itself off.
+  const spreadWindow = viewport.width >= 1280 && viewport.height > 620;
+  check(`${tag}: ${spreadWindow ? 'a wide bed opens the copy on two facing pages' : 'a short or narrow bed keeps the copy to one leaf'}`,
+    open0.spread === spreadWindow,
+    `${open0.pages.join('+')} on ${viewport.width}x${viewport.height}`);
   await page.click('#nextPage');
   await page.waitForTimeout(200);
   const turned = await page.evaluate(layout);
-  check(`${tag}: and the arrows turn a leaf, saying which side of it you are on`,
-    /front of a leaf/.test(foldedHint) && /back of the same leaf/.test(turned.hint),
-    `${foldedHint.slice(-18)} | ${turned.hint.slice(-18)}`);
+  const open1 = await reader();
+  check(`${tag}: an arrow brings on the next page of the work and leaves the one you were on`,
+    open1.pages.includes(open0.pages.at(-1) + 1) && !open1.pages.includes(open0.pages.at(-1)),
+    `${open0.pages.join('+')} \u2192 ${open1.pages.join('+')}`);
+  check(`${tag}: and the line under the bed names every page it is speaking for`,
+    open1.pages.every((n) => new RegExp(`(^|[^0-9])${n}([^0-9]|$)`).test(turned.hint)),
+    `${open1.pages.join('+')} \u00b7 ${turned.hint.slice(0, 64)}`);
   const bookBox = await page.evaluate(() => {
     const r = document.getElementById('sheet').getBoundingClientRect();
     return { w: Math.round(r.width), h: Math.round(r.height) };
   });
-  check(`${tag}: a folded leaf is shown at the size of a leaf, not of a sheet`,
-    bookBox.h > bookBox.w, `${bookBox.w}x${bookBox.h}`);
+  check(`${tag}: the copy is the size of ${open1.spread ? 'two leaves side by side' : 'a leaf'}, never of a sheet`,
+    open1.spread ? bookBox.w > bookBox.h && bookBox.w < bookBox.h * 2.2 : bookBox.h > bookBox.w,
+    `${bookBox.w}x${bookBox.h}`);
 
   // Which edge of a leaf is the spine follows the folio, and the picture has to say so:
   // the gutter darkens the bound edge and the fore-edge of the gathered sheets shows on
@@ -1030,16 +1069,51 @@ ${text}` }), notes);
     }
     return null;
   });
-  const versoGutter = await gutter();
-  await page.click('#prevPage');
-  await page.waitForTimeout(250);
-  const rectoGutter = await gutter();
-  check(`${tag}: the gutter is on the bound side of the leaf, and it follows the folio`,
-    rectoGutter !== null && rectoGutter > 0 && versoGutter !== null && versoGutter < 0
-    && Math.abs(rectoGutter) === Math.abs(versoGutter),
-    `inset ${rectoGutter}px on the front of the leaf, ${versoGutter}px on the back`);
-  await page.click('#nextPage');
-  await page.waitForTimeout(200);
+  if (open1.spread) {
+    // An opening has no bound edge on either side of the leaf under the eye, because its
+    // gutter is in the middle and it is painted into the paper: the two leaves are stitched
+    // there, and each one's inner margin falls into the hollow. Measured as three vertical
+    // strips -- the middle of the bed against the middle of each page, where the ink on the
+    // pages is noise the fold dwarfs (a printed page averages 225 luma against the fold's
+    // 80, so a factor of ten separates a painted gutter from a missing one).
+    const shade = await page.evaluate(() => {
+      const c = document.getElementById('sheet');
+      const d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data;
+      const strip = (from, to) => {
+        let sum = 0, n = 0;
+        for (let y = 0; y < c.height; y++) {
+          for (let x = Math.round(c.width * from); x < Math.round(c.width * to); x++) {
+            const i = (y * c.width + x) * 4;
+            sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; n += 1;
+          }
+        }
+        return sum / n;
+      };
+      return { left: strip(0.18, 0.3), mid: strip(0.485, 0.515), right: strip(0.7, 0.82) };
+    });
+    check(`${tag}: the fold between the two pages is painted into the paper, and darker than either page`,
+      shade.mid < shade.left * 0.6 && shade.mid < shade.right * 0.6,
+      `fold ${shade.mid.toFixed(0)} against ${shade.left.toFixed(0)} and ${shade.right.toFixed(0)} luma`);
+    const slivers = await page.evaluate(() => getComputedStyle(document.getElementById('sheet')).boxShadow
+      .split(/,(?![^(]*\))/)
+      .map((sh) => Number((sh.match(/(-?[\d.]+)px/) ?? [0, '0'])[1])));
+    check(`${tag}: and the rest of the copy shows under both fore-edges of an opening`,
+      slivers.some((x) => x > 0) && slivers.some((x) => x < 0), slivers.join('/'));
+  } else {
+    const versoGutter = await gutter();
+    await page.click('#prevPage');
+    await page.waitForTimeout(250);
+    const rectoGutter = await gutter();
+    check(`${tag}: the gutter is on the bound side of the leaf, and it follows the folio`,
+      rectoGutter !== null && rectoGutter > 0 && versoGutter !== null && versoGutter < 0
+      && Math.abs(rectoGutter) === Math.abs(versoGutter),
+      `inset ${rectoGutter}px on the front of the leaf, ${versoGutter}px on the back`);
+    check(`${tag}: and a single leaf says which side of it you are on`,
+      /front of a leaf|back of the same leaf/.test((await page.evaluate(layout)).hint),
+      (await page.evaluate(layout)).hint.slice(0, 60));
+    await page.click('#nextPage');
+    await page.waitForTimeout(200);
+  }
 
   // A quire is not a book. The reading used to stop at the eighth leaf, because that is
   // where the sheet under the platen stops, and the line beneath it had to explain where
@@ -1048,16 +1122,28 @@ ${text}` }), notes);
   // what it finds there is paper: the day's work measured against the work itself.
   await stepTo(pages - 1);
   const lastLeaf = await page.evaluate(layout);
+  const lastOpen = await reader();
   check(`${tag}: the copy reads on past the quire, to the last folio the work runs to`,
-    lastLeaf.label.includes(`page ${pages} of ${pages} \u00b7 sheet ${quires} of ${quires}`), lastLeaf.label);
+    lastOpen.pages.includes(pages)
+    && lastLeaf.label.includes(`of ${pages} \u00b7 sheet ${quires} of ${quires}`), lastLeaf.label);
+  // A work that ends on an even folio ends on the back of a leaf, with nothing to face it.
+  // Rounding the last opening down to a recto would hide that page, and only a copy with an
+  // even folio can tell you.
+  check(`${tag}: ${pages % 2 === 0 ? 'a work that ends on a verso ends on that verso, alone' : 'a work that ends on a recto ends facing the reader'}`,
+    lastOpen.pages.includes(pages), `${pages} pages, bed on ${lastOpen.pages.join('+')}`);
   check(`${tag}: and the arrow stops where the copy ends, not where the quire does`,
     await page.evaluate(() => document.getElementById('nextPage').disabled), 'arrow still live');
 
   await stepTo(8);
   const blankFolio = await page.evaluate(layout);
-  const blankPixels = await page.evaluate(canvasStats, 'sheet');
+  const blankOpen = await reader();
+  // The paper of page 9, measured on its own side of the bed: an opening shares the canvas
+  // with the printed leaf next to it, and a statistic over both would be about the opening.
+  const half = blankOpen.pages.length > 1 ? { id: 'sheet', from: 0.55, to: 1 } : 'sheet';
+  const blankPixels = await page.evaluate(canvasStats, half);
   check(`${tag}: a folio of a sheet nobody has pulled is paper in the copy, and names the forme it wants`,
-    blankFolio.label.includes(`page 9 of ${pages} \u00b7 sheet 2 of ${quires} \u00b7 not printed`)
+    blankOpen.pages.includes(9)
+    && blankFolio.label.includes(`sheet 2 of ${quires} \u00b7 ${blankOpen.pages.length > 1 ? 'one page blank' : 'not printed'}`)
     && /forme 2 of sheet 2 has never been pulled/.test(blankFolio.hint)
     && blankPixels.dark < 0.01 && blankPixels.mean > 190,
     `${blankFolio.label} | ${blankFolio.hint.slice(0, 58)} | ${(blankPixels.dark * 100).toFixed(2)}% dark`);
@@ -1137,8 +1223,22 @@ ${text}` }), notes);
   await page.waitForTimeout(400);
   await stepTo(9);
   const dryPull = await page.evaluate(() => window.handpress.copy().view);
+  const dryOpen = await reader();
   const dryLeaf = await page.evaluate(layout);
   const dryPixels = await page.evaluate(canvasStats, 'sheet');
+  // The one fact an opening can show that a leaf never can: the two pages facing each other
+  // at the end of a gathering were printed on two different sheets of paper, and stitched
+  // there. Both sides of this seam have ink by now, so the line is free to say it.
+  await stepTo(7);
+  const seam = await reader();
+  const seamHint = (await page.evaluate(layout)).hint;
+  if (seam.spread) {
+    check(`${tag}: an opening can straddle two gatherings, and says which two`,
+      seam.opening.left % 2 === 0 && seam.opening.right === seam.opening.left + 1
+      && seam.opening.leftSheet === seam.opening.rightSheet - 1
+      && /where one gathering ends and the next begins/.test(seamHint),
+      `${seam.opening.left} faces ${seam.opening.right}, sheets ${seam.opening.leftSheet + 1} and ${seam.opening.rightSheet + 1}`);
+  }
   await stepTo(0);
   const wetPull = await page.evaluate(() => window.handpress.copy().view);
   const wetPixels = await page.evaluate(canvasStats, 'sheet');
@@ -1148,7 +1248,8 @@ ${text}` }), notes);
     `page ${dryPull.number} landed ${dryPull.inked?.toFixed(3)} (mean ${dryPixels.mean.toFixed(1)}) against `
       + `page ${wetPull.number} at ${wetPull.inked?.toFixed(3)} (mean ${wetPixels.mean.toFixed(1)})`);
   check(`${tag}: and the page that came off short says so in the copy, where the reader meets it`,
-    /short ink/.test(dryLeaf.hint) && dryLeaf.hint.includes(`page 10 of ${pages}`), dryLeaf.hint.slice(0, 62));
+    /short ink/.test(dryLeaf.hint) && dryOpen.pages.every((n) => new RegExp(`(^|[^0-9])${n}([^0-9]|$)`).test(dryLeaf.hint)),
+    `${dryOpen.pages.join('+')} \u00b7 ${dryLeaf.hint.slice(0, 62)}`);
   // The shop goes back as it was found: what a check leaves dirty is a fault that the next
   // check pays for, and the fault would be invisible in its own right.
   await page.evaluate((c) => window.handpress.setShop({ charge: c }), shopTrue.charge);
@@ -1340,8 +1441,16 @@ async function captureGolden(page, viewport, name) {
   await page.screenshot({ path: shot });
   const dir = goldenDir(root);
   if (shouldUpdate()) {
-    writeBaseline(dir, file, readFileSync(shot));
-    console.log(`  recorded ${file}`);
+    // Recording a frame that has not moved leaves the committed bytes alone. Playwright's
+    // encoder does not hand back the same file twice for the same picture -- the run that
+    // recorded four baselines changed the pixels of one of them and the bytes of all four --
+    // and "look at everything git says is modified" is only a review list if recording what
+    // did not change keeps the tree clean.
+    const against = path.join(dir, file);
+    const moved = !existsSync(against)
+      || (await comparePng(page, shot, against, { maxDiffFraction: 0 })) !== null;
+    if (moved) writeBaseline(dir, file, readFileSync(shot));
+    console.log(`  ${moved ? 'recorded' : 'unchanged'} ${file}`);
     return;
   }
   if (!listGoldens(dir).includes(file)) {

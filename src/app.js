@@ -59,7 +59,7 @@ const NOTES = [
   'Those two faults are the whole of the ink, and they lie in opposite directions, so you cannot mend one by adding more of the other. Everything else on the sheet, the mottling, the bite on the back of a leaf, the ghost a wet sheet leaves on the next one laid over it, is the same two causes in different weather.',
   'Pressure is a different matter and is not the same thing as ink. Light pressure lets the texture of the paper stand through the print, because the ink only meets the high places. Heavy pressure makes the type bite, so that you can read the ridge with a fingertip on the back of a leaf -- and the back is drawn that way, as relief under one light from the upper left, so the deeper the platen went the steeper the ring round every letter. Pressure also makes the paper take film more readily, so a hammered sheet will fill up its own whites on a moderate ink.',
   'The face wears. A hundred sheets of heavy work will round the edges of the letters and the print will lose its crispness, and no care at the inking table will bring it back, because the metal is what has changed. Wear is not a punishment for bad practice. It is a state of the type, and the only remedy for it is new metal.',
-  'Print both formes, then fold the sheet, and the bed becomes a book: one leaf at a time, and the two pages that face each other in the reading are the front and the back of the same leaf. Open the sheet flat again and the chase is waiting exactly as you left it.',
+  'Print both formes, then fold the sheet, and the bed becomes a book. The pages that face each other are not the two sides of one leaf: they are the back of one leaf and the front of the next, which is why an even folio is always on the left hand and an odd one on the right. Where the window is narrow the bed shows one of the two at a time, and the turn is the same. Open the sheet flat again and the chase is waiting exactly as you left it.',
   'What this press does not pretend to do, since a claim is worth no more than the edges of it. The ink is a craft model: it sets out to fail the way printers say a sheet fails, and it is not a densitometer. Only creases along the two axes of the paper are folded, so nothing here is ever set sideways, though a real octavo often is. A made up sheet is inked as one pass of the balls across the whole chase, so it costs more ink than a proof and prints no lighter across itself than a proof does, which a real forme would. A book is several sheets, and this press prints them in order, but one at a time: both formes of a quire before the next goes on the bed. A real shop let a heap of worked sheets stand before turning it, and the order and the hours of that heap are where a good deal of the craft lives; here the two halves of a sheet are a minute apart. If the copy runs short of a sheet the empty cells print paper, which is what a real one did too.',
   'Take the sheet off the bed by one corner and do not touch the printed face. It is not dry when it comes off, whatever it looks like, and a sheet laid over another wet sheet will give it ink and take a mirrored copy of it back. Hang them by a corner, or lay them on clean paper with nothing over them, and let the shop do the rest. By the end of a day the rack is full and the sheets begin to sound different when you turn them over, which is as good a sign of dryness as any.',
   'A copy is bound out of the whole work, not out of the sheet that happens to be on the press. Read a book you have printed here and you meet every pull you ever made: the sheet you drew short of ink keeps its pale ink, the sheet that silted its counters keeps them closed, whatever the dials say now. That is not a courtesy to the past. It is what a copy is for -- an account of the day in the order a reader will meet it, which is a harsher order than the printer\u2019s, because the reader meets your worst sheet between two good ones and has no way to know you had already put right what did it.',
@@ -131,6 +131,7 @@ const els = {
   gauge: $('gauge'), proof: $('proof'), galley: $('galley'), setStat: $('setStat'),
   sheet: $('sheet'), sheetwrap: document.querySelector('.sheetwrap'), platen: $('platen'), pladim: $('pladim'), bedHint: $('bedHint'), proofNote: $('proofNote'), bed: document.querySelector('.bed'),
   ticket: $('ticket'), pull: $('pull'), flip: $('flip'), fold: $('fold'), prevPage: $('prevPage'), nextPage: $('nextPage'), pageLabel: $('pageLabel'),
+  main: document.querySelector('main'),
   makeUp: $('makeUp'), oMakeUp: $('oMakeUp'), makeUpNote: $('makeUpNote'),
   rLanded: $('rLanded'), rDensity: $('rDensity'), rSilt: $('rSilt'), rBite: $('rBite'), verdict: $('verdict'),
   rowBalls: $('rowBalls'), ballsBar: $('ballsBar'), ballsN: $('ballsN'), beatInk: $('beatInk'),
@@ -371,11 +372,128 @@ function dropCopiedFormes() { copyForms = []; }
 function readFace() {
   const faces = copyFaces();
   if (faces.length === 0) return null;
-  const face = faces[Math.max(0, Math.min(state.leaf, faces.length - 1))];
+  const face = faces[cursor()];
   if (face.item === null) return { face, forme: null, report: null };
   const forme = copyForme(face);
   const own = forme.printed.find((x) => x.number === face.number);
   return { face, forme, report: own === undefined ? null : own.report };
+}
+
+/* ------------------------------------------------------------------ spreads -- */
+
+/** The fold between two facing pages, as a fraction of a leaf. One number, two users:
+ * the layout box and the source picture are drawn to the same proportion, so the gutter
+ * is the same width on a phone thumbnail and on a desktop sheet. */
+const FOLD = 0.045;
+
+/**
+ * Whether the bed shows the copy as an opening rather than as a single leaf.
+ *
+ * Two pages side by side is what a bound book is, and on a desktop it costs the reader
+ * nothing: the same window that gave one leaf 300 px gives two leaves about 290 each,
+ * because the binding constraint was always the height. A window short enough to pin its
+ * pull bar is the opposite case -- the height is all there is, and halving the width would
+ * put 12 pt type under the size it is worth setting -- so those keep the leaf, as a phone
+ * on its side does.
+ */
+const spreadRoom = () => window.innerHeight > 620 && (els.bed.clientWidth - 20) / 2 >= 230;
+const spreading = () => reading() && spreadRoom();
+
+/**
+ * Which face of the copy the reader's eye is on.
+ *
+ * In an opening the eye lands on the right-hand page, and the right-hand page of every
+ * opening is a recto -- an odd folio, an even index -- so the cursor is rounded down to the
+ * leaf it belongs to. One cursor serves both layouts: turn the window narrow and the page
+ * under your eye is the same page, now alone.
+ */
+function cursor() {
+  const faces = copyFaces();
+  const at = Math.max(0, Math.min(state.leaf, faces.length - 1));
+  if (!spreading()) return at;
+  // A work that ends on an even folio ends on the back of its last leaf, and there is no
+  // recto to face it. That leaf is still the last thing in the book, so the opening it
+  // belongs to is the one with blank paper where the next leaf would have been -- rounding
+  // it down instead would hide the final page of the copy behind a page that does not exist.
+  return at === faces.length - 1 && at % 2 === 1 ? at : at - (at % 2);
+}
+
+/**
+ * The opening under the eye: the back of one leaf and the front of the next.
+ *
+ * Pages that face each other are not a pair set side by side; they are two leaves meeting
+ * at the gutter, which is why an opening reads 2 and 3, then 4 and 5. Page 1 opens a book on
+ * the right with the inside of the cover to its left, so `left` is null in a copy that is
+ * nothing but printed paper -- and at a gathering's boundary the two pages of one opening
+ * lie on two different sheets of paper, which is the fact the single leaf could never show.
+ */
+function readSpread() {
+  const faces = copyFaces();
+  if (faces.length === 0) return null;
+  const at = cursor();
+  // A leaf is an opening with nothing on the bound side of it, which is what lets one reader
+  // answer for both layouts.
+  if (!spreading()) return { at, left: null, right: faces[at] };
+  // Either side may be missing -- the cover at the foot of page one, the end of the work
+  // after the last verso -- and the paper on that side is drawn blank for it.
+  if (at === faces.length - 1 && at % 2 === 1) return { at, left: faces[at], right: null };
+  return { at, right: faces[at], left: at > 0 ? faces[at - 1] : null };
+}
+
+/** The two pages of an opening that belong to the work, in reading order. */
+const spreadFaces = (open) => [open.left, open.right].filter((f) => f !== null && f !== undefined);
+
+let paperLeafCache = null;
+/** The paper of a leaf with nothing printed on it, at the resolution the ink would be. */
+function paperLeaf() {
+  const r = raster(geom);
+  const key = `${r.w}x${r.h}`;
+  if (paperLeafCache === null || paperLeafCache.key !== key) {
+    const c = document.createElement('canvas');
+    c.width = r.w;
+    c.height = r.h;
+    c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(blankSheet(r.w, r.h).recto), r.w, r.h), 0, 0);
+    paperLeafCache = { key, value: c };
+  }
+  return paperLeafCache.value;
+}
+
+/** One page of the copy, upright, at leaf resolution. Unprinted paper answers too. */
+function leafFace(face) {
+  if (face === null || face.item === null) return paperLeaf();
+  return cropLeaf(copyForme(face), face);
+}
+
+let spreadScratch = null;
+/**
+ * The opening as one picture: two leaves of ink, the fold between them, nothing else.
+ *
+ * The gutter is painted into the sheet rather than hung off it in CSS, because it belongs to
+ * the paper: the two leaves are stitched there and the inner margin of each falls into the
+ * hollow. It is a falloff on each side meeting in a core, drawn over the crops -- the crops
+ * themselves are untouched, so what the press believes about the ink is exactly what it was
+ * before the book was opened flat on the bed.
+ */
+function spreadSource(open) {
+  const r = raster(geom);
+  const fold = Math.max(4, Math.round(r.w * FOLD));
+  const w = r.w * 2 + fold;
+  const out = spreadScratch === null ? (spreadScratch = document.createElement('canvas')) : spreadScratch;
+  if (out.width !== w || out.height !== r.h) { out.width = w; out.height = r.h; }
+  const ctx = out.getContext('2d');
+  ctx.clearRect(0, 0, w, r.h);
+  ctx.drawImage(leafFace(open.left), 0, 0, r.w, r.h);
+  ctx.drawImage(leafFace(open.right), r.w + fold, 0, r.w, r.h);
+  const band = fold * 2.6;
+  const g = ctx.createLinearGradient(r.w - band / 2, 0, r.w + fold + band / 2, 0);
+  g.addColorStop(0, 'rgba(41,29,16,0)');
+  g.addColorStop(0.42, 'rgba(41,29,16,0.30)');
+  g.addColorStop(0.5, 'rgba(24,16,8,0.52)');
+  g.addColorStop(0.58, 'rgba(41,29,16,0.30)');
+  g.addColorStop(1, 'rgba(41,29,16,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(r.w - band / 2, 0, fold + band, r.h);
+  return { canvas: out, w, h: r.h };
 }
 
 /*
@@ -419,6 +537,7 @@ function fitNote() {
 /** What the bed is a picture of, in layout px: one leaf, or a sheet of leaves. */
 function bedBox() {
   if (madeUp() && !reading()) return sheetOf(geom, state.makeUp);
+  if (spreading()) return { w: geom.pageW * 2 + geom.pageW * FOLD, h: geom.pageH };
   return { w: geom.pageW, h: geom.pageH };
 }
 
@@ -664,16 +783,22 @@ function paintBed() {
   // sides get a class of their own -- toggling one and leaving the other to absence gave
   // every recto in the copy no gutter and no fore-edge at all, and no pixel statistic
   // noticed, because the shading is a shadow outside the canvas rather than ink inside it.
-  const isVerso = leaf !== null && leaf.face.number % 2 === 0;
+  const open = folded && spreading() ? readSpread() : null;
+  const isVerso = folded && open === null && leaf !== null && leaf.face.number % 2 === 0;
   els.sheetwrap.classList.toggle('book', folded);
+  els.sheetwrap.classList.toggle('spread', open !== null);
   els.sheetwrap.classList.toggle('verso', isVerso);
-  els.sheetwrap.classList.toggle('recto', folded && !isVerso);
+  els.sheetwrap.classList.toggle('recto', folded && !isVerso && open === null);
   if (folded) {
-    // The copy: one leaf of the work, cropped out of the forme that carries its ink and
-    // turned back upright. Nothing is enlarged -- this is the ink that is on the paper,
-    // seen at the size the leaf is. A face with no pull behind it is the paper of a leaf
-    // that has not been printed yet, and the line under the bed says which of the two.
-    if (leaf?.forme !== null) {
+    // The copy: the ink that is on the paper, seen at the size the leaf is and never
+    // enlarged. Either an opening -- two leaves with the fold between them -- or one leaf,
+    // cropped out of the forme that carries it and turned back upright. A face with no pull
+    // behind it is the paper of a leaf that has not been printed yet, and the line under the
+    // bed says which of the two.
+    if (open !== null) {
+      const src = spreadSource(open);
+      blit(els.sheet, src.canvas, src.w, src.h, m.cssW, m.cssH);
+    } else if (leaf?.forme !== null) {
       blit(els.sheet, cropLeaf(leaf.forme, leaf.face), leaf.forme.leaf.w, leaf.forme.leaf.h, m.cssW, m.cssH);
     } else {
       const rr = raster(geom);
@@ -710,15 +835,26 @@ function paintBed() {
  */
 function paintPager() {
   const p = plan();
+  // The grid gives the book the middle when the copy is open. See `main.reading`.
+  els.main.classList.toggle('reading', reading());
   if (reading()) {
     const faces = copyFaces();
-    const face = faces[Math.max(0, Math.min(state.leaf, faces.length - 1))];
+    const at = cursor();
+    const face = faces[at];
     // The copy is the work, so the label counts the work: which folio, of how many, on
-    // which sheet of paper -- and whether that sheet has had its ink yet.
-    els.pageLabel.textContent = `the copy \u00b7 page ${face.number} of ${faces.length} \u00b7 sheet ${face.sheet + 1} of ${book().sheets}`
-      + (face.item === null ? ' \u00b7 not printed' : '');
-    els.prevPage.disabled = state.leaf === 0;
-    els.nextPage.disabled = state.leaf >= faces.length - 1;
+    // which sheet of paper -- and whether that sheet has had its ink yet. Open flat it
+    // names both pages of the opening, because a reader is looking at two of them and the
+    // arrows move both.
+    const on = spreading() ? spreadFaces(readSpread()) : [face];
+    const first = on[0];
+    const which = on.length === 1 ? `page ${face.number}` : `pages ${first.number}\u2013${on[on.length - 1].number}`;
+    const blank = on.filter((f) => f.item === null);
+    els.pageLabel.textContent = `the copy \u00b7 ${which} of ${faces.length} \u00b7 sheet ${face.sheet + 1} of ${book().sheets}`
+      // An opening of two cannot be called "not printed" when one page of it has had its
+      // turn on the bed, so the count says how much of what you can see is still paper.
+      + (blank.length === 0 ? '' : blank.length === on.length ? ' \u00b7 not printed' : ' \u00b7 one page blank');
+    els.prevPage.disabled = at === 0;
+    els.nextPage.disabled = at >= faces.length - 1;
   } else if (madeUp()) {
     const quire = sheetCount() > 1 ? `sheet ${state.sheet + 1} of ${sheetCount()} \u00b7 ` : '';
     els.pageLabel.textContent = `${quire}forme ${state.forme + 1} of 2 \u00b7 pages ${p.sides[state.forme].map((x) => x.number).sort((a, b) => a - b).join(', ')}`;
@@ -748,13 +884,21 @@ function paintPager() {
 async function stepPager(delta) {
   if (reading()) {
     const faces = copyFaces();
-    state.leaf = Math.max(0, Math.min(faces.length - 1, state.leaf + delta));
-    const face = faces[state.leaf];
+    // An opening turns two faces at once, which is what a hand does to a book. The cursor
+    // stays on a recto so that the opening it lands in is the one the reader expects --
+    // pages 2-3, then 4-5 -- rather than sliding one page sideways.
+    const step = spreading() ? 2 * Math.sign(delta) : delta;
+    state.leaf = Math.max(0, Math.min(faces.length - 1, state.leaf + step));
+    const at = cursor();
+    const open = spreading() ? readSpread() : null;
+    const turned = open === null ? [faces[at]] : spreadFaces(open);
     // A gathering that is not on the bed has no forme in memory: the copy is re-printed
     // from the recipe of the pull that made it. That is a second of the press's own work,
-    // so it is said before it is done rather than paid for in a silent screen.
-    if (face !== undefined && face.item !== null && !heldForme(face)) {
-      hint([`re-printing sheet ${face.sheet + 1} from the recipe it was pulled with`, '']);
+    // so it is said before it is done rather than paid for in a silent screen. An opening
+    // can owe two of them, since the pages that face each other were printed on opposite
+    // sides of the paper.
+    if (turned.some((f) => f.item !== null && !heldForme(f))) {
+      hint([`re-printing sheet ${turned[0].sheet + 1} from the recipe it was pulled with`, '']);
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     }
     paintBed(); paintPager();
@@ -857,17 +1001,51 @@ function bedSummary() {
  */
 function copySummary() {
   const faces = copyFaces();
-  const face = faces[Math.max(0, Math.min(state.leaf, faces.length - 1))];
+  const face = faces[cursor()];
   const sheets = book().sheets;
-  const where = `page ${face.number} of ${faces.length}, sheet ${face.sheet + 1} of ${sheets}`;
-  const side = face.number % 2 === 1 ? 'the front of a leaf' : 'the back of the same leaf';
-  if (face.item === null) {
-    return [`${where} is blank paper \u2014 forme ${face.side + 1} of sheet ${face.sheet + 1} `
-      + 'has never been pulled. Open it flat, and the arrows step the press on to that sheet.', 'warn'];
+  // Read as an opening, the line speaks for both pages: it names them, says whether they
+  // lie on one sheet of paper or on the last leaf of one and the first of the next, and
+  // counts every page of the opening that is still blank paper. Read as a leaf it speaks
+  // for the one page under the eye. Same facts, one fewer place for them to disagree.
+  const open = spreading() ? readSpread() : null;
+  const on = open === null ? [face] : spreadFaces(open);
+  const pair = open !== null && open.left !== null && open.right !== null;
+  // A last verso with nothing facing it, and page one with the cover's waste facing it: both
+  // are a single page of the work on a bed shaped for two, and both have a reason.
+  const alone = open !== null && open.right === null;
+  // One line, one place fact. Inside a gathering the sheet is the interesting number; at a
+  // boundary the two sheet numbers only get in the way of the fold between them, which is
+  // the whole reason that opening looks different from every other one.
+  const where = pair
+    ? `pages ${open.left.number} and ${open.right.number} of ${faces.length}, `
+      + (open.left.sheet === open.right.sheet
+        ? `sheet ${open.right.sheet + 1} of ${sheets}`
+        : 'where one gathering ends and the next begins')
+    // Page one opens a book on the right, and the paper facing it is not a page of the work
+    // at all. Said once, here, because an empty left-hand page otherwise reads as a fault.
+    : `page ${face.number} of ${faces.length}, sheet ${face.sheet + 1} of ${sheets}, `
+      + (alone ? 'the back of the last leaf, with nothing left to turn to'
+        : open !== null ? 'opened on the right, the leaf facing it blank cover waste'
+        : face.number % 2 === 1 ? 'the front of a leaf' : 'the back of the same leaf');
+  // The four numbers are measured off one page, so when two are on the bed the line says
+  // which one they belong to rather than letting a pair stand for a measurement.
+  const owner = open === null ? '' : `page ${face.number}: `;
+  const waiting = on.filter((f) => f.item === null);
+  if (waiting.length > 0) {
+    const many = waiting.length > 1;
+    const who = many ? `pages ${waiting.map((f) => f.number).join(' and ')}` : `page ${waiting[0].number}`;
+    const formes = [...new Set(waiting.map((f) => `forme ${f.side + 1} of sheet ${f.sheet + 1}`))].join(' and ');
+    return [`${who} ${many ? 'are' : 'is'} blank paper \u2014 ${formes} ${many ? 'have' : 'has'} never been pulled. `
+      + 'Open it flat, and the arrows step the press on to that sheet.', 'warn'];
   }
   const item = face.item;
   const said = summary(item);
-  if (grade(item) !== GRADE.CLEAN) return [`${said[0]} \u2014 ${where}, ${side}`, said[1]];
+  if (grade(item) !== GRADE.CLEAN) return [`${owner}${said[0]} \u2014 ${where}`, said[1]];
+  // An opening puts two pages under one verdict. When the page beside the one under the eye
+  // came out worse, the line says so: a spread that shows a bad page and praises the good
+  // one next to it would contradict its own picture.
+  const beside = on.length > 1 && on[0].item !== null && on[0].number !== face.number
+    && grade(on[0].item) !== GRADE.CLEAN ? on[0] : null;
 
   // A clean page in a copy that is not clean everywhere: the fault is elsewhere, and this
   // is the one view that runs the whole work, so it is the one place it can be said. Named
@@ -892,7 +1070,7 @@ function copySummary() {
       ? ` \u00b7 ${faulty.length} of the ${seen.size} formes pulled came out faulty, worst on pages `
         + `${faulty.slice(0, 4).join(', ')}${faulty.length > 4 ? '\u2026' : ''}`
       : '');
-  return [`${where}, ${side} \u2014 ${said[0]}${tail}`, said[1]];
+  return [`${where} \u2014 ${owner}${said[0]}${beside === null ? '' : ` \u00b7 page ${beside.number}, the leaf beside it, came out ${grade(beside.item)}`}${tail}`, said[1]];
 }
 
 /** Takes a [text, kind] pair, or nothing at all when the sheet has nothing to say. */
@@ -1628,7 +1806,7 @@ function init() {
       const more = book().sheets > 1
         ? ` The work is ${book().sheets} sheets of this fold, stitched one to the next: the arrows read on past this quire into the rest of the copy, blank paper and all.`
         : '';
-      verdict('Folded', `The sheet is ${p.short}: ${p.leaves} leaves, ${p.pages} pages, reading ${p.reading[0]} to ${p.reading[p.pages - 1]}. The pages came out of that order because the forme was set for it -- turn the leaf with the arrows.${more}`);
+      verdict('Folded', `The sheet is ${p.short}: ${p.leaves} leaves, ${p.pages} pages, reading ${p.reading[0]} to ${p.reading[p.pages - 1]}. The pages came out of that order because the forme was set for it. The arrows turn a leaf, and the two pages you are looking at are the back of one leaf and the front of the next -- so the even folio is always on the left, and at the end of a gathering the facing pages belong to two different sheets of paper.${more}`);
     }
     save();
   });
@@ -1738,12 +1916,26 @@ function init() {
       const r = reading() ? readFace() : null;
       return {
         faces: faces.length, sheets: book().sheets, focus: state.leaf,
+        // The folios the bed is actually showing -- two of them read as an opening, one read
+        // as a leaf. A check that wants to know whether page 9 is on the bed asks this, and
+        // does not have to know what the window decided.
+        shown: reading() ? spreadFaces(readSpread()).map((f) => f.number) : [],
         printed: faces.reduce((n, f) => n + (f.item === null ? 0 : 1), 0),
         numbers: faces.map((f) => f.number),
         view: r === null ? null : {
           number: r.face.number, sheet: r.face.sheet, side: r.face.side,
           pulled: r.item !== null, inked: r.report === null ? null : r.report.inked,
         },
+        // What the bed is showing right now: one leaf, or an opening of two. A check that
+        // claims "the pages facing each other are the back of one leaf and the front of the
+        // next" has to ask which layout the window is entitled to, because a phone on its
+        // side is not showing two pages and never will be.
+        opening: (() => {
+          const open = reading() ? readSpread() : null;
+          return open === null || !spreading() ? null
+            : { left: open.left?.number ?? null, right: open.right?.number ?? null,
+              leftSheet: open.left?.sheet ?? null, rightSheet: open.right?.sheet ?? null };
+        })(),
       };
     },
     set(patch) {

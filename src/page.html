@@ -103,6 +103,13 @@ main{display:grid;gap:14px;align-items:start;grid-template-columns:minmax(0,1fr)
 }
 @media (min-width:1000px){
   main{grid-template-columns:minmax(0,340px) minmax(0,1fr) minmax(0,318px)}
+  /* Reading is a different job from printing, and the grid admits it: the bench steps in
+   * and the book takes the middle. The two side panels keep their controls -- the stick is
+   * where the copy lives and the ink row is what you check while you read -- but neither
+   * needs 340 px to do it, and an opening wants the room far more than they do. Applied on
+   * `reading` rather than on `spreading`: the class must not depend on the width it causes,
+   * or the bed would resize itself, decide again, and thrash. */
+  main.reading{grid-template-columns:minmax(0,300px) minmax(0,1fr) minmax(0,280px)}
   .press{order:0;grid-column:2}
   .stick{order:1;grid-column:1;grid-row:1}
   .ink{order:2;grid-column:3;grid-row:1}
@@ -161,6 +168,16 @@ canvas.sheet{background:var(--paper);border-radius:2px;
   inset -18px 0 22px -18px rgba(41,29,16,.55),
   -3px 1px 0 -1px #f3ebda,-6px 2px 0 -2px #e6dcc5,-9px 4px 0 -3px #d0c4aa,
   4px 9px 12px -8px rgba(0,0,0,.6),15px 28px 44px -18px rgba(0,0,0,.85)}
+/* The copy read as an opening rather than as a leaf: two pages of the book, stitched
+ * meeting at the fold. The fold itself is painted into the sheet, because it is the paper
+ * that curves there; what CSS adds is the world around the opening -- the rest of the
+ * gathered copy showing under each fore-edge, and the shadow the book lets fall on the
+ * bench. Both outer edges carry slivers, which is the difference between an open book and
+ * a leaf torn out of one. */
+.sheetwrap.spread canvas.sheet{box-shadow:
+  3px 1px 0 -1px #f3ebda,6px 2px 0 -2px #e6dcc5,9px 4px 0 -3px #d0c4aa,
+  -3px 1px 0 -1px #f3ebda,-6px 2px 0 -2px #e6dcc5,-9px 4px 0 -3px #d0c4aa,
+  0 10px 14px -10px rgba(0,0,0,.65),0 30px 48px -20px rgba(0,0,0,.85)}
 /* The platen coming down onto the sheet. What the eye gets at a press is not a sheen and
  * not a wipe across the paper: the light goes out first, because a plate arriving between
  * the window and the bed is a shadow before it is an object; then the iron fills the bed
