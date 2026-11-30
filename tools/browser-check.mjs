@@ -297,28 +297,28 @@ async function checkFrame(page, viewport) {
   check(`${tag}: the bed holds a pulled sheet before you touch anything`,
     inkedOf(s) > 0.02 && /printer's proof/i.test(l.verdict) && /%/.test(l.readout.landed),
     `${(inkedOf(s) * 100).toFixed(1)}% of it is type, verdict opens "${l.verdict.slice(0, 20)}"`);
-  // The explanation used to live under the pull bar, which on an 800 px laptop means under
-  // the fold. The note sits above the paper now, so the first screen carries the answer to
-  // "what am I looking at and what do I do" without anybody scrolling for it.
-  const ticket = await page.evaluate(() => {
-    const el = document.getElementById('ticket');
-    if (!el || el.hidden || getComputedStyle(el).display === 'none') return null;
+  // The commission slip is where the first screen answers "what am I looking at, and what
+  // do I do", and it is the only place above the paper that does: a second note used to sit
+  // there too, and the two of them cost the leaf a fifth of its width at 1280 x 800.
+  const slip = await page.evaluate(() => {
+    const el = document.getElementById('slip');
+    if (el === null || getComputedStyle(el).display === 'none') return null;
     const r = el.getBoundingClientRect();
-    return { y0: r.top + scrollY, y1: r.bottom + scrollY, text: el.textContent.replace(/\s+/g, ' ').trim() };
+    return {
+      y0: r.top + scrollY, y1: r.bottom + scrollY, h: Math.round(r.height),
+      text: el.textContent.replace(/\s+/g, ' ').trim(),
+    };
   });
-  // The window that has to pin its pull bar to the bottom -- a phone on its side -- has
-  // nothing to spare, and there the paper keeps the space: see the max-height rule in the
-  // stylesheet. So the note is claimed where it fits and *not* claimed where it does not,
-  // which is what stops either half drifting.
+  // A phone lying on its side has no height, and everything above the bed comes off the
+  // paper one for one, so there the slip keeps one line and gives the terms back. That is
+  // asserted rather than assumed, because the two halves have to agree.
   const pinned = viewport.height <= 620 && viewport.width >= 700;
   check(pinned
-    ? `${tag}: the note stands down when the bar is pinned, and the paper keeps its room`
+    ? `${tag}: the slip keeps one line when the bar is pinned, and the paper keeps its room`
     : `${tag}: the first screen says what the sheet is and what to do about it`,
-    pinned
-      ? ticket === null
-      : ticket !== null && ticket.text.toLowerCase().includes('proof')
-        && ticket.y0 >= 0 && ticket.y1 <= l.scrollY + viewport.height && ticket.y1 < l.sheet.y0,
-    ticket === null ? 'no note on the bed' : `"${ticket.text.slice(0, 44)}"`);
+    slip !== null && slip.y0 >= 0 && slip.y1 <= l.scrollY + viewport.height && slip.y1 < l.sheet.y0
+      && /parish clerk/i.test(slip.text) && /3 clean leaves/.test(slip.text) && slip.h <= 40,
+    slip === null ? 'no slip on the bench' : `${slip.h} px tall, "${slip.text.slice(0, 40)}"`);
   // The glass is the only place a fault can be seen rather than read about, and on a phone
   // nothing hovers, so the invitation has to be on the first screen and on the bed itself
   // rather than in a line that moves the paper when it changes.
@@ -754,10 +754,15 @@ async function checkPull(page, viewport) {
     && percent(l1.readout.silt) === Math.round(a.fouled * 100),
     `${l1.readout.landed.match(/\d+%/)} vs ${Math.round(a.inked * 100)}% audited`);
   check(`${tag}: the impression goes up on the rack`, l1.cards === l0.cards + 1, `${l0.cards} to ${l1.cards}`);
-  // It said its piece once. Left on the bed it would caption somebody else's print, and a
-  // note that never goes away is a note nobody reads twice.
-  const ticketGone = await page.evaluate(() => document.getElementById('ticket').hidden);
-  check(`${tag}: and the shop's note stands down once you have pulled your own`, ticketGone, String(ticketGone));
+  // The terms are worth reading before the first sheet and not afterwards: once the order
+  // is under way the slot is for what the last pull did, and until there is something to
+  // say the line is one line tall and the paper has the height back.
+  const termsAfter = await page.evaluate(() => ({
+    note: document.getElementById('slipNote').textContent,
+    tall: Math.round(document.getElementById('slip').getBoundingClientRect().height),
+  }));
+  check(`${tag}: and the slip gives its height back once the order is under way`,
+    termsAfter.note === '' && termsAfter.tall <= 34, `"${termsAfter.note.slice(0, 40)}" at ${termsAfter.tall} px`);
 
   // A second sheet on top of a wet one takes ink off it, always has. Two bars answer two
   // different questions: READABLE is a fault, where the ghost reads as type; SEEABLE is a
@@ -1427,8 +1432,93 @@ async function checkGlass(page, viewport) {
     await page.evaluate(() => window.handpress.counters.pull) === pullsBeforeKeys);
 }
 
+/**
+ * The order book, worked end to end on a press of its own.
+ *
+ * A commission is the only part of this page that keeps a score, so it is the part where
+ * an off-by-one would be visible to a player as a lie: a sheet counted twice, or the
+ * shop's own proof handed over as the visitor's work, or a counter that refuses to move
+ * while the page says nothing. Each is asserted here against the real press rather than
+ * against the module, because the module was already tested in Node and the wiring is
+ * where the two can disagree.
+ *
+ * It spends five sheets, so it gets its own page: see the note on `checkGlass`.
+ */
+async function checkOrders(page, viewport) {
+  const tag = viewport.name;
+  const slip = () => page.evaluate(() => {
+    const t = (id) => document.getElementById(id).textContent.replace(/\s+/g, ' ').trim();
+    const s = document.getElementById('slip');
+    return { who: t('slipWho'), ask: t('slipAsk'), note: t('slipNote'), tally: t('slipTally'),
+      title: s.title, h: Math.round(s.getBoundingClientRect().height), job: window.handpress.job() };
+  });
+  const pull = async () => {
+    await page.evaluate(() => window.handpress.pull());
+    await page.waitForFunction(() => !window.handpress.busy());
+    await page.waitForTimeout(60);
+    return slip();
+  };
+
+  const atStart = await slip();
+  check(`${tag}: the bench opens on a commission, and the shop's proof is not your work`,
+    atStart.who === 'A parish clerk' && atStart.job.at === 0 && atStart.job.done === 0,
+    `${atStart.who} &middot; ${JSON.stringify(atStart.job)}`);
+  check(`${tag}: and carries the full terms for anybody who wants them`,
+    /three clean sheets/i.test(atStart.title), atStart.title.slice(0, 54));
+
+  const one = await pull();
+  check(`${tag}: a clean sheet moves the tally by one and only one`,
+    one.job.done === 1 && /^1 of 3$/.test(one.tally), `${one.tally} / ${JSON.stringify(one.job)}`);
+
+  // A forme is not a sheet. The order buys paper, so the first side of a quarto owes the
+  // second before anything is counted -- and the page has to say that rather than be quiet.
+  await page.evaluate(() => window.handpress.set({ makeUp: 'quarto' }));
+  const half = await pull();
+  check(`${tag}: one side of a made-up sheet is half a sheet, and the slip says so`,
+    half.job.done === 1 && /other side/i.test(half.note), half.note.slice(0, 60));
+
+  // Turn to the other side of the paper, the way the how-to tells anybody to.
+  await page.click('#nextPage');
+  await page.waitForTimeout(80);
+  const wrong = await pull();
+  check(`${tag}: a finished sheet at the wrong make-up is good work for somebody else`,
+    wrong.job.done === 1 && wrong.job.spoilt === 0 && /made up as a quarto/.test(wrong.note), wrong.note.slice(0, 70));
+
+  await page.evaluate(() => window.handpress.set({ makeUp: 'leaf' }));
+  // A beating, like a player would give it. Guarded on `disabled` rather than clicked
+  // regardless: Playwright waits out its own actionability timeout on a disabled button,
+  // and a suite that hangs for thirty seconds tells nobody anything.
+  const beat = await page.evaluate(() => {
+    const b = document.getElementById('beatInk');
+    if (b.disabled) return false;
+    b.click();
+    return true;
+  });
+  await page.waitForTimeout(60);
+  const two = await pull();
+  check(`${tag}: back on the order, and the tally still counts sheets rather than pulls`,
+    two.job.done === 2, `${two.tally} / ${JSON.stringify(two.job)} (beaten: ${beat})`);
+
+  const filled = await pull();
+  check(`${tag}: the third clean sheet serves the clerk and the next order arrives`,
+    filled.job.at === 1 && filled.job.done === 0 && /takes all 3 sheets/i.test(filled.note)
+      && /mercer/i.test(filled.note), `${filled.who}: ${filled.note.slice(0, 70)}`);
+  check(`${tag}: and the new commission is written on the slip, not only in the remark`,
+    filled.who === 'A mercer of the staple' && /^0 of 13$/.test(filled.tally), `${filled.who} &middot; ${filled.tally}`);
+}
+
 async function checkVerso(page, viewport) {
   const tag = viewport.name;
+  // Dressed to a stated state first. Without this the check graded whatever ink the
+  // preceding checks had left on the balls, and a sheet pulled near the end of a dry
+  // run shows a back whose show-through is nearly as dark as its face -- which is true
+  // of that sheet and is not what the claim is about. `checkBite` below has always set
+  // its own state for the same reason.
+  await page.evaluate(() => {
+    window.handpress.set({ ink: 0.6, damp: 0.45, pressure: 0.5 });
+    window.handpress.setShop({ charge: 0.6, wet: 0.45 });
+  });
+  await page.waitForTimeout(200);
   await page.evaluate(() => window.handpress.pull());
   await page.waitForTimeout(300);
   const front = await page.evaluate(canvasStats, 'sheet');
@@ -1476,9 +1566,16 @@ async function checkBite(page, viewport) {
   };
   const kissed = await versoAt(0.05);
   const hammered = await versoAt(0.95);
+  // The floor is a share of the *printed* area rather than of the canvas. It used to be
+  // 0.5% of the canvas, which was a claim about the sheet's size on screen as much as about
+  // the relief: the ridge is a couple of print samples wide, so the same rendering measured
+  // 0.6% of one canvas and 0.4% of another, and the old floor sat between the two. Against
+  // the ink it is between a tenth and a seventh both times, which is what the claim needs.
+  const relief = (s) => s.mid / Math.max(s.dark, 1e-6);
   check(`${tag}: the back of the sheet shows the bite, and shows more of it under a heavier platen`,
-    hammered.mid > kissed.mid * 1.5 && hammered.mid > 0.005,
-    `mid-grey ${(kissed.mid * 100).toFixed(1)}% kissed against ${(hammered.mid * 100).toFixed(1)}% hammered`);
+    hammered.mid > kissed.mid * 1.5 && relief(hammered) > 0.02,
+    `mid-grey ${(kissed.mid * 100).toFixed(1)}% kissed against ${(hammered.mid * 100).toFixed(1)}% hammered, `
+    + `which is ${(relief(hammered) * 100).toFixed(1)}% of what is printed`);
 }
 
 async function checkPages(page, viewport) {
@@ -1577,7 +1674,12 @@ async function checkResize(ctx, page, viewport) {
   check(`${viewport.name}: a resize settles instead of thrashing`, worst <= 4,
     `repainted ${JSON.stringify(drift)} for one resize (budget 4)`);
   const s = await page.evaluate(canvasStats, 'sheet');
-  check(`${viewport.name}: and leaves a usable sheet`, s.h > 120 && s.mean > 120,
+  // A quarter of the window it is standing in, not a number of pixels: after the smaller
+  // window opened, the paper has to share it with a pull bar pinned to the bottom edge,
+  // and a made-up sheet has a wide box to fit. An absolute floor here quietly preferred the
+  // bar being overlapped -- which is what a 150 px floor in the bed's budget used to buy,
+  // and what the check further up this file exists to forbid.
+  check(`${viewport.name}: and leaves a usable sheet`, s.h > 0.2 * Math.round(viewport.height * 0.8) && s.mean > 120,
     `${Math.round(s.w)}x${Math.round(s.h)} px, mean ${s.mean.toFixed(0)}`);
   // The line under the bed belongs to the sheet, not to the moment it was pulled. It used
   // to be written only by the pull, so a rotation -- or any resize, which is what a phone
@@ -1637,6 +1739,13 @@ for (const viewport of VIEWPORTS) {
   await checkGlass(glass.page, viewport);
   check(`${viewport.name}: the glass left its page able to draw`, glass.problems.length === 0, glass.problems.join(' | '));
   await glass.ctx.close();
+
+  // Its own page too: it works a whole commission, and a press that has served an order is
+  // a state no other check expects to find.
+  const orders = await openPage(browser, viewport);
+  await checkOrders(orders.page, viewport);
+  check(`${viewport.name}: the order book left its page able to draw`, orders.problems.length === 0, orders.problems.join(' | '));
+  await orders.ctx.close();
 
   const { ctx, page, problems } = await openPage(browser, viewport);
   check(`${viewport.name}: the page runs clean`, problems.length === 0, problems.join(' | '));

@@ -29,6 +29,7 @@ import { cropLeaf, printForme, sheetOf } from './sheet.js';
 import { bookPlan, bindCopy, collate } from './book.js';
 import { bedSurface } from './bench.js';
 import { GRADE, WORST, grade } from './grade.js';
+import { COMMISSIONS, OUTCOME, credit, newJob, nextJob, orderOf, reason } from './orders.js';
 import { drawGlass, glassAt } from './glass.js';
 
 const STORE_KEY = 'handpress.v2';
@@ -132,8 +133,9 @@ const els = {
   oInk: $('oInk'), oPressure: $('oPressure'), oDamp: $('oDamp'),
   gauge: $('gauge'), proof: $('proof'), galley: $('galley'), setStat: $('setStat'),
   glass: $('glass'), glassCanvas: $('glassCanvas'), bednote: $('bednote'),
+  slip: $('slip'), slipWho: $('slipWho'), slipAsk: $('slipAsk'), slipTally: $('slipTally'), slipNote: $('slipNote'),
   sheet: $('sheet'), sheetwrap: document.querySelector('.sheetwrap'), platen: $('platen'), pladim: $('pladim'), bedHint: $('bedHint'), proofNote: $('proofNote'), bed: document.querySelector('.bed'),
-  ticket: $('ticket'), pull: $('pull'), flip: $('flip'), fold: $('fold'), prevPage: $('prevPage'), nextPage: $('nextPage'), pageLabel: $('pageLabel'),
+  pull: $('pull'), flip: $('flip'), fold: $('fold'), prevPage: $('prevPage'), nextPage: $('nextPage'), pageLabel: $('pageLabel'),
   main: document.querySelector('main'),
   makeUp: $('makeUp'), oMakeUp: $('oMakeUp'), makeUpNote: $('makeUpNote'),
   rLanded: $('rLanded'), rDensity: $('rDensity'), rSilt: $('rSilt'), rBite: $('rBite'), verdict: $('verdict'),
@@ -161,6 +163,12 @@ const state = {
  * because `state` is what the sliders say, and the sliders are wishes.
  */
 let shop = openShop(state);
+/*
+ * What the shop owes, and to whom. Not in `state` either, for the same reason as the
+ * ink: the commission is a fact about the shop rather than about the controls, and a
+ * visitor who moves a slider has not thereby changed who is waiting at the counter.
+ */
+let job = newJob();
 
 let geom = null;
 /**
@@ -173,6 +181,9 @@ let lastPrint = null;
 let run = [];
 /** Counts sheets of paper laid on the bed, so the day's account cannot count one pull twice. */
 let lastPaper = 0;
+/** The slip's remark about the last pull, and how it is coloured. Not saved: see paintSlip. */
+let slipNote = '';
+let slipKind = '';
 let pulling = false;
 /**
  * True from the moment the page belongs to a first-time visitor until the shop has finished
@@ -584,7 +595,7 @@ function save() {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify({
       state: { ...state }, shop: { ...shop },
-      run: run.slice(0, RUN_LIMIT).map((i) => ({ ...i, wetUntil: 0 })),
+      run: run.slice(0, RUN_LIMIT).map((i) => ({ ...i, wetUntil: 0 })), job: { ...job },
     }));
   } catch { /* nowhere to keep it; carry on */ }
 }
@@ -606,6 +617,12 @@ function load() {
   }
   if (data && data.shop && typeof data.shop.charge === 'number' && typeof data.shop.wet === 'number') {
     shop = { ...shop, ...data.shop };
+  }
+  // The ledger is loaded whole or not at all: a commission with a tally that cannot be
+  // read is not worth guessing at, and a fresh order book costs a visitor one sentence.
+  if (data && data.job && Number.isInteger(data.job.at) && data.job.at >= 0 && data.job.at <= COMMISSIONS.length
+      && Number.isInteger(data.job.done) && Number.isInteger(data.job.spoilt)) {
+    job = { at: data.job.at, done: data.job.done, spoilt: data.job.spoilt };
   }
   if (Array.isArray(data.run)) {
     run = data.run.filter((i) => i && i.recipe && typeof i.recipe.text === 'string').slice(0, RUN_LIMIT);
@@ -685,7 +702,13 @@ function bedMetrics() {
   const pinned = els.pull.offsetHeight + 6 + 4;
   let budget;
   if (window.innerHeight < 620) {
-    budget = Math.max(150, window.innerHeight - pinned - paperTop());
+    // The bar is pinned to the bottom of the window and does not move, so the paper is
+    // the only thing that can. A floor here used to be 150 px, which quietly overruled
+    // the bar: at 844 x 390 with a folio on the bed -- whose pager label is a second line
+    // long -- the room left for paper was 127, and the floor drew the sheet 30 px under
+    // the pull bar it was supposed to stay clear of. The number that survives is a guard
+    // against a window nobody is printing in, not a promise about legibility.
+    budget = Math.max(40, window.innerHeight - pinned - paperTop());
   } else {
     // Above 620 px of window the bar is in the flow, and a sheet generous enough to take
     // two thirds of the screen then pushes the bar off the first screen -- and the bar is
@@ -1196,7 +1219,6 @@ async function pullImpression() {
   // it has said its piece, and the bed belongs to that sheet. It stands down here, before
   // the plate moves, because the paper grows into the room it has just been given -- and a bed resizing
   // itself under a descending platen is a press doing two things at once.
-  if (!opening) els.ticket.hidden = true;
   // The plate starts down before the press does any work. Everything between here and the
   // contact below -- the transfer, the audit, the price the shop pays -- is computed while
   // the plate travels, and the sheet is repainted only once the iron covers the bed. So
@@ -1289,10 +1311,43 @@ async function pullImpression() {
     dropCopiedFormes();
   } else {
     lastPrint = { a: Uint8Array.from(res.cover, (v) => Math.round(v * 255)), w: res.w, h: res.h, setOff: model.setOff, t: started };
-    view = { item, buffers: { recto: res.recto, verso: res.verso, w: res.w, h: res.h }, metrics: m, forms: [null, null] };
+    // `formIds` is spelled out rather than left out, because the made-up branch below
+    // spreads it: set a proof leaf, ask for a quarto, pull, and a missing field here
+    // was a crash on the press's most ordinary gesture. Every construction of `view`
+    // names both of its forme arrays for that reason.
+    view = { item, buffers: { recto: res.recto, verso: res.verso, w: res.w, h: res.h }, metrics: m, forms: [null, null], formIds: [null, null] };
   }
   state.side = 'recto';
   els.flip.setAttribute('aria-pressed', 'false');
+
+  // The commission. A made-up sheet is two pulls and one piece of paper, so nothing is
+  // owed until the pair is on the bed, and the pair is judged by its fouler side -- the
+  // same rule the day's tally counts with. `foldable()` is asked rather than a private
+  // bookkeeping of forme flags, because it is already the press's own answer to "are both
+  // sides of this paper printed, and still the sheet the plan would make".
+  const completes = !made || foldable();
+  const other = completes && made ? view.forms[1 - state.forme] : null;
+  const sides = other === undefined || other === null ? [item] : [item, { report: other.report, ghosted: false }];
+  // The shop's own proof is not the visitor's work: it was pulled off a press they had
+  // not taken up, and giving it to them would hand out the first sheet of the first
+  // commission before they had read what it asks. Nothing is owed and nothing is earned.
+  const owed = opening ? { job, outcome: OUTCOME.WAITING } : credit(job, item, { completes, sides });
+  const servedOrder = orderOf(job);
+  job = owed.job;
+  if (opening) {
+    // The shop's proof leaves the slip's remark alone: whatever the page told a visitor to
+    // do on arrival stays told until the visitor has done it.
+  } else if (owed.outcome === OUTCOME.FILLED) {
+    const onward = orderOf(nextJob(job));
+    job = nextJob(job);
+    slipNote = [`${servedOrder.client} takes all ${servedOrder.need} sheets.`,
+      onward === null ? 'That is the book served: what comes off the press now is your own work.'
+        : `Next on the book: ${onward.ask} for ${onward.client.toLowerCase()}.`].join(' ');
+    slipKind = 'good';
+  } else {
+    slipNote = owed.outcome === OUTCOME.COUNTED ? '' : reason(servedOrder, owed.outcome, item, sides);
+    slipKind = owed.outcome === OUTCOME.SPOILT ? 'bad' : '';
+  }
 
   // The loop closes here, under the sheet: what just happened, in a printer's words,
   // measured off the print rather than read back from the dials. paintBed asks the sheet
@@ -1310,6 +1365,7 @@ async function pullImpression() {
   paintGauge();
   paintProof();
   paintDay();
+  paintSlip();
   save();
 
   await until(started, down + dwell);
@@ -1471,6 +1527,41 @@ function shopRow(row, bar, num, have, want, kind) {
  * settings that made it. It is an account, not a score: there is no prize, and the
  * fouled sheets stay on the rack because a real day's work has fouled sheets in it.
  */
+/**
+ * The slip on the bench: who is waiting, how many sheets are owed, and -- only when a
+ * pull needs explaining -- what became of the last one.
+ *
+ * The terms are rewritten from the order every time rather than remembered, so a reload
+ * cannot put a fresh commission's name above an old sheet's excuse. The note lives in the
+ * page rather than in the ledger: it is a remark about the last pull, and a note that had
+ * survived a reload would be a claim about a sheet the reader stopped looking at.
+ */
+function paintSlip() {
+  const order = orderOf(job);
+  if (order === null) {
+    els.slipWho.textContent = 'The order book';
+    els.slipAsk.textContent = '';
+    els.slip.title = 'Every commission on the book has been served.';
+    els.slipTally.textContent = `${COMMISSIONS.length} served`;
+  } else {
+    els.slipWho.textContent = order.client;
+    els.slipAsk.textContent = order.ask;
+    els.slip.title = order.terms;
+    els.slipTally.innerHTML = `${job.done} of ${order.need}`
+      + (job.spoilt > 0 ? ` &middot; <span class="spoilt">${job.spoilt} spoilt</span>` : '');
+  }
+  // The slot above the bed carries one thing at a time: the terms, or a remark about the
+  // pull that just happened. Anything that grows above the bed comes off the paper -- the
+  // sheet's height is measured once, from the top of the bed, so a slip that was two lines
+  // when it was measured is a leaf a fifth smaller for the rest of the sitting. In a short
+  // window the remark therefore *replaces* the ask (see `.hasnote`); in a tall one it
+  // stacks under it, and ~18 px is a price worth paying for a sentence about a sheet the
+  // player is looking at. The client's full terms ride on `title` either way.
+  els.slipNote.textContent = slipNote;
+  els.slipNote.className = slipNote === '' ? 'slipnote' : `slipnote show ${slipKind}`;
+  els.slip.classList.toggle('hasnote', slipNote !== '');
+}
+
 function paintDay() {
   if (run.length === 0) { els.dayline.hidden = true; return; }
   // A printer's day is told in sheets of paper, not in pulls: a quarter sheet is two
@@ -1945,7 +2036,7 @@ function init() {
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => relayout());
 
   els.bed.style.backgroundImage = `url("${bedSurface()}")`;
-  paintOutputs(); paintGauge(); paintShop(); relayout(); paintProof();
+  paintOutputs(); paintGauge(); paintShop(); paintSlip(); relayout(); paintProof();
 
   if (run.length > 0) {
     els.rackEmpty.style.display = 'none';
@@ -1965,7 +2056,7 @@ function init() {
     // metrics is a setting nobody would ever get, and the galley's whole claim is that the
     // breaks it shows are the ones a compositor would have had.
     opening = true;
-    els.ticket.hidden = false;
+    paintSlip();
     const ready = document.fonts === undefined ? Promise.resolve() : document.fonts.ready;
     void ready.then(async () => {
       await pullProof();
@@ -1989,6 +2080,8 @@ function init() {
   // the page really prints the ink the balls carry rather than the ink the slider does.
   window.handpress = {
     state, counters, geom: () => geom, run: () => run, shop: () => shop,
+    // The order book: which commission is up, and what it is owed.
+    job: () => job,
     model: () => printModel(recipeNow()), recipe: recipeNow,
     // The sheet: the plan it is made up to, what has been printed on each side, and what
     // the bed is currently showing. Checks ask this rather than reading pixels, because

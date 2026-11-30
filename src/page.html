@@ -136,7 +136,10 @@ main{display:grid;gap:14px;align-items:start;grid-template-columns:minmax(0,1fr)
  * they are stretched to cover rather than tiled: a tile shows its seams, and a tile
  * of fine grain moires against the screen. The light in the wood is LIGHT in
  * bench.js -- the same upper left that shades the bite on the back of a sheet. */
-.bed{position:relative;display:flex;justify-content:center;padding:16px 8px 20px;
+/* The wood around the paper is a frame, not a margin to be spent: 36 px of it bought the
+ * commission slip back after the slip had taken the same height off the leaf. 10 and 12
+ * still read as a bed the paper lies on rather than as a border. */
+.bed{position:relative;display:flex;justify-content:center;padding:10px 8px 12px;
   background-color:#241c14;background-size:cover;background-position:center;
   border-radius:8px;border:1px solid #382e22;overflow:hidden}
 .sheetwrap{position:relative;line-height:0}
@@ -265,18 +268,58 @@ canvas.sheet{background:var(--paper);border-radius:2px;
  * is below the fold on an 800 px laptop, which is to say that the explanation of this page
  * used to be somewhere you had to go looking for it. It is brass-edged because it is not a
  * measurement of the sheet: the line under the paper is that, and always will be. */
-.ticket{margin:0 0 8px;padding:7px 11px;border:1px solid rgba(214,168,90,.42);
-  border-left-width:3px;border-radius:6px;background:rgba(214,168,90,.07);
-  color:#e7dac2;font-size:13.5px;line-height:1.45}
-.ticket b{color:var(--brass)}
-.ticket[hidden]{display:none}
-/* A window short enough to pin the pull bar to its bottom -- a phone on its side -- has
+/* The commission, as a slip of paper tipped into the bench. It is the one pale thing in
+ * the middle column besides the sheet, which is deliberate: it is the sentence you read
+ * before you work, and the eye has to find it without being told. Everything on it is
+ * either the client, the number owed, or what happened to the last sheet. */
+.slip{position:relative;margin:0 0 4px;padding:5px 11px 6px;border:1px solid #b7a184;border-radius:4px;
+  background:linear-gradient(178deg,#f2e8d3,#e3d5b9);box-shadow:0 1px 2px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.55);
+  color:#2b2117}
+/* A hairline across the head, as though the slip had been pulled off a stack. A line
+ * rather than a texture: anything between the eye and the words costs reading. */
+.slip::before{content:"";position:absolute;left:0;right:0;top:3px;height:1px;background:rgba(122,79,29,.22)}
+.sliprow{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap}
+.slipwho{font:600 11.5px/1.3 var(--ui);letter-spacing:.13em;text-transform:uppercase;color:#7a4f1d}
+.sliptally{margin-left:auto;font:600 11.5px/1.3 var(--ui);letter-spacing:.05em;color:#5d4a33;
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.sliptally .spoilt{color:#9c4a2c}
+.slipask{font:400 13px/1.3 var(--book);color:#37291c}
+.slipnote{display:none;flex:1 1 100%;margin:3px 0 0;font:italic 400 12.5px/1.35 var(--book)}
+.slipnote.show{display:block}
+/* A remark outranks the ask wherever it is shown: "three clean sheets off the setting on
+ * the press now" already says what "3 clean leaves" says, and the row is one line shorter
+ * for it. */
+.slip.hasnote .slipask{display:none}
+.slipnote.good{color:#3d6b38}
+.slipnote.bad{color:#9c4a2c}
+/* The slip used to have company: a second amber note above the bed, telling a first
+ * visitor that the sheet they arrived at had already been printed. Two notices stacked
+ * cost the paper 22% of its width at 1280 x 800, which is a bad price for one sentence,
+ * so that note is gone. Nothing is lost by it: the arrival sheet is printed in front of a
+ * first visitor -- plate down, light back -- and the sentence describing it belongs with
+ * every other account of a sheet, which is the verdict under the bed.
+ *
+ * A window short enough to pin the pull bar to its bottom -- a phone on its side -- has
  * nothing left to give, and the paper is the thing that must not be cut down to pay for a
- * sentence: measured at 844 x 390, one line above the bed took the sheet to its floor and
- * pushed 6 px of it under the bar. So the note stands down whenever the bar is pinned, and
- * the line under the sheet, which reserves its own height already, is left to say what the
- * sheet is. */
-@media (max-height:620px){.ticket{display:none}}
+ * sentence: measured at 844 x 390, one line above the bed took the sheet to its floor. */
+@media (max-height:620px){
+/* Landscape on a phone has no height at all, and everything above the bed comes off the
+ * paper one for one: measured at 844 x 390, a two-line notice over the bed took the leaf
+ * from 223 px to 150. So the slip is one line wherever it can be, and in a short window a
+ * remark about the last sheet outranks the ask rather than stacking under it. */
+.slip{margin:0 0 3px;padding:3px 9px 4px}
+.sliprow{gap:7px}
+/* And everything else in a short window gives the paper what it can: the page's gutters,
+ * the panel's padding and the header's under-edge, none of which is the thing anybody came
+ * to look at. Measured at 844 x 390, this buys back 21 px -- more than the commission line
+ * costs -- and the touch targets keep their 44 px, because a check exists to say when they
+ * do not and it was right to. */
+header{padding-bottom:6px}
+main{gap:8px}
+.panel{padding:8px}
+.bed{padding:6px 6px 8px}
+.slip.hasnote .slipnote{margin:0;flex:1 1 auto}
+}
 .pager button:disabled,.ghost:disabled{opacity:.5;cursor:default;color:#8d7c67}
 .ghost[hidden]{display:none}
 /* The shop's actions are disabled whenever the press is already in true, which is most
@@ -462,9 +505,22 @@ footer a{color:var(--brass)}
       <button class="ghost" id="fold" type="button" aria-pressed="false" hidden>fold it</button>
       <button class="ghost" id="flip" type="button" aria-pressed="false">back of sheet</button>
     </div>
-    <p class="ticket" id="ticket" hidden>
-      <b>Pulled before you arrived.</b> The shop's proof. Tap the paper or the bar to pull your own.
-    </p>
+    <!-- The commission this shop is working on. A press with nothing to make is an
+         instrument, and an instrument holds a stranger for three slider moves. The slip is
+         tipped into the bench rather than standing in the flow above it: at 844 x 390 a
+         line above the bed takes the sheet to its floor (measured at 844 x 390), and the
+         order is the one sentence that must survive the fold. -->
+    <div class="slip" id="slip">
+      <div class="sliprow">
+        <span class="slipwho" id="slipWho">&mdash;</span>
+        <span class="slipask" id="slipAsk"></span>
+        <span class="sliptally" id="slipTally"></span>
+        <!-- One slot for what the page wants said, riding in the row rather than under it:
+             it takes the ask's place instead of adding a line, and when it has nothing the
+             slip is one line tall and the paper has the height back. -->
+        <p class="slipnote" id="slipNote" role="status"></p>
+      </div>
+    </div>
     <div class="bed">
       <div class="sheetwrap">
         <canvas class="sheet" id="sheet" tabindex="0" role="img"
@@ -578,8 +634,9 @@ footer a{color:var(--brass)}
     <li><i>1</i><span><b>Set the type.</b> Write or choose some copy, then set the measure (how wide a line), the size of the type, and the leading (the lead strip laid between the lines). The galley below the stick shows the line breaks a compositor would get.</span></li>
     <li><i>2</i><span><b>Work the shop.</b> You choose how much ink is on the slate, how hard the platen is screwed down, how wet the pile is dressed. Then look underneath at what the shop actually <i>has</i>: ink on the balls, damp in the pile, wear on the face. The proof strip prints a word as the shop stands this second, before you waste a sheet.</span></li>
     <li><i>3</i><span><b>Pull, and see what it cost.</b> The light goes out, the platen comes down over the sheet, and what it uncovers is a real print, front and back &mdash; and the pull has spent something to get it. Ink came off the balls, the pile is a little drier, the type is a little battered. <b>Work the balls</b>, <b>damp the paper</b>, <b>new fount</b>: three ways to put the press right again, and the rack is the record of when you did not. And when a sheet comes out well off a press that is on its way down, the line under it says so in brass &mdash; before the next sheet, which is the only time the warning is any use. Then bring the <b>glass</b> over the paper: <b>move</b> a pointer across it, <b>drag</b> a finger, or focus the sheet and <b>walk it with the arrow keys</b> (Escape lays it down). The sheet on the bed is the whole print, so it is drawn smaller than the press laid it and a hairline thinner than a screen pixel has to disappear; the glass is the one place you see the samples themselves &mdash; one print sample to a screen pixel &mdash; where a broken hairline and a silted counter are visible as the faults they are. It is a glass, not a zoom: it has one magnification, and the number it prints is measured off the sheet under it.</span></li>
-    <li><i>4</i><span><b>Make the sheet up, then fold it.</b> At the top of the stick, choose what the sheet is made up as &mdash; <b>a leaf</b>, <b>a folio</b>, <b>a quarto</b> or <b>an octavo</b>. The bed then holds a whole sheet of type: print one <b>forme</b> (that is one side of the paper), turn to the other with the arrows, print that too, and <b>fold it</b>. The bed becomes a book &mdash; one leaf at a time, in reading order &mdash; which is the point: the pages were set out of order on purpose, because the fold puts them right. Copy longer than one sheet prints as several: the arrows carry on to the next quire, whose forme holds the <i>next</i> eight pages in the same cells, and the line under the make-up says which folios this sheet carries.</span></li>
-    <li><i>5</i><span><b>Read the copy.</b> A folded sheet is read as the whole work, not as the piece of paper under the platen: page 8, then page 9, on to the last folio the copy runs to. Every page keeps the ink of the <i>pull</i> that made it &mdash; a sheet drawn short of ink stays short in the finished book, because the page took what the balls were carrying at the time and nothing since can put more on it &mdash; and a forme nobody has printed stands in the copy as blank paper, saying which forme it is waiting for. <b>Tap</b> a leaf to turn it, or swipe across it; the arrows do the same, and <b>open it flat</b> takes you back to the press.</span></li>
+    <li><i>4</i><span><b>Work an order.</b> The slip over the bed is a commission: <b>who</b> is waiting, <b>what</b> they want, and <b>how many</b> sheets are in. An order is served in sheets of paper rather than in pulls &mdash; two formes make one quarto sheet &mdash; and a sheet is judged by its <i>foulest</i> side, counted off the print and not off the dials, so a clean face with a silted back is a spoiled sheet and the slip says so. There are six of them, from three leaves of a proof to eight of an octavo. The first is within reach of a press you never touch again; the rest are not, because every pull takes film off the balls and water out of the pile, and a long run has to be <i>tended</i> &mdash; which is what <b>work the balls</b> and <b>damp the paper</b> are for. Nothing stops you printing whatever you like: an order is the reason to work, not a gate on the press.</span></li>
+    <li><i>5</i><span><b>Make the sheet up, then fold it.</b> At the top of the stick, choose what the sheet is made up as &mdash; <b>a leaf</b>, <b>a folio</b>, <b>a quarto</b> or <b>an octavo</b>. The bed then holds a whole sheet of type: print one <b>forme</b> (that is one side of the paper), turn to the other with the arrows, print that too, and <b>fold it</b>. The bed becomes a book &mdash; one leaf at a time, in reading order &mdash; which is the point: the pages were set out of order on purpose, because the fold puts them right. Copy longer than one sheet prints as several: the arrows carry on to the next quire, whose forme holds the <i>next</i> eight pages in the same cells, and the line under the make-up says which folios this sheet carries.</span></li>
+    <li><i>6</i><span><b>Read the copy.</b> A folded sheet is read as the whole work, not as the piece of paper under the platen: page 8, then page 9, on to the last folio the copy runs to. Every page keeps the ink of the <i>pull</i> that made it &mdash; a sheet drawn short of ink stays short in the finished book, because the page took what the balls were carrying at the time and nothing since can put more on it &mdash; and a forme nobody has printed stands in the copy as blank paper, saying which forme it is waiting for. <b>Tap</b> a leaf to turn it, or swipe across it; the arrows do the same, and <b>open it flat</b> takes you back to the press.</span></li>
   </ol>
   <details>
     <summary>What the print is made of — and what this model does not claim</summary>
