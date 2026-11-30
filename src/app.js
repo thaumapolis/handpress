@@ -28,6 +28,7 @@ import { MAKE_UP, impose, signature } from './impose.js';
 import { cropLeaf, printForme, sheetOf } from './sheet.js';
 import { bookPlan, bindCopy, collate } from './book.js';
 import { bedSurface } from './bench.js';
+import { GRADE, WORST, grade } from './grade.js';
 import { drawGlass, glassAt } from './glass.js';
 
 const STORE_KEY = 'handpress.v2';
@@ -1354,26 +1355,9 @@ const pct = (v) => `${Math.round(v * 100)}%`;
 /**
  * What a sheet is, in one word, decided off the measured print.
  *
- * This is the single place the judgement is made. The line under the bed, the
- * paragraph in the readout and the day's tally on the rack all read it from here, so
- * they cannot disagree about whether a sheet is short -- which, until now, was three
- * copies of the same four thresholds kept in step by hand.
+ * The word itself is made in `grade.js`, which the commissions read too; what is here is
+ * only the sentence that says it. One place judges, several places describe.
  */
-const GRADE = { SHORT: 'short ink', FOUL: 'foul', PALE: 'pale', SETOFF: 'set-off', CLEAN: 'clean' };
-// What "the foulest forme" means, since the faults are different complaints rather than
-// lengths. The shop's own order of regret: a sheet that has lost its thin strokes is
-// worse than one whose whites are dirty, and both are worse than a sheet that is merely
-// grey; set-off is last because it marks a print that is otherwise sound.
-const WORST = [GRADE.SHORT, GRADE.FOUL, GRADE.PALE, GRADE.SETOFF, GRADE.CLEAN];
-
-function grade(item) {
-  const r = item.report;
-  if (r.inked < 0.7) return GRADE.SHORT;
-  if (r.fouled > 0.2) return GRADE.FOUL;
-  if (r.mean < 0.55) return GRADE.PALE;
-  if (item.ghosted) return GRADE.SETOFF;
-  return GRADE.CLEAN;
-}
 
 /** One line under the sheet, so the eye need not travel to learn anything. */
 function summary(item) {
