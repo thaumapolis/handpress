@@ -59,6 +59,29 @@
         </fontconfig>
       '';
 
+      # The fount the sheet is set in, and the only tool that may cut it.
+      #
+      # `tools/make_fount.py` reads its source from FOUNT_SOURCE rather than from
+      # whatever is installed, so the subset committed in `src/faces/` traces back to
+      # the nixpkgs revision above instead of to a font somebody happened to own.
+      #
+      # The shipped face is EB Garamond 12, chosen over the device's own DejaVu Serif
+      # for one reason that decides the whole page: it has thick-and-thin. A garalde
+      # stem is many samples wide and its hairline is one, so the faults in
+      # `src/press.js` — hairlines dropping out of a short ink, counters silting under
+      # a heavy one — are things that can happen to this sheet. DejaVu was designed to
+      # fill a screen evenly, and a face without hairlines cannot lose one.
+      #
+      # This shell is separate from the default one on purpose. Nothing in the build or
+      # the checks needs Python — the committed subset is base64 and the build only
+      # inlines it — so cutting a fount is the one act here that carries a toolchain.
+      fountPython = pkgs.python3.withPackages (ps: [ ps.fonttools ps.brotli ]);
+      fountSource = "${pkgs.eb-garamond}/share/fonts/truetype/EBGaramond12-Regular.ttf";
+      fountShell = pkgs.mkShellNoCC {
+        packages = [ fountPython pkgs.git ];
+        env.FOUNT_SOURCE = fountSource;
+      };
+
       # Everything but the browser: the composing and printing suites and a
       # byte-for-byte comparison of the committed index.html against a fresh build
       # from src/. index.html is in the fileset so that comparison runs here too,
@@ -88,21 +111,28 @@
         '';
     in
     {
-      packages.${system}.default = tests;
+      # `default` is the whole test suite; `fount` is the tool that re-cuts the printed
+      # face, so `nix build .#fount` proves the subset can be remade from the pin.
+      packages.${system} = { default = tests; fount = fountPython; };
       checks.${system}.default = tests;
 
-      devShells.${system}.default = pkgs.mkShellNoCC {
-        packages = [
-          pkgs.nodejs
-          pkgs.playwright
-          pkgs.playwright-driver.browsers
-          pkgs.git
-          pkgs.bash
-        ];
-        # Playwright's launch({env}) replaces rather than extends the parent
-        # environment, so FONTCONFIG_FILE has to reach the browser through the
-        # shell that invokes it rather than a wrapper inside a test.
-        env = checkEnv // { FONTCONFIG_FILE = fontsConf; };
+      devShells.${system} = {
+        default = pkgs.mkShellNoCC {
+          packages = [
+            pkgs.nodejs
+            pkgs.playwright
+            pkgs.playwright-driver.browsers
+            pkgs.git
+            pkgs.bash
+          ];
+          # Playwright's launch({env}) replaces rather than extends the parent
+          # environment, so FONTCONFIG_FILE has to reach the browser through the
+          # shell that invokes it rather than a wrapper inside a test.
+          env = checkEnv // { FONTCONFIG_FILE = fontsConf; };
+        };
+
+        # Cut a new subset: `nix develop .#fount --command ./tools/make_fount.py`.
+        fount = fountShell;
       };
     };
 }

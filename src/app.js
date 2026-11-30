@@ -1886,6 +1886,7 @@ function init() {
   els.foot.textContent =
     'Type is set in Didot points (0.376065 mm), twelve to a pica, at true size on this screen. ' +
     'The ink is a craft-qualitative model -- threshold over a spread coverage field -- and the numbers under the bed are measured off the printed raster, not read back from the sliders. ' +
+    'The sheet is set in EB Garamond (Georg Duffner, SIL Open Font License 1.1), subset and embedded. '
     'Nothing is fetched and nothing is uploaded: your copy stays in this tab.';
 
   // A hook for the browser tests: the state, the model it implies, and a way to pull

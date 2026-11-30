@@ -23,11 +23,17 @@ const hex = (c) => `#${[c.r, c.g, c.b].map((v) => v.toString(16).padStart(2, '0'
 export const PAPER_HEX = hex(PAPER);
 
 /**
- * The face is the device's serif, and that is a fact to state rather than hide: the
- * widths the compositor gets are the widths that face really has, so the line breaks
- * on this page are genuinely the ones this setting would give on this machine.
+ * The fount the sheet is set in.
+ *
+ * The first family is embedded by the build (see `tools/make_fount.py`), so the widths
+ * the compositor gets are the widths of *this* face on every machine, and the line
+ * breaks, the catchwords and the ink of a setting are the same here, on a runner and in
+ * a preview pane. What follows is a stack for the case the subset cannot serve: text
+ * outside its Latin ranges, or a build that has not been given the face. Falling back
+ * per glyph is what a shop with a short case would do, and the browser check names the
+ * face it found so a silent fallback cannot pass as the real thing.
  */
-export const FACE = '"DejaVu Serif","Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif';
+export const FACE = '"Handpress Roman","DejaVu Serif","Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif';
 
 /*
  * The resolution a sheet is printed at, in raster pixels per layout pixel.

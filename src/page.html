@@ -6,6 +6,7 @@
 <title>Handpress — set type, ink a forme, pull an impression</title>
 <meta name="description" content="A hand press in your browser. Set type to a measure, judge the ink, damp the paper and pull an impression. The print is computed from a coverage field, so too little ink breaks the hairlines and too much fills up the counters.">
 <style>
+/*HANDPRESS-FOUNT*/
 /*
  * A press shop is dark wood, brass and paper, so the interface stays out of the way
  * of the one bright thing on it. Every colour here is one material: the bench, the
@@ -22,7 +23,7 @@
   --rust:#c76b4a;
   --sage:#9db48f;
   --paper:#f4eede;
-  --book:"DejaVu Serif","Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  --book:"Handpress Roman","DejaVu Serif","Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
   --ui:"DejaVu Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
   --r:10px;
   /* The three phases of one impression. These live in the stylesheet because the
@@ -545,7 +546,7 @@ footer a{color:var(--brass)}
       <p><b>The sheet and the fold.</b> A <b>forme</b> is the type for one side of a sheet, locked up in the chase; the sheet folded is a <b>quire</b>. Which page has to lie in which cell of the forme is fixed arithmetic, so none of it is tabulated here: the code folds a blank sheet crease by crease and writes the folios into the faces as they end up. A crease running up the sheet leaves the type the way it was set; a crease across it turns the type half round &mdash; and neither ever mirrors it, because the mirror lives in <i>which side of the paper carries the ink</i>, which a reader never sees. Reading a printed sheet back is the same fold applied to a printed one, which is why a quarto's outer forme carries pages 1, 4, 5 and 8 rather than 1, 2, 3 and 4, and why a test can say so both ways. A book is several sheets of this, one quire stitched to the next: the second quarter sheet carries pages 9 to 16, folded and turned exactly as the first was, and the last sheet of a work carries whatever folios the copy has left &mdash; printing paper in the rest of its cells, which is what a real one did too.</p>
       <p><b>What the paper is.</b> The sheet is <b>laid paper</b>: pressed on a mould strung with wires about a millimetre apart and tied by chain lines about twenty-five, which is why you can see fine lines in an old leaf held to a window. The texture is drawn from that geometry rather than from noise, for a reason worth knowing: a browser shrinking a picture takes one sample per screen pixel rather than averaging the ones it steps over, so a fibre hashed per pixel &mdash; finer than anybody could resolve &mdash; arrives as a grid nobody could see in the paper. Coarse structure survives a shrink; fine structure invents one. The one light on this page comes from the upper left and is the same light that shades the bite on the back of a leaf, so the bed, the sheet's shadow and the relief agree.</p>
       <p><b>Two things the sheet does not claim.</b> Only creases along the two axes of the sheet are folded, so every page stands upright or upside down on the forme: real octavos are often set <b>sideways</b>, which follows from paper grain and the size of the chase, and this press does not do that. And <b>set-off</b> &mdash; a wet sheet giving ink to the next &mdash; is worked out leaf onto leaf; between the two formes of a made-up sheet the wet face meets the packing of the tympan, and nothing here has a name for that cloth, so a forme says nothing about set-off rather than guessing at it.</p>
-      <p>The type you set is measured in real units: a point is 0.376065&nbsp;mm (the Didot point, a little over six per cent bigger than the point your screen uses), twelve to a pica. The face is whatever serif your device has, and its widths are that face's real widths, so the line breaks are genuinely the ones this setting would give.</p>
+      <p>The type you set is measured in real units: a point is 0.376065&nbsp;mm (the Didot point, a little over six per cent bigger than the point your screen uses), twelve to a pica. The face is <b>EB&nbsp;Garamond</b>, subset and carried inside this file, so its widths are the same on every machine and a setting breaks its lines here exactly where it will there.</p>
     </div>
   </details>
 </section>
