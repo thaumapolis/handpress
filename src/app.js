@@ -134,7 +134,7 @@ const els = {
   gauge: $('gauge'), proof: $('proof'), galley: $('galley'), setStat: $('setStat'),
   glass: $('glass'), glassCanvas: $('glassCanvas'), bednote: $('bednote'),
   slip: $('slip'), slipWho: $('slipWho'), slipAsk: $('slipAsk'), slipTally: $('slipTally'), slipNote: $('slipNote'),
-  sheet: $('sheet'), sheetwrap: document.querySelector('.sheetwrap'), platen: $('platen'), pladim: $('pladim'), bedHint: $('bedHint'), proofNote: $('proofNote'), bed: document.querySelector('.bed'),
+  sheet: $('sheet'), sheetwrap: document.querySelector('.sheetwrap'), platen: $('platen'), pladim: $('pladim'), bedHint: $('bedHint'), proofNote: $('proofNote'), bed: document.querySelector('.bed'), press: document.querySelector('.press'),
   pull: $('pull'), flip: $('flip'), fold: $('fold'), prevPage: $('prevPage'), nextPage: $('nextPage'), pageLabel: $('pageLabel'),
   main: document.querySelector('main'),
   makeUp: $('makeUp'), oMakeUp: $('oMakeUp'), makeUpNote: $('makeUpNote'),
@@ -688,18 +688,34 @@ function belowPaper() {
 }
 
 function bedMetrics() {
+  const box = bedBox();
+  // The bar is the one piece of chrome the paper pays for in height, and a window short
+  // enough to pin it to the bottom of the screen has no height to pay with. So where the
+  // sheet lies the tall way -- a leaf, a quarto, an octavo, which is what a press is for --
+  // the bench has room beside it and the lever stands there instead: `.press.barmost` in
+  // page.html is the layout this decides. A paper the wide way round (a folio, or the book
+  // opened flat across two pages) has no spare width beside it and keeps the bar under it.
+  const barAside = box.h > box.w
+    && getComputedStyle(els.press).getPropertyValue('--bar-below').trim() === '0';
+  els.press.classList.toggle('barmost', barAside);
   const availW = Math.max(180, els.bed.clientWidth - 20);
   // A tall window gives the sheet two thirds of itself. A short one -- a phone on its
-  // side -- has the pull pinned to the bottom of the screen, so the sheet gets the strip
-  // of window between the top of the bed and the top of that bar: the bar itself, the
-  // 6 px it stands off the edge of the window, and 4 px of clear air.
+  // side -- keeps the pull at the bottom of the screen, so when the bar is under the sheet
+  // the paper gets the strip of window between the top of the bed and the top of that bar:
+  // the bar itself, the 6 px it stands off the edge of the window, and 4 px of clear air.
   //
   // This is measured rather than taken from a ruler once, because the row above the bed
   // is not a fixed height. It grows a second line the moment the sheet offers a fold --
   // "forme 2 of 2 . pages 1, 4, 5, 8, 9, 12, 13, 16" is a long label -- and a constant
   // that was true of a leaf put a made-up sheet under the bar. A sheet you cannot finish
   // seeing beside a bar you cannot reach is neither.
-  const pinned = els.pull.offsetHeight + 6 + 4;
+  // What the bar costs the paper: its own height, plus the 6 px it stands off the edge of
+  // the window and 4 px of air, when it lies under the sheet -- or, standing beside it,
+  // nothing but the wood under the paper and 8 px of air to the bottom of the screen. Read
+  // between two edges rather than written down, for the reason `belowPaper` gives.
+  const pinned = barAside
+    ? els.bed.getBoundingClientRect().bottom - els.sheetwrap.getBoundingClientRect().bottom + 8
+    : els.pull.offsetHeight + 6 + 4;
   let budget;
   if (window.innerHeight < 620) {
     // The bar is pinned to the bottom of the window and does not move, so the paper is
@@ -723,7 +739,6 @@ function bedMetrics() {
     const fits = Math.max(240, window.innerHeight - paperTop() - belowPaper() - 8);
     budget = Math.min(Math.max(window.innerHeight * 0.68, 300), 820, fits);
   }
-  const box = bedBox();
   const scale = Math.min(1, availW / box.w, budget / box.h);
   return { cssW: Math.round(box.w * scale), cssH: Math.round(box.h * scale) };
 }

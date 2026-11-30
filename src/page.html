@@ -122,7 +122,7 @@ main{display:grid;gap:14px;align-items:start;grid-template-columns:minmax(0,1fr)
 .panel > p.why{margin:0 0 11px;color:var(--muted);font-size:13px}
 
 /* the press */
-.press{background:linear-gradient(158deg,#2a221b,#221b14 52%,#1b1510);border:1px solid var(--hair);border-radius:var(--r);padding:13px;display:flex;flex-direction:column;gap:11px}
+.press{--bar-below:1;background:linear-gradient(158deg,#2a221b,#221b14 52%,#1b1510);border:1px solid var(--hair);border-radius:var(--r);padding:13px;display:flex;flex-direction:column;gap:11px}
 /* This row is the one piece of chrome that must never wrap: what it costs the column
  * comes straight off the sheet, measured at 49 px on a phone -- a fifth of the leaf in
  * landscape, because the row's intrinsic minimum is two arrows plus a label plus two
@@ -468,8 +468,15 @@ canvas.proof{width:100%;height:74px;display:block;background:var(--paper);border
  * readout, a flick away, and the sheet itself still pulls when you tap it.
  */
 @media (max-height:620px) and (min-width:700px){
-  main{grid-template-columns:minmax(0,340px) minmax(0,1fr)}
-  .press{grid-column:1;grid-row:1;padding:9px;gap:8px}
+  main{grid-template-columns:minmax(0,1fr) minmax(0,340px)}
+  /* `--bar-below:0` says only that a window this short and this wide *can* stand the lever
+   * beside the paper. Whether this sheet has room beside it is the app's to know -- it has
+   * the sheet's aspect -- and `bedMetrics` reads the property instead of repeating this
+   * media query, so the two cannot disagree. When they did, a 640 x 360 window was given
+   * the beside-bar height budget with the bar still under the sheet, and the pull went off
+   * the bottom of the screen. It cannot be declared on `.barmost` itself: that class is
+   * what reading the property decides, and the two would wait on each other forever. */
+  .press{--bar-below:0;grid-column:1;grid-row:1;padding:9px;gap:8px}
   .ink{grid-column:2;grid-row:1}
   .stick{grid-column:1 / -1;grid-row:2}
   .ink > .why,.hint{display:none}
@@ -489,8 +496,55 @@ canvas.proof{width:100%;height:74px;display:block;background:var(--paper);border
    * before a sheet is wasted. On a screen this short one of the two has to go, and the
    * one that teaches is the one that stays. */
   .gauge{display:none}
+  /* The three declarations the 430 px container query makes for a narrow column, asked
+   * for again here because widening the press column put this bar past 430 px while it is
+   * still the tightest bar in the app: at 434 px the octavo's label -- "forme 1 of 2 -
+   * pages 2, 3, 6, 7, 10, 11, 14, 15" -- needs 477 px to sit beside the verbs, so the row
+   * wrapped and the second line took 49 px off the sheet, more than the lever was ever
+   * worth. The two lists are the same decision for two different measurements of "tight",
+   * and neither container can see the other; change one and look at the other.
+   *
+   * All of `min-width:0`, `overflow:hidden` and the basis matter: `nowrap` on its own makes
+   * the label unshrinkable -- a run of text with no break opportunity is its own min-content
+   * -- which is what wrapped the row in the first place. */
+  .pressbar .grow{display:none}
+  .pager{flex:1 1 0;min-width:0}
+  /* Shrinkable, not stretchable: `flex:1 1 0` on the label pulls the two arrows to the far
+   * ends of a wide bar, which is how they stopped looking like the label's arrows. A tight
+   * row still shrinks it, because basis `auto` with shrink 1 gives way before a wrap. */
+  .pagelabel{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .actions{position:sticky;bottom:6px;z-index:3}
   .actions .pull{min-height:46px;box-shadow:0 10px 24px -8px #000,0 1px 0 rgba(255,255,255,.35) inset}
+  /* The bar moves off the bottom of the bench and on to the bench itself.
+   *
+   * Every pixel under the paper in this window is a pixel off the sheet, and the bar was
+   * spending 56 of them -- 46 of target, 6 of stand-off, 4 of air -- beside a bed that was
+   * 190 px wider than the paper on it. So when the paper is the tall way round the app
+   * adds `barmost` (see `bedMetrics`) and the lever stands in the wood beside the sheet,
+   * where a printer's pull is anyway: the sheet gains the whole height the bar was
+   * charging it, and the bar stays put at the bottom of the screen where the thumb is.
+   *
+   * The press column also takes the larger share of the window here. It used to be 340 px
+   * against the bench's 490, which suited a bar under the paper -- but that left the
+   * paper height-bound in a column with room to spare, and the bench wider than a slider
+   * track ever needs.
+   */
+  .press.barmost{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,190px);
+    grid-template-areas:"bar bar" "slip slip" "bed pull" "foot foot"}
+  .press.barmost .pressbar{grid-area:bar}
+  .press.barmost .slip{grid-area:slip}
+  .press.barmost .bed{grid-area:bed}
+  .press.barmost .readout{grid-area:foot}
+  /* `align-self:end` because a stretched grid cell cannot stick: it already fills the row,
+   * so there is nothing for `bottom` to move. The box has to be its own height to be
+   * pushed up off the bottom of the screen. */
+  .press.barmost .actions{grid-area:pull;align-self:end}
+  .press.barmost .actions .pull{flex:none;width:100%}
+  /* The plate at the foot of the bed is the invitation to the glass. Given only a `left`
+   * it takes whatever width its sentence wants, and here the bed is 236 px against a
+   * sentence of about 230: it ran out over the lever standing beside the sheet. Pinned to
+   * both edges it keeps the wood it is standing on and takes the second line itself. */
+  .press.barmost .bednote{right:14px}
 }
 /* The galley is the same setting without the ink, so on a short screen one picture of
  * the type is worth more than two -- and the narrower a window is, the sooner it returns.

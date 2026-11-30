@@ -333,7 +333,12 @@ async function checkFrame(page, viewport) {
   const invite = await page.evaluate(() => {
     const el = document.getElementById('bednote');
     const b = el.getBoundingClientRect();
-    return { text: el.textContent, h: Math.round(b.height), inBed: b.bottom <= document.querySelector('.bed').getBoundingClientRect().bottom + 1 };
+    const bed = document.querySelector('.bed').getBoundingClientRect();
+    return { text: el.textContent, h: Math.round(b.height),
+      // The plate is a chip standing on the bed, so the bed is its boundary on every side
+      // that matters: a plate that ran past the wood landed on the lever beside the paper
+      // on a phone lying on its side, which reads as one control and is two.
+      inBed: b.bottom <= bed.bottom + 1 && b.right <= bed.right + 1 && b.left >= bed.left - 1 };
   });
   check(`${tag}: the bed invites the gesture that finds the glass`, /glass/.test(invite.text) && invite.h >= 12 && invite.inBed,
     `${JSON.stringify(invite)}`);
@@ -353,9 +358,14 @@ async function checkFrame(page, viewport) {
   // at 716 and the bar at 838) -- a stranger met a blank sheet with no visible way to
   // print on it, and had to scroll to find out whether a pull had done anything.
   const fold = l.scrollY + viewport.height;
-  check(`${tag}: the pull is on the same screen as the paper`,
-    l.pull.y1 <= fold + 1 && l.pull.y0 >= l.sheet.y1 - 1,
-    `bar ${Math.round(l.pull.y0)}-${Math.round(l.pull.y1)}, fold at ${Math.round(fold)}`);
+  // What the bar may never do is lie across the paper, so the test is that it is on this
+  // screen and clear of the sheet -- under it, which is where it has always been on a
+  // desktop, or beside it, which is where a phone lying on its side puts it. The claim is
+  // "you can see the lever from the paper", not "the lever is underneath".
+  const clear = l.pull.y0 >= l.sheet.y1 - 1
+    || l.pull.x1 <= l.sheet.x0 + 1 || l.pull.x0 >= l.sheet.x1 - 1;
+  check(`${tag}: the pull is on the same screen as the paper`, l.pull.y1 <= fold + 1 && clear,
+    `bar ${Math.round(l.pull.y0)}-${Math.round(l.pull.y1)} clear of the sheet ${clear}, fold at ${Math.round(fold)}`);
   // The proof is what a fresh shop is measured by now. The claim used to be a still
   // life -- balls equal to slate, nothing wanting -- and the shop no longer stands still
   // before the first look. What replaces it is the claim that actually matters to a
@@ -1624,6 +1634,29 @@ async function checkCockpit(page, viewport) {
     `bar ${Math.round(l.pull.y0)}-${Math.round(l.pull.y1)} in ${fold} px of height`);
   check(`${tag}: and it never lies across the sheet`, !overlaps(l.pull, l.sheet),
     `bar top ${Math.round(l.pull.y0)}, paper bottom ${Math.round(l.sheet.y1)}`);
+  // The paper is what a reader came to look at, and every row of chrome in this column is
+  // paid for out of its height -- including the lever that pulls, which in a window short
+  // enough to pin it to the bottom of the screen is the dearest row of the lot. It nearly
+  // went the other way too: the decision to stand the lever beside the sheet fired in a
+  // window whose stylesheet had not moved it, the paper took the room the bar was still
+  // sitting in, and it ran off the bottom of the screen.
+  check(`${tag}: the whole sheet is on the first screen`, l.sheet.y0 >= 0 && l.sheet.y1 <= fold + 1,
+    `paper ${Math.round(l.sheet.y0)}-${Math.round(l.sheet.y1)} in ${fold} px`);
+  /* Where the lever stands is decided twice, and has to be one truth: the stylesheet says
+   * whether a window is short and wide enough to have it beside the paper (`--bar-below`),
+   * the app says whether this sheet leaves room beside it (`.barmost`). `bedMetrics` reads
+   * the property instead of repeating the media query; this is the assertion that they
+   * still agree, which is the thing that broke first. */
+  const lever = await page.evaluate(() => {
+    const press = document.querySelector('.press');
+    const g = window.handpress.geom();
+    return { aside: press.classList.contains('barmost'),
+      allowed: getComputedStyle(press).getPropertyValue('--bar-below').trim() === '0',
+      tall: g.pageH > g.pageW, madeUp: window.handpress.sheet().makeUp !== 'leaf' };
+  });
+  check(`${tag}: the lever beside the sheet is the layout the stylesheet offered`,
+    lever.aside === (lever.allowed && lever.tall && !lever.madeUp),
+    `beside=${lever.aside} stylesheet=${lever.allowed} tall=${lever.tall} madeUp=${lever.madeUp}`);
   const ink = l.panels.find((p) => p.id === '.ink');
   check(`${tag}: the bench sits beside the sheet, not under it`, ink.y0 < l.sheet.y1,
     `ink top ${Math.round(ink.y0)}, paper bottom ${Math.round(l.sheet.y1)}`);
