@@ -722,8 +722,17 @@ async function checkPull(page, viewport) {
   // because the lines are anti-aliased into grey before they are ever black. The mean and
   // the fraction of the sheet that is no longer paper are claims about the print at any
   // scale; a fixed blackness threshold is a claim about the rasteriser.
+  //
+  // The floor on the mean is deliberately low and deliberately not "what the last fount
+  // did". A sheet of this paper moves under 1 luma between repaints, so any drop of a few
+  // is ink; how large the drop is belongs to the face -- the even, screen-cut serif this
+  // page was set in took the mean down 20, EB Garamond takes it down 15, because a
+  // garalde puts down less black per page and is the better book for it. That number is a
+  // fact about the fount and not a property of the press, so it is not what is asserted.
+  // What is asserted is that ten per cent of the sheet stopped being paper, and the
+  // checks after this one are the ones that ask whether the ink that landed is black.
   check(`${tag}: pulling puts ink on the sheet`,
-    after.mean < before.mean - 20 && inkedOf(after) > inkedOf(before) + 0.02,
+    after.mean < before.mean - 8 && inkedOf(after) > inkedOf(before) + 0.02,
     `mean ${before.mean.toFixed(0)} to ${after.mean.toFixed(0)}, ${(inkedOf(after) * 100).toFixed(1)}% of it inked`);
   check(`${tag}: the sheet says what happened, in words`,
     l1.verdict !== l0.verdict && /clean pull|short ink|foul|pale|set-off/i.test(l1.verdict), l1.verdict.slice(0, 60));
@@ -808,6 +817,15 @@ async function checkInk(page, viewport) {
  * forme costs more ink -- which is the one consequence of imposition a printer would
  * feel in the hand.
  */
+/**
+ * The shortest work that can carry every claim in `checkImpose`.
+ *
+ * Seventeen folios is two full quarto sheets and one page of a third -- so the copy runs
+ * into a new gathering -- and it is also enough to fill an octavo's first forme, whose
+ * eighth cell is folio 15.
+ */
+const BOOK_PAGES = 17;
+
 async function checkImpose(page, viewport) {
   const tag = viewport.name;
   const sheetPlan = () => page.evaluate(() => window.handpress.sheet());
@@ -818,11 +836,17 @@ async function checkImpose(page, viewport) {
   // A made-up chase holds more copy than the default excerpt, and a press given two pages
   // of an octavo's sixteen prints fourteen cells of blank paper. That is the press
   // behaving correctly -- but it would make every claim below about the *sheet* a claim
-  // about emptiness. So these checks run on the press's own notes, which run to nine
-  // folios, doubled to seventeen: enough to fill one sheet, and then a sheet, and then a
-  // page of a third -- which is the copy that makes the multi-sheet claims at the end
-  // possible as well as the single-sheet ones here. The notes go in through the chip,
-  // because that is what a visitor presses, and the original copy comes back at the end.
+  // about emptiness. So these checks run on the press's own notes, repeated until the
+  // work is a book: at least seventeen folios, which is the shortest copy that both
+  // fills an octavo's chase and runs into a third gathering.
+  //
+  // How many pages a length of copy runs to is a property of the fount's metrics, which
+  // are not this file's business -- so the copy is repeated until the count is true
+  // rather than assumed to be one, and the count itself is checked below. A version of
+  // this file that hardcoded "doubled notes run to seventeen" went red the week the
+  // sheet changed face, which is a change-detector test saying nothing about the press.
+  // The notes go in through the chip, because that is what a visitor presses, and the
+  // original copy comes back at the end.
   const firstCopy = await page.evaluate(() => {
     const text = document.getElementById('copy').value;
     [...document.querySelectorAll('#presets button')].find((b) => b.textContent.includes('A printer')).click();
@@ -830,10 +854,16 @@ async function checkImpose(page, viewport) {
   });
   await page.waitForTimeout(250);
   const notes = await page.evaluate(() => document.getElementById('copy').value);
-  await page.evaluate((text) => window.handpress.set({ text: `${text}
-
-${text}` }), notes);
-  await page.waitForTimeout(300);
+  let bookPages = 0;
+  let repeated = notes;
+  for (let n = 0; n < 12 && bookPages < BOOK_PAGES; n++) {
+    await page.evaluate((text) => window.handpress.set({ text }), repeated);
+    await page.waitForTimeout(300);
+    bookPages = await page.evaluate(() => window.handpress.sheet().book);
+    repeated = `${repeated}\n\n${notes}`;
+  }
+  check(`${tag}: the copy these checks print on is long enough to be a book`,
+    bookPages >= BOOK_PAGES, `${bookPages} pages, wanted ${BOOK_PAGES}`);
 
   /**
    * Turn leaves until the reader stands on face `to` (0-based), and wait for the bed to
@@ -1160,11 +1190,15 @@ ${text}` }), notes);
   await page.waitForTimeout(250);
   const nextQuire = await page.evaluate(layout);
   const moved = await sheetPlan();
+  // The forme pattern comes from the first sheet, which the press has already told us:
+  // the second gathering is that same arrangement with a sheet's worth of folios added.
+  const nextFolios = q.plan[0].map((x) => x.number + 8).sort((a, b) => a - b).join(', ');
   check(`${tag}: one more arrow starts the next quire, carrying the next eight folios`,
-    /sheet 2 of 3 . forme 1 of 2 . pages 10, 11, 14, 15/.test(nextQuire.label), nextQuire.label);
+    new RegExp(`sheet 2 of ${quires} . forme 1 of 2 . pages ${nextFolios}`).test(nextQuire.label), nextQuire.label);
   const second = moved.plan.map((side) => side.map((x) => x.number).sort((a, b) => a - b).join(','));
+  const movedOn = q.plan.map((side) => side.map((x) => x.number + 8).sort((a, b) => a - b).join(','));
   check(`${tag}: the second sheet is the first sheet's fold with every folio moved on by eight`,
-    second[0] === '10,11,14,15' && second[1] === '9,12,13,16', second.join(' | '));
+    second.join(' | ') === movedOn.join(' | '), `${second.join(' | ')} against ${movedOn.join(' | ')}`);
   check(`${tag}: and a quire nobody has printed cannot be folded`,
     (await foldState()).disabled === true && moved.printed.every((f) => f === null),
     JSON.stringify(moved.printed));
@@ -1194,7 +1228,7 @@ ${text}` }), notes);
   await page.click('#prevPage');
   await page.waitForTimeout(150);
   check(`${tag}: an unprinted forme has nothing to measure, so the readout is dashes`,
-    /sheet 2 of 3 . forme 2 of 2/.test(unprinted.label) && unprinted.landed === '\u2014',
+    new RegExp(`sheet 2 of ${quires} . forme 2 of 2`).test(unprinted.label) && unprinted.landed === '\u2014',
     `${unprinted.label} | ${unprinted.landed}`);
   await page.evaluate(() => window.handpress.pull());
   await page.waitForTimeout(700);
@@ -1256,12 +1290,15 @@ ${text}` }), notes);
   await page.click('#fold');
   await page.waitForTimeout(250);
 
-  // The last sheet of a work is the awkward one. Two arrows, no pulling needed, and the
-  // note has to own up to the seven cells that will print nothing.
-  await page.click('#nextPage');
-  await page.waitForTimeout(180);
-  await page.click('#nextPage');
-  await page.waitForTimeout(180);
+  // The last sheet of a work is the awkward one. No pulling needed, and the note has to
+  // own up to the cells that will print nothing. Walk to the end rather than pressing a
+  // number of arrows: how many are left depends on how far the copy ran, and the copy is
+  // set in a fount whose metrics are its own.
+  for (let guard = 0; guard < 12; guard++) {
+    if (await page.evaluate(() => document.getElementById('nextPage').disabled)) break;
+    await page.click('#nextPage');
+    await page.waitForTimeout(180);
+  }
   const tail = await page.evaluate(() => document.getElementById('makeUpNote').textContent);
   check(`${tag}: the last sheet names the folios it carries, and the blanks with it`,
     tail.includes(lastFolio === pages ? `carries page ${pages}, and the other ${word(lastBlanks)} of it print`
@@ -1380,13 +1417,28 @@ async function checkCockpit(page, viewport) {
 }
 
 async function checkLeading(page, viewport) {
-  const before = await page.evaluate(() => document.getElementById('pageLabel').textContent);
+  // Leading is an addition in points, so more of it has to cost the work leaves.
+  //
+  // Two things here were wrong at once, and both are the same mistake: the claim was
+  // made against a two-page excerpt, which can absorb nine points of lead inside its
+  // second page and change nothing, and it was read off the label under the bed, which
+  // counts the formes of the sheet rather than the folios of the work. So the copy is
+  // the press's own notes -- long enough that leading cannot hide -- and the count is
+  // the work's own page count. How long the notes run to is the fount's business, not
+  // this file's: the claim is only that more lead cannot make the work shorter.
+  const found = await page.evaluate(() => {
+    const text = document.getElementById('copy').value;
+    [...document.querySelectorAll('#presets button')].find((b) => b.textContent.includes('A printer')).click();
+    return text;
+  });
+  await page.waitForTimeout(300);
+  const before = await page.evaluate(() => window.handpress.sheet().book);
   await page.evaluate(() => window.handpress.set({ lead: 9 }));
   await page.waitForTimeout(300);
-  const after = await page.evaluate(() => document.getElementById('pageLabel').textContent);
-  check(`${viewport.name}: more leading means more leaves`,
-    Number(after.match(/of (\d+)/)[1]) > Number(before.match(/of (\d+)/)[1]), `${before} -> ${after}`);
-  await page.evaluate(() => window.handpress.set({ lead: 2 }));
+  const after = await page.evaluate(() => window.handpress.sheet().book);
+  check(`${viewport.name}: more leading means more leaves`, after > before,
+    `${before} pages of the work -> ${after} on nine-point lead`);
+  await page.evaluate((patch) => window.handpress.set(patch), { lead: 2, text: found });
   await page.waitForTimeout(250);
 }
 
