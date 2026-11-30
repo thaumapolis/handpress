@@ -319,6 +319,16 @@ async function checkFrame(page, viewport) {
       : ticket !== null && ticket.text.toLowerCase().includes('proof')
         && ticket.y0 >= 0 && ticket.y1 <= l.scrollY + viewport.height && ticket.y1 < l.sheet.y0,
     ticket === null ? 'no note on the bed' : `"${ticket.text.slice(0, 44)}"`);
+  // The glass is the only place a fault can be seen rather than read about, and on a phone
+  // nothing hovers, so the invitation has to be on the first screen and on the bed itself
+  // rather than in a line that moves the paper when it changes.
+  const invite = await page.evaluate(() => {
+    const el = document.getElementById('bednote');
+    const b = el.getBoundingClientRect();
+    return { text: el.textContent, h: Math.round(b.height), inBed: b.bottom <= document.querySelector('.bed').getBoundingClientRect().bottom + 1 };
+  });
+  check(`${tag}: the bed invites the gesture that finds the glass`, /glass/.test(invite.text) && invite.h >= 12 && invite.inBed,
+    `${JSON.stringify(invite)}`);
   const boards = await page.evaluate(() => getComputedStyle(document.querySelector('.bed')).backgroundImage);
   check(`${tag}: the bed is a drawn board, not a flat panel`, boards.startsWith('url("data:image/png'),
     boards.slice(0, 22));
@@ -1316,6 +1326,90 @@ async function checkImpose(page, viewport) {
 }
 
 
+/*
+ * The glass: the one place the sheet is shown at the size the press laid it.
+ *
+ * The claims worth making are not "a picture got bigger". They are that the pixels under the
+ * glass are the sheet's own ink; that the magnification on the plate is the ratio the bed is
+ * already shrinking by rather than a number somebody chose; that a gesture which exists to
+ * look does not spend a sheet of paper, while a tap still does; and that none of it moves
+ * the paper while a reader is looking at it -- a sheet that resizes under the glass is the
+ * bug this file was made to keep, and it happened here once, through a longer line of text.
+ *
+ * The pointer is driven with synthetic events rather than a real mouse so that the same
+ * assertions run on Firefox as on Chromium: what is under test is what the app does with a
+ * pointer, not what each browser chooses to synthesise. The one property that *is* the
+ * browser's -- that a horizontal drag stays ours while a vertical one belongs to the page --
+ * is guarded where it is declared, on `touch-action`, because a `manipulation` there made
+ * Chromium claim the sweep and cancel it (observed through CDP touch events, both aspects).
+ *
+ * It runs on a page of its own. Looking through a glass takes two sheets of paper to do,
+ * and the sheets a press has spent are the input to the checks that come after it: set-off
+ * in particular is ink off the sheet underneath, and two extra pulls between the shop and
+ * that pair took the ghost below the point where the line under the bed was still naming it
+ * -- which is the failure `and the ghost the line names is on the sheet as well` exists to
+ * catch, raised against a fixture rather than against the press.
+ */
+async function checkGlass(page, viewport) {
+  const tag = viewport.name;
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForFunction(() => !window.handpress.busy());
+  await page.waitForTimeout(150);
+  const boxBefore = await page.locator('#sheet').boundingBox();
+  const pullsBefore = await page.evaluate(() => window.handpress.counters.pull);
+
+  const gesture = (steps) => page.evaluate((moves) => {
+    const el = document.getElementById('sheet');
+    const b = el.getBoundingClientRect();
+    const fire = (type, fx, fy) => el.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', buttons: 1,
+      clientX: b.left + b.width * fx, clientY: b.top + b.height * fy,
+    }));
+    for (const [type, fx, fy] of moves) fire(type, fx, fy);
+    return true;
+  }, steps);
+
+  // A sweep: down at one letter, along to another, up, and the click that follows the up.
+  await gesture([['pointerdown', 0.42, 0.28], ['pointermove', 0.47, 0.31], ['pointermove', 0.52, 0.34], ['pointerup', 0.52, 0.34]]);
+  await page.evaluate(() => document.getElementById('sheet').dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  await page.waitForTimeout(200);
+  const g = await page.evaluate(() => window.handpress.glass());
+  const pullsDuring = await page.evaluate(() => window.handpress.counters.pull);
+  check(`${tag}: sweeping across the sheet raises the glass`, g.shown === true, JSON.stringify(g));
+  check(`${tag}: a sweep looks and does not print`, pullsDuring === pullsBefore,
+    `pulls ${pullsBefore} -> ${pullsDuring}`);
+  check(`${tag}: the plate states the glass as the bed's own shrink`,
+    g.plate.startsWith(`${g.mag.toFixed(1)}\u00d7`), g.plate);
+
+  const ink = await page.evaluate(canvasStats, 'glassCanvas');
+  // A page of twelve-point type seen at one sample to a pixel is mostly paper and about an
+  // eighth ink: measured 11.5% of the field below 110 luma, over a mean of 249. So the
+  // claim has to be two-sided -- a glass showing the wrong canvas, or the bed behind the
+  // paper, fails one half or the other, and a threshold on the mean alone would call a
+  // page of type too pale and a swatch of woodwork ink enough.
+  check(`${tag}: the glass holds the sheet's own ink`, ink.dark > 0.02 && ink.mean > 180,
+    `dark ${(ink.dark * 100).toFixed(1)}% of it, mean ${ink.mean.toFixed(0)}`);
+  check(`${tag}: and it is drawn square`, ink.w === ink.h && ink.w >= 64, `${ink.w}x${ink.h}`);
+
+  const boxAfter = await page.locator('#sheet').boundingBox();
+  check(`${tag}: the paper did not move under the glass`,
+    Math.abs(boxAfter.x - boxBefore.x) < 0.5 && Math.abs(boxAfter.y - boxBefore.y) < 0.5,
+    `${boxBefore.x},${boxBefore.y} -> ${boxAfter.x},${boxAfter.y}`);
+  const action = await page.evaluate(() => getComputedStyle(document.getElementById('sheet')).touchAction);
+  check(`${tag}: a drag across the paper stays ours, and a flick down still scrolls`,
+    action === 'pan-y', action);
+
+  // A tap is a different gesture, and it still prints: the sweep's suppression must not
+  // outlive the sweep that earned it.
+  await gesture([['pointerdown', 0.5, 0.86], ['pointerup', 0.5, 0.86]]);
+  await page.evaluate(() => document.getElementById('sheet').dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  await page.waitForFunction(() => !window.handpress.busy());
+  await page.waitForTimeout(250);
+  check(`${tag}: a tap after a sweep still pulls`, await page.evaluate(() => window.handpress.counters.pull) > pullsBefore);
+  check(`${tag}: the plate keeps quiet once the glass has been used`,
+    await page.evaluate(() => document.getElementById('bednote').classList.contains('gone')));
+}
+
 async function checkVerso(page, viewport) {
   const tag = viewport.name;
   await page.evaluate(() => window.handpress.pull());
@@ -1520,6 +1614,12 @@ for (const viewport of VIEWPORTS) {
     check(`${viewport.name}-${name}: painted without console trouble`, problems.length === 0, problems.join(' | '));
     await ctx.close();
   }
+
+  // Its own page, because it spends two sheets. See the note on `checkGlass`.
+  const glass = await openPage(browser, viewport);
+  await checkGlass(glass.page, viewport);
+  check(`${viewport.name}: the glass left its page able to draw`, glass.problems.length === 0, glass.problems.join(' | '));
+  await glass.ctx.close();
 
   const { ctx, page, problems } = await openPage(browser, viewport);
   check(`${viewport.name}: the page runs clean`, problems.length === 0, problems.join(' | '));

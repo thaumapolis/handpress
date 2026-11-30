@@ -28,6 +28,7 @@ import { MAKE_UP, impose, signature } from './impose.js';
 import { cropLeaf, printForme, sheetOf } from './sheet.js';
 import { bookPlan, bindCopy, collate } from './book.js';
 import { bedSurface } from './bench.js';
+import { drawGlass, glassAt } from './glass.js';
 
 const STORE_KEY = 'handpress.v2';
 // What one impression costs the face: the drag of the sheet off a printed forme, plus
@@ -129,6 +130,7 @@ const els = {
   ink: $('ink'), pressure: $('pressure'), damp: $('damp'),
   oInk: $('oInk'), oPressure: $('oPressure'), oDamp: $('oDamp'),
   gauge: $('gauge'), proof: $('proof'), galley: $('galley'), setStat: $('setStat'),
+  glass: $('glass'), glassCanvas: $('glassCanvas'), bednote: $('bednote'),
   sheet: $('sheet'), sheetwrap: document.querySelector('.sheetwrap'), platen: $('platen'), pladim: $('pladim'), bedHint: $('bedHint'), proofNote: $('proofNote'), bed: document.querySelector('.bed'),
   ticket: $('ticket'), pull: $('pull'), flip: $('flip'), fold: $('fold'), prevPage: $('prevPage'), nextPage: $('nextPage'), pageLabel: $('pageLabel'),
   main: document.querySelector('main'),
@@ -164,7 +166,7 @@ let geom = null;
  * The sheet on the bed. A proof leaf lives in `buffers`; a made-up sheet lives in
  * `forms`, one printed forme per side of the paper, either of which can still be blank.
  */
-let view = { item: null, buffers: null, metrics: null, forms: [null, null], formIds: [null, null] };
+let view = { item: null, buffers: null, metrics: null, forms: [null, null], formIds: [null, null], bed: null };
 /** The last thing printed, for set-off onto the next sheet while it is still wet. */
 let lastPrint = null;
 let run = [];
@@ -747,6 +749,67 @@ function blit(canvas, source, srcW, srcH, cssW, cssH) {
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(source, 0, 0, srcW, srcH, 0, 0, w, h);
+  // The glass magnifies *this*: the same canvas, the same shrink. Recorded here rather than
+  // printed again on demand, so what a reader sees through the glass cannot be a different
+  // sheet from the one lying under it.
+  view.bed = { source, srcW, srcH, cssW, cssH };
+}
+
+/*
+ * The glass over the sheet. `glass.js` holds why one print sample per screen pixel is the
+ * magnification and why there is only one; this is the holding of it.
+ *
+ * A mouse asks for the glass by hovering, which costs nothing and is found by accident. A
+ * finger has to be told, and the telling is the plate at the foot of the bed: an invitation
+ * until the glass is first taken up, its readout afterwards. A glass lying ready in the
+ * middle of the paper was tried first and it hides the page it is meant to invite you to.
+ *
+ * And because a sweep across the bed used to be a tap that happened to move, the movement
+ * that lifts the glass also stands the pull down: nobody should be charged a sheet of paper
+ * for looking at one.
+ */
+const GLASS_NOTE = 'drag across the sheet for the glass';
+const glass = { on: false, tried: false, at: null };
+
+function paintGlass() {
+  const bed = view.bed;
+  if (!bed || glass.at === null) return;
+  const at = glassAt({
+    x: glass.at.x, y: glass.at.y, cssW: bed.cssW, cssH: bed.cssH, srcW: bed.srcW, srcH: bed.srcH,
+  });
+  els.glass.style.transform = `translate(${at.css.x}px, ${at.css.y}px)`;
+  drawGlass(els.glassCanvas, bed.source, at, deviceScale());
+  // The plate at the foot of the bed says what the glass is doing. It used to be the line
+  // under the bed, which is in the flow: the readout is longer than a verdict, so it grew a
+  // second line, which shortened the sheet's height budget, which resized the paper under
+  // the glass as it was being dragged (found by a phone probe tapping at a sheet that had
+  // quietly moved out from under the finger). Nothing the glass says may move the paper.
+  els.bednote.textContent = `${at.mag.toFixed(1)}× · 1 screen px = 1 print sample`;
+}
+
+function raiseGlass(x, y, type) {
+  glass.at = { x, y };
+  els.glass.classList.add('on');
+  els.bednote.classList.remove('gone');
+  glass.on = true;
+  // A mouse hovering is already the finished gesture. A finger is not: until it leaves the
+  // paper the browser may still decide the movement was a scroll, and a gesture that got
+  // taken away must not spend the invitation -- one accidental flick down the page would
+  // otherwise teach a visitor that the paper does nothing.
+  if (type !== 'touch') glass.tried = true;
+  paintGlass();
+}
+
+function setGlassDown() {
+  if (!glass.on) return;
+  glass.on = false;
+  glass.at = null;
+  els.glass.classList.remove('on');
+  // A reader who has used the glass does not need telling twice, so the plate goes quiet.
+  // A gesture the browser took away -- a flick down the page that grazed the paper on its
+  // way -- is not using it, and gets the invitation back with its own words.
+  if (glass.tried) els.bednote.classList.add('gone');
+  else els.bednote.textContent = GLASS_NOTE;
 }
 
 // An unprinted sheet is the same paper every time: nothing in the ink model can
@@ -773,6 +836,10 @@ function paintGalley() {
 
 function paintBed() {
   counters.bed++;
+  // The sheet may have changed under the glass -- a new pull, a turned leaf, a resized
+  // window -- so re-cut it from whatever the bed is now showing. Deferred one microtask so
+  // it runs after every return path in here, all of which blit a sheet.
+  queueMicrotask(() => { if (glass.on) paintGlass(); });
   const m = bedMetrics();
   view.metrics = m;
   const folded = reading();
@@ -1139,6 +1206,7 @@ async function pullImpression() {
   const down = motionMs('--platen-down');
   const dwell = motionMs('--platen-dwell');
   const up = motionMs('--platen-up');
+  setGlassDown();
   setPlate('down');
   const started = performance.now();
 
@@ -1758,9 +1826,32 @@ function init() {
   // press, so the turn marks the moment and the tap stands down inside it.
   let swipeAt = 0;
   let drag = null;
-  els.sheet.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; });
-  els.sheet.addEventListener('pointercancel', () => { drag = null; });
+  // The glass, and the bed's opinion of what a drag is. A hover raises it for a mouse; a
+  // finger has to cross 16 px before the sweep counts. Both that rule and the one below --
+  // a sweep is not a tap -- read the same object, so they cannot disagree about whether the
+  // pointer moved. The swipe that turns a leaf keeps its own, larger, threshold.
+  let sweep = null;
+  els.sheet.addEventListener('pointerdown', (e) => {
+    drag = { x: e.clientX, y: e.clientY };
+    sweep = { type: e.pointerType, x: e.clientX, y: e.clientY, moved: false };
+  });
+  els.sheet.addEventListener('pointermove', (e) => {
+    if (sweep !== null && Math.hypot(e.clientX - sweep.x, e.clientY - sweep.y) > 16) sweep.moved = true;
+    // A finger that has not committed to a sweep yet must not cover the sheet: it is still
+    // plausibly heading for a scroll, and the glass would be a curtain over the page.
+    if (e.pointerType !== 'mouse' && (sweep === null || !sweep.moved)) return;
+    const box = els.sheet.getBoundingClientRect();
+    raiseGlass(e.clientX - box.left, e.clientY - box.top, e.pointerType);
+  });
+  els.sheet.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') setGlassDown(); });
+  // A lifted finger leaves the glass where it was put: the reading is what the gesture was
+  // for. A gesture the browser takes away -- a scroll down the page -- puts it down, and
+  // puts the invitation back with it, because nobody ever really made it.
+  els.sheet.addEventListener('pointercancel', () => { drag = null; setGlassDown(); });
   els.sheet.addEventListener('pointerup', (e) => {
+    // A finger only earns the glass when it leaves the paper: until then the browser may
+    // still take the gesture away for a scroll, and a scroll is not somebody using it.
+    if (glass.on) glass.tried = true;
     if (drag === null || !reading()) { drag = null; return; }
     const dx = e.clientX - drag.x;
     const dy = e.clientY - drag.y;
@@ -1771,6 +1862,9 @@ function init() {
   });
   els.sheet.addEventListener('click', (e) => {
     if (performance.now() - swipeAt < 500) return;
+    // Looking is not printing. A sweep big enough to raise the glass is not a tap, and a
+    // sheet of paper is the most expensive thing on this page.
+    if (sweep !== null && sweep.moved) return;
     // The bed means what it shows. While a sheet lies under the platen a tap on it pulls;
     // while the copy is open a leaf is what the bed *is*, so a tap turns it -- the near
     // half of the leaf forwards, the far half back, which is the way a hand does it.
@@ -1950,6 +2044,14 @@ function init() {
     busy: () => opening || pulling,
     async pull() { await pullImpression(); },
     audit: () => view.item ? view.item.report : null,
+    // The glass: whether it is over the paper, whether anybody has ever used it, and what
+    // it magnifies. A check that wants to know if the sheet's own pixels are reachable asks
+    // this rather than reading a transform off an element.
+    glass: () => ({
+      shown: glass.on, used: glass.tried, plate: els.bednote.textContent,
+      mag: view.bed === null ? null : view.bed.srcW / view.bed.cssW,
+      source: view.bed === null ? null : { w: view.bed.srcW, h: view.bed.srcH, cssW: view.bed.cssW },
+    }),
   };
 }
 
