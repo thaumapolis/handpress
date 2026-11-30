@@ -319,6 +319,14 @@ async function checkFrame(page, viewport) {
     slip !== null && slip.y0 >= 0 && slip.y1 <= l.scrollY + viewport.height && slip.y1 < l.sheet.y0
       && /parish clerk/i.test(slip.text) && /3 clean leaves/.test(slip.text) && slip.h <= 40,
     slip === null ? 'no slip on the bench' : `${slip.h} px tall, "${slip.text.slice(0, 40)}"`);
+  /* The row above the bed is chrome, and chrome is paid for by the paper: every line it
+   * grows is a line off the sheet. It used to grow a second one on a phone as soon as the
+   * copy was open, because a wrapping flex row breaks lines on each item's *flex base
+   * size* -- so a 210 px label put the verbs below the arrows whatever their min-width
+   * said. Measured cost: 49 px, which is a third of the leaf on 844 x 390. */
+  const barRow = await page.evaluate(() => Math.round(document.querySelector('.pressbar').getBoundingClientRect().height));
+  check(`${tag}: the row above the bed stays one line, so the paper pays for none of it`,
+    barRow <= 46, `${barRow} px tall`);
   // The glass is the only place a fault can be seen rather than read about, and on a phone
   // nothing hovers, so the invitation has to be on the first screen and on the bed itself
   // rather than in a line that moves the paper when it changes.
@@ -1094,6 +1102,13 @@ async function checkImpose(page, viewport) {
     const r = document.getElementById('sheet').getBoundingClientRect();
     return { w: Math.round(r.width), h: Math.round(r.height) };
   });
+  // The same row, in the state that used to break it: the copy's label is three times the
+  // length of a leaf's, and the fold button is a second verb. The check above reads the
+  // label's `textContent`, which stays whole under an ellipsis -- so together the two say
+  // the row is one line *and* the page still says which sheet it is on.
+  const barRowBook = await page.evaluate(() => Math.round(document.querySelector('.pressbar').getBoundingClientRect().height));
+  check(`${tag}: and opening the book does not put that row on to a second line`,
+    barRowBook <= 46, `${barRowBook} px tall with ${open1.spread ? 'two' : 'one'} pages open`);
   check(`${tag}: the copy is the size of ${open1.spread ? 'two leaves side by side' : 'a leaf'}, never of a sheet`,
     open1.spread ? bookBox.w > bookBox.h && bookBox.w < bookBox.h * 2.2 : bookBox.h > bookBox.w,
     `${bookBox.w}x${bookBox.h}`);

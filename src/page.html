@@ -123,7 +123,30 @@ main{display:grid;gap:14px;align-items:start;grid-template-columns:minmax(0,1fr)
 
 /* the press */
 .press{background:linear-gradient(158deg,#2a221b,#221b14 52%,#1b1510);border:1px solid var(--hair);border-radius:var(--r);padding:13px;display:flex;flex-direction:column;gap:11px}
-.pressbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+/* This row is the one piece of chrome that must never wrap: what it costs the column
+ * comes straight off the sheet, measured at 49 px on a phone -- a fifth of the leaf in
+ * landscape, because the row's intrinsic minimum is two arrows plus a label plus two
+ * verbs, which is wider than either phone column (342 px portrait, 320 px beside the
+ * bench). So the label is the part that gives: it loses characters before the row loses
+ * a line, and every fact the label states is repeated by the line under the bed.
+ *
+ * A container query rather than a media query, because the width that decides the wrap is
+ * the column's, not the window's: a phone on its side is 844 px wide and gives the press
+ * 320 px of it. */
+.pressbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;container-type:inline-size}
+@container (max-width:430px){
+  .pressbar{gap:7px}
+  .pressbar .ghost{padding:0 8px;font-size:12.5px}
+  /* Basis 0, not just min-width 0: line breaking in a wrapping flex row decides on each
+   * item's *flex base size*, before any min-width clamp, so a 210 px label on a 342 px
+   * row put the verbs on a second line whatever the minimum said. */
+  .pager{flex:1 1 0;min-width:0}
+  .pressbar .grow{display:none}
+  /* Truncation is a rendering choice only: `textContent` keeps the whole label, so the
+   * tooltip, a screen reader and the checks all still see it. */
+  .pagelabel{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+
 .pager{display:flex;align-items:center;gap:6px}
 .pager button,.ghost{background:var(--panel-2);color:var(--cream);border:1px solid var(--hair);border-radius:7px;
   min-width:40px;min-height:40px;font:14px var(--ui);cursor:pointer}
@@ -309,6 +332,10 @@ canvas.sheet{background:var(--paper);border-radius:2px;
  * remark about the last sheet outranks the ask rather than stacking under it. */
 .slip{margin:0 0 3px;padding:3px 9px 4px}
 .sliprow{gap:7px}
+/* A remark about a refused sheet is a long sentence, and three lines of it is 38 px off a
+ * leaf that is 184 px tall here. Two lines and an ellipsis is the visible choice; the
+ * element keeps the whole sentence, so `role=status` still reads it in full. */
+.slipnote.show{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 /* And everything else in a short window gives the paper what it can: the page's gutters,
  * the panel's padding and the header's under-edge, none of which is the thing anybody came
  * to look at. Measured at 844 x 390, this buys back 21 px -- more than the commission line
