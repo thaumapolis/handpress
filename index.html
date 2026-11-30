@@ -164,6 +164,15 @@ main{display:grid;gap:14px;align-items:start;grid-template-columns:minmax(0,1fr)
 /* The wood around the paper is a frame, not a margin to be spent: 36 px of it bought the
  * commission slip back after the slip had taken the same height off the leaf. 10 and 12
  * still read as a bed the paper lies on rather than as a border. */
+/* The board is lit from the same upper left that shades the bite on the back of a sheet
+ * and the hairline along its top edge. A bed of wood with no light in it reads as a dark
+ * panel with a picture pasted on; a throw across the near quarter and a fall into the
+ * far corners reads as a board you are working at. Under the paper, never over it: this is
+ * the first child of the bed, and every sibling after it paints on top. */
+.bedlight{position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+  background:
+    radial-gradient(105% 75% at 16% 4%, rgba(255,214,153,.075), rgba(255,214,153,0) 58%),
+    radial-gradient(125% 105% at 50% 48%, rgba(0,0,0,0) 55%, rgba(0,0,0,.45) 100%)}
 .bed{position:relative;display:flex;justify-content:center;padding:10px 8px 12px;
   background-color:#241c14;background-size:cover;background-position:center;
   border-radius:8px;border:1px solid #382e22;overflow:hidden}
@@ -551,6 +560,7 @@ footer a{color:var(--brass)}
       </div>
     </div>
     <div class="bed">
+      <i class="bedlight" aria-hidden="true"></i>
       <div class="sheetwrap">
         <canvas class="sheet" id="sheet" tabindex="0" role="img"
           aria-label="The sheet on the press bed. Activate to pull an impression. The arrow keys move the glass over it; Escape lays the glass down."></canvas>
