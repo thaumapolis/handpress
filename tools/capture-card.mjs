@@ -9,6 +9,7 @@
  *   node tools/capture-card.mjs quires     # docs/shot-quires.png -- the next sheet of the book
  *   node tools/capture-card.mjs copy       # docs/shot-copy.png -- the copy, read across a gathering
  *   node tools/capture-card.mjs wants      # docs/shot-wants.png -- a folio nobody has pulled
+   node tools/capture-card.mjs glass      # docs/shot-glass.png -- the linen tester over a short sheet
  *
  * Every state goes in through the app's own hook, in the same numbers the browser check
  * uses, so a picture is a fact about the code and not about when somebody pressed a
@@ -74,6 +75,12 @@ const POSES = {
   // after the whole thing -- so the figure asks the stylesheet how long the phase is and
   // parks the animation there, which is the same frame every time.
   plate: { out: 'docs/shot-plate.png', width: 1000, height: 760, plate: 0.52, recipe: { ink: 0.62, pressure: 0.7, damp: 0.4, size: 18, lead: 4 } },
+  // The glass over the sheet it is for. The bed has to average 2.8 print samples into each
+  // screen pixel at this size, so out there a page set short of ink looks merely faint;
+  // under the lens, where one pixel is one sample, the thin strokes are visibly broken out
+  // of the letters. This is the one place the app lets a reader check the words under the
+  // paper against the paper, so it is the figure that belongs in the README.
+  glass: { out: 'docs/shot-glass.png', width: 1120, height: 780, recipe: { ink: 0.12, pressure: 0.45, damp: 0.2, size: 14, lead: 3 }, glass: [0.52, 0.3] },
   quires: { out: 'docs/shot-quires.png', width: 1280, height: 800, chip: 'A printer', copy: 2, makeUp: 'quarto', formes: 2, step: 1, again: 1, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
 };
 
@@ -242,8 +249,25 @@ if (pose.plate !== undefined) {
   }, pose.plate);
   await page.waitForTimeout(120);
 }
+if (pose.glass) {
+  // A pointer instrument has to be posed with a pointer. Synthetic events rather than
+  // `page.mouse`, for the reason given in `tools/browser-check.mjs`: the figure is about
+  // what the app does with a pointer, and it has to come out the same on Firefox.
+  await page.evaluate(([fx, fy]) => {
+    const el = document.getElementById('sheet');
+    const b = el.getBoundingClientRect();
+    const fire = (type, gx, gy) => el.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', buttons: 1,
+      clientX: b.left + b.width * gx, clientY: b.top + b.height * gy,
+    }));
+    fire('pointerdown', fx - 0.04, fy - 0.02);
+    fire('pointermove', fx, fy);
+  }, pose.glass);
+  await page.waitForTimeout(150);
+}
 
 const saidLine = await page.evaluate(() => document.getElementById('bedHint').textContent);
+const saidPlate = await page.evaluate(() => document.getElementById('bednote').textContent);
 // The stick's note is printed beside the picture because the README quotes it. A caption
 // that copies a sentence off a screenshot goes stale the week the copy changes length,
 // which is the week the fount changes; this costs one line and makes the caption check.
@@ -255,4 +279,5 @@ await browser.close();
 if (problems.length > 0) throw new Error(`the page did not run clean: ${problems.join(' | ')}`);
 
 console.log(`wrote ${pose.out} ${pose.width}x${pose.height} on ${engineName}: ${saidLine}`);
+if (pose.glass !== undefined) console.log(`  the plate says: ${saidPlate}`);
 if (pose.makeUp !== undefined) console.log(`  the stick says: ${saidChase}`);
