@@ -1408,6 +1408,23 @@ async function checkGlass(page, viewport) {
   check(`${tag}: a tap after a sweep still pulls`, await page.evaluate(() => window.handpress.counters.pull) > pullsBefore);
   check(`${tag}: the plate keeps quiet once the glass has been used`,
     await page.evaluate(() => document.getElementById('bednote').classList.contains('gone')));
+
+  // The same instrument, without a pointer. A look that only one kind of hand can take is
+  // half a feature, and nothing else on this page works that way.
+  const pullsBeforeKeys = await page.evaluate(() => window.handpress.counters.pull);
+  await page.focus('#sheet');
+  await page.keyboard.press('Escape');
+  check(`${tag}: Escape lays the glass down`, await page.evaluate(() => window.handpress.glass().shown) === false);
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowDown');
+  await page.waitForTimeout(150);
+  const byKeys = await page.evaluate(() => window.handpress.glass());
+  check(`${tag}: the arrow keys bring the glass up and walk it`, byKeys.shown === true, JSON.stringify(byKeys));
+  const keysInk = await page.evaluate(canvasStats, 'glassCanvas');
+  check(`${tag}: and what they carry is still the sheet`, keysInk.dark > 0.005 && keysInk.mean > 180,
+    `dark ${(keysInk.dark * 100).toFixed(1)}% mean ${keysInk.mean.toFixed(0)}`);
+  check(`${tag}: walking the glass spends no sheet`,
+    await page.evaluate(() => window.handpress.counters.pull) === pullsBeforeKeys);
 }
 
 async function checkVerso(page, viewport) {

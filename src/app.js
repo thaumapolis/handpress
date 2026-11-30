@@ -1876,7 +1876,20 @@ function init() {
     pullImpression();
   });
   els.sheet.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pullImpression(); }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pullImpression(); return; }
+    // The glass is an instrument you point at a letter, and a pointer is not the only way
+    // to do that: the arrows bring it up over the middle of the paper and walk it about,
+    // and Escape lays it down. Without this the closest look at a fault is available to
+    // exactly one kind of hand.
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (view.bed === null) return;
+    if (step) {
+      e.preventDefault();
+      const here = glass.at ?? { x: view.bed.cssW / 2, y: view.bed.cssH / 2 };
+      raiseGlass(here.x + step[0] * 24, here.y + step[1] * 24, 'key');
+      return;
+    }
+    if (e.key === 'Escape') setGlassDown();
   });
   els.flip.addEventListener('click', () => {
     if (!view.buffers) return;
