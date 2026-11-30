@@ -244,6 +244,10 @@ if (pose.plate !== undefined) {
 }
 
 const saidLine = await page.evaluate(() => document.getElementById('bedHint').textContent);
+// The stick's note is printed beside the picture because the README quotes it. A caption
+// that copies a sentence off a screenshot goes stale the week the copy changes length,
+// which is the week the fount changes; this costs one line and makes the caption check.
+const saidChase = await page.evaluate(() => document.getElementById('makeUpNote').textContent);
 const out = path.join(root, pose.out);
 mkdirSync(path.dirname(out), { recursive: true });
 await page.screenshot({ path: out });
@@ -251,3 +255,4 @@ await browser.close();
 if (problems.length > 0) throw new Error(`the page did not run clean: ${problems.join(' | ')}`);
 
 console.log(`wrote ${pose.out} ${pose.width}x${pose.height} on ${engineName}: ${saidLine}`);
+if (pose.makeUp !== undefined) console.log(`  the stick says: ${saidChase}`);
