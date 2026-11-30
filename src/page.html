@@ -140,8 +140,18 @@ canvas.sheet{background:var(--paper);border-radius:2px;
   inset -18px 0 22px -18px rgba(41,29,16,.55),
   -3px 1px 0 -1px #f3ebda,-6px 2px 0 -2px #e6dcc5,-9px 4px 0 -3px #d0c4aa,
   4px 9px 12px -8px rgba(0,0,0,.6),15px 28px 44px -18px rgba(0,0,0,.85)}
+/* The platen, seen as the bed rolls under it. What the eye gets is not a sheen--it is
+   the sheet going into shadow and a hard edge travelling across the paper. So the region
+   the platen has already covered sits darker (the iron overhead between the paper and the
+   window), and the leading edge is a dark rule with one pixel of brass where the iron
+   catches the light. The edge is held in pixels off the right-hand side rather than in
+   percentages, because the box's own width is what the animation drives: a percentage
+   gradient would stretch its edge into whatever width it happened to have reached, which
+   is why the first version of this looked like a lens flare rather than a plate. */
 .platen{position:absolute;inset:-4px -4px -4px auto;width:0;pointer-events:none;opacity:0;border-radius:3px;
-  background:linear-gradient(90deg,rgba(0,0,0,0) 0%,rgba(60,48,34,.55) 35%,rgba(226,171,82,.20) 50%,rgba(60,48,34,.55) 65%,rgba(0,0,0,0) 100%)}
+  background:linear-gradient(to right,rgba(20,14,9,.11) 0,rgba(20,14,9,.15) calc(100% - 30px),
+    rgba(12,8,5,.36) calc(100% - 4px),rgba(9,6,4,.55) calc(100% - 2px),
+    rgba(238,196,116,.8) calc(100% - 1px),rgba(20,14,9,0) 100%)}
 .pull.platen{opacity:1;animation:sweep 460ms cubic-bezier(.4,0,.25,1)}
 @keyframes sweep{from{width:0;opacity:1}to{width:calc(100% + 8px);opacity:1}}
 .pull.platen{width:auto;right:auto}
