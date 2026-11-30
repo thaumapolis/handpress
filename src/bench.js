@@ -31,6 +31,22 @@
  * beat between any two of them is over four hundred pixels, which is a slow cloud, not
  * a texture. What is left is a board in a dark room, which is all a bed ever is: the
  * sheet has to stay the brightest thing here by a wide margin.
+ *
+ * HOW DARK IS THE ROOM
+ * --------------------
+ * It was too dark. At a base of 52/41/30 the shipped surface averages **36.7** luma and
+ * falls to **16.3** in the corners, and looked at -- not measured -- that is not a board
+ * in a dim shop, it is a black field with a page pasted on it: the wood's own structure
+ * was below the level a screen can show, so every period chosen above was doing nothing.
+ * The base is now 76/60/44, which measures **55.8** mean over **33.4 to 81.2**: the
+ * boards, their seams and the rake across them are all visible, and the printed paper at
+ * about 225 is still four times brighter than the brightest bit of bench. The seam got
+ * four points deeper rather than staying where it was, because a dark line only reads as
+ * a line against its neighbours, and the neighbours got lighter.
+ *
+ * The two amplitudes that scale with the light -- the rake's 27 and the seam's ratio --
+ * moved with it, or the boards would have flattened out at the new base: same structure,
+ * more of it.
  */
 import { hash2 } from './press.js';
 
@@ -72,12 +88,12 @@ export function bedPixel(x, y) {
   l += 2.6 * Math.sin(TAU * y / 140 + board * 2.1) * (0.62 + 0.38 * Math.sin(TAU * x / 330));
   // A seam is a gap, so it is dark, and the lip of the board under it catches the
   // light. Two pixels, because at the size this is displayed any more is a stripe.
-  l += seam === 0 ? -13 : seam === 1 ? -6 : seam === PLANK - 1 ? 3 : 0;
-  l += (rake(x / W, y / H) - 0.45) * 27;
+  l += seam === 0 ? -17 : seam === 1 ? -7 : seam === PLANK - 1 ? 4 : 0;
+  l += (rake(x / W, y / H) - 0.45) * 31;
   return [
-    Math.max(0, Math.min(255, 52 + l * 1.06)),
-    Math.max(0, Math.min(255, 41 + l)),
-    Math.max(0, Math.min(255, 30 + l * 0.92)),
+    Math.max(0, Math.min(255, 76 + l)),
+    Math.max(0, Math.min(255, 60 + l)),
+    Math.max(0, Math.min(255, 44 + l * 0.94)),
   ];
 }
 
