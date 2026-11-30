@@ -63,6 +63,11 @@ const POSES = {
   // other two thirds as paper, and saying -- in the line under the leaf -- which forme
   // each blank is waiting for. Nothing here is padded to look complete.
   wants: { out: 'docs/shot-wants.png', width: 720, height: 900, chip: 'A printer', copy: 2, makeUp: 'quarto', formes: 2, fold: true, turn: 8, turnTo: 'nextPage', solo: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
+  // The platen on its way down, held a little past half of a 340 ms descent. An animation
+  // cannot be photographed by waiting for it -- the shutter lands wherever it likes, or
+  // after the whole thing -- so the figure asks the stylesheet how long the phase is and
+  // parks the animation there, which is the same frame every time.
+  plate: { out: 'docs/shot-plate.png', width: 1000, height: 760, plate: 0.52, recipe: { ink: 0.62, pressure: 0.7, damp: 0.4, size: 18, lead: 4 } },
   quires: { out: 'docs/shot-quires.png', width: 1280, height: 800, chip: 'A printer', copy: 2, makeUp: 'quarto', formes: 2, step: 1, again: 1, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
 };
 
@@ -214,6 +219,18 @@ if (pose.bare) {
 await page.waitForTimeout(800);
 await page.evaluate(() => window.scrollTo(0, 0));
 await page.waitForTimeout(150);
+
+if (pose.plate !== undefined) {
+  await page.evaluate((frac) => {
+    const ms = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--platen-down')) * frac;
+    for (const el of [document.getElementById('platen'), document.getElementById('pladim')]) {
+      void el.offsetWidth;
+      el.classList.add('down');
+      for (const a of el.getAnimations()) { a.pause(); a.currentTime = ms; }
+    }
+  }, pose.plate);
+  await page.waitForTimeout(120);
+}
 
 const saidLine = await page.evaluate(() => document.getElementById('bedHint').textContent);
 const out = path.join(root, pose.out);

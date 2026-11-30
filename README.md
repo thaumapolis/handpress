@@ -127,6 +127,12 @@ Everything shaded on this page is shaded from one place: the upper left. That is
 
 **None of this touches the print.** The light, the wood and the shadow are paint over the picture of a sheet; the readout measures the printed raster, which does not know they exist. That is also why the sheet is drawn flat and top-down rather than in perspective: you are here to judge ink, and ink is judged on a page lying square to the eye.
 
+**The plate is what the light goes behind.** Pull, and the sheet does not simply change. A plate wider than the paper comes down over the bed, its shadow falls across the sheet first, and the print is computed and painted while the iron covers it -- so the light comes back on a sheet that is already printed, and the two things a visitor has to believe (that the press worked, and that the press charged for it) land in one moment instead of two. The order matters more than the drawing here. The first version painted the new sheet at `t=0` and then swept a translucent bar across it, and that bar had never once been looked at mid-flight, because every screenshot lands after a 460 ms animation: looked at, the covered side was a tenth of a luma darker, which is less than the paper's own texture moves, and a hard vertical rule crossing the text is the one thing a plate must never look like. So the plate is opaque and the shadow is a separate layer under it, and only `transform` and `opacity` are animated -- the print is computed on the main thread while the plate travels, and those two properties run off it. Measured in the check: 77 ms to print a sheet, 46 frames drawn around it. `prefers-reduced-motion` gets the same pull with no plate and no wait.
+
+![The platen a little past half-way down: the sheet has gone into its shadow and the type is out of sight under the iron](docs/shot-plate.png)
+
+*Held, not waited for: `node tools/capture-card.mjs plate` asks the stylesheet how long the descent is and parks the animation there, which is the same frame every time. The browser check does the same thing to assert that the plate covers 100% of the paper at opacity 1 by the bottom of its travel, and that nothing has reached the bed before then.*
+
 ## Controls
 
 | Control | What it does |
