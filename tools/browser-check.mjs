@@ -423,6 +423,58 @@ async function checkShop(page, viewport) {
 }
 
 /**
+ * The prose a visitor reads before doing anything, measured the way type is measured.
+ *
+ * The five steps are the app's whole explanation of itself and they had been running the
+ * width of the window -- 133 characters to a line at 1280, 152 at 1920 -- which is not a
+ * style preference but a legibility fault an assertion can hold shut. A line's length in
+ * characters is what `ch` means, so the measure is taken by setting ten `n`s in the
+ * element's own font and dividing the content box by the result. Contrast is WCAG's own
+ * ratio against the first opaque background behind the text, because the footer's small
+ * print used to clear the AA floor by four hundredths of a point.
+ */
+async function checkReading(page, viewport) {
+  const tag = viewport.name;
+  const m = await page.evaluate(() => {
+    const luma = (c) => {
+      const [r, g, b] = c.match(/[\d.]+/g).map(Number).map((v) => {
+        const u = v / 255;
+        return u <= 0.03928 ? u / 12.92 : ((u + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const probe = (sel) => {
+      const el = document.querySelector(sel);
+      if (!el) return null;
+      const cs = getComputedStyle(el);
+      let bg = cs.backgroundColor, node = el;
+      while (node && /rgba\(0, 0, 0, 0\)|transparent/.test(bg)) {
+        node = node.parentElement;
+        if (node === null) return null;
+        bg = getComputedStyle(node).backgroundColor;
+      }
+      const box = el.getBoundingClientRect();
+      const width = box.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const ruler = document.createElement('span');
+      ruler.style.font = cs.font;
+      ruler.textContent = 'n'.repeat(10);
+      document.body.appendChild(ruler);
+      const ch = ruler.getBoundingClientRect().width / 10;
+      ruler.remove();
+      const [x, y] = [luma(cs.color), luma(bg)].sort((p, q) => q - p);
+      return { ch: width / ch, contrast: (x + 0.05) / (y + 0.05) };
+    };
+    return { step: probe('.how ol li span'), foot: probe('#foot') };
+  });
+  check(`${tag}: the instructions are set in a column an eye can carry`,
+    m.step !== null && m.step.ch <= 80 && m.step.ch >= 24,
+    m.step === null ? 'no instructions found' : `${m.step.ch.toFixed(0)} characters to a line`);
+  check(`${tag}: and the small print clears a legible margin`,
+    m.foot !== null && m.foot.contrast >= 4.5 && m.foot.ch <= 90,
+    m.foot === null ? 'no footer found' : `${m.foot.contrast.toFixed(2)}:1 at ${m.foot.ch.toFixed(0)} characters`);
+}
+
+/**
  * The impression as something a visitor watches.
  *
  * The plate is the only motion in the app and it is the moment the press exists for, so it
@@ -1224,6 +1276,7 @@ for (const viewport of VIEWPORTS) {
   const { ctx, page, problems } = await openPage(browser, viewport);
   check(`${viewport.name}: the page runs clean`, problems.length === 0, problems.join(' | '));
   await checkFrame(page, viewport);
+  await checkReading(page, viewport);
   await checkPull(page, viewport);
   await checkShop(page, viewport);
   await checkImpose(page, viewport);

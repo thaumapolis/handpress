@@ -58,7 +58,19 @@ h1 em{font-style:normal;color:var(--brass)}
 .lede b{color:var(--cream);font-weight:600}
 
 .how{display:grid;gap:8px}
-.how ol{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+/* The five steps are the longest prose on the page and they had been running the full
+ * width of the window: measured at 133 characters to a line at 1280 and 152 at 1920, which
+ * is about twice what an eye can carry back to the next line. So the list flows into as
+ * many columns as the window allows, each bounded by the type's own ch unit rather than by
+ * the viewport. Measured in a headless browser, as columns and characters to a line: one
+ * at 360 px (34) and one at 844 px (70), two at 1024 (49) and 1280 (63), three at 1440
+ * (45) and 1920 (46). The 70ch ceiling is not decoration: track arithmetic on its own left
+ * a line 86 characters long at 844 px until the check in browser-check.mjs said so. Each
+ * step carries its own number at the head of the column, which is what makes a
+ * multi-column sequence safe to read at all. */
+.how ol{margin:0;padding:0;list-style:none;display:grid;gap:12px 34px;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,42ch),1fr))}
+.how li span{max-width:70ch}
 .how li{display:grid;grid-template-columns:22px 1fr;gap:9px;align-items:start;color:#d9cbb4;font-size:14px}
 .how li i{font:600 12px/1.7 var(--ui);font-style:normal;color:var(--brass);text-align:center;border:1px solid var(--hair);border-radius:50%}
 details{border:1px solid var(--hair);border-radius:var(--r);background:var(--panel);padding:0 12px}
@@ -67,7 +79,7 @@ details summary::-webkit-details-marker{display:none}
 details summary::before{content:"＋ ";color:var(--brass)}
 details[open] summary::before{content:"－ "}
 details[open] summary{border-bottom:1px solid var(--hair)}
-details .body{padding:10px 0 13px;color:#cbbca4;font-size:13.5px;max-width:96ch}
+details .body{padding:10px 0 13px;color:#cbbca4;font-size:13.5px;max-width:72ch}
 details .body p{margin:0 0 9px}
 details .body p:last-child{margin-bottom:0}
 details .body b{color:var(--cream)}
@@ -352,7 +364,7 @@ canvas.proof{width:100%;height:74px;display:block;background:var(--paper);border
   .bed{padding:6px 8px 8px}
   .hint{margin-bottom:5px}
 }
-footer{color:#8d7c67;font-size:12.5px;border-top:1px solid var(--hair);padding-top:10px;max-width:100ch}
+footer{color:#a08f78;font-size:12.5px;border-top:1px solid var(--hair);padding-top:10px;max-width:72ch}
 footer a{color:var(--brass)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media (prefers-reduced-motion:reduce){
