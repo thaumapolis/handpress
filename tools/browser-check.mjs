@@ -224,6 +224,7 @@ function layout() {
     sheet: boxOf('#sheet'),
     pull: boxOf('#pull'), proof: boxOf('#proof'), shopRow: boxOf('#rowBalls'),
     order: [...document.querySelectorAll('main > section')].map((el) => el.className.replace('panel ', '')),
+    scrollY,
     overflow: {
       x: document.documentElement.scrollWidth - window.innerWidth,
       y: document.documentElement.scrollHeight - window.innerHeight,
@@ -277,6 +278,15 @@ async function checkFrame(page, viewport) {
   check(`${tag}: every panel is on the page`, offscreen.length === 0, JSON.stringify(offscreen));
   const small = l.targets.filter((b) => b.h < 38 || b.w < 38);
   check(`${tag}: every control is a touch target`, small.length === 0, JSON.stringify(small));
+  // The bar is the loop, so it belongs on the same screen as the paper it prints. The
+  // sheet used to be given two thirds of the window whatever hung underneath it, which put
+  // the bar over the fold on the commonest laptop (measured at 1280 x 800: the paper ended
+  // at 716 and the bar at 838) -- a stranger met a blank sheet with no visible way to
+  // print on it, and had to scroll to find out whether a pull had done anything.
+  const fold = l.scrollY + viewport.height;
+  check(`${tag}: the pull is on the same screen as the paper`,
+    l.pull.y1 <= fold + 1 && l.pull.y0 >= l.sheet.y1 - 1,
+    `bar ${Math.round(l.pull.y0)}-${Math.round(l.pull.y1)}, fold at ${Math.round(fold)}`);
   // Only here, because this is the one function that runs on a page nobody has pulled
   // on yet: the shop is spent by a pull, so "the day opens in true" cannot be asked
   // anywhere later without lying about what a first look shows.

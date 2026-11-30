@@ -528,6 +528,20 @@ function paperTop() {
 }
 
 /** How big the sheet can be on screen. The print itself is unaffected by this. */
+/**
+ * What the station needs under the paper: the terse line, and the bar.
+ *
+ * Measured as the distance between two edges rather than as a sum of heights, because the
+ * gap belongs to the stylesheet and changes with it -- a pinned bar has no hint beside it
+ * at all, and a hint that wraps on a phone is two lines where a desktop gets one. The
+ * distance from the bottom of the bar to the bottom of the paper does not care how tall
+ * the paper is, so this stays true while the sheet is being resized, which a height
+ * summed from a ruler once would not.
+ */
+function belowPaper() {
+  return els.pull.parentElement.getBoundingClientRect().bottom - els.sheetwrap.getBoundingClientRect().bottom;
+}
+
 function bedMetrics() {
   const availW = Math.max(180, els.bed.clientWidth - 20);
   // A tall window gives the sheet two thirds of itself. A short one -- a phone on its
@@ -541,9 +555,23 @@ function bedMetrics() {
   // that was true of a leaf put a made-up sheet under the bar. A sheet you cannot finish
   // seeing beside a bar you cannot reach is neither.
   const pinned = els.pull.offsetHeight + 6 + 4;
-  const budget = window.innerHeight < 620
-    ? Math.max(150, window.innerHeight - pinned - paperTop())
-    : Math.min(Math.max(window.innerHeight * 0.68, 300), 820);
+  let budget;
+  if (window.innerHeight < 620) {
+    budget = Math.max(150, window.innerHeight - pinned - paperTop());
+  } else {
+    // Above 620 px of window the bar is in the flow, and a sheet generous enough to take
+    // two thirds of the screen then pushes the bar off the first screen -- and the bar is
+    // what the whole loop hangs from. Measured in Chromium at 1280 x 800 with the bare
+    // two-thirds rule: the paper ended at 716 and the bar at 838, so the commonest laptop
+    // met a blank sheet with no visible way to print on it, and had to scroll to find out
+    // whether a pull had done anything at all. Two thirds still decides whenever it is the
+    // smaller; this is the ceiling that keeps the bar and its line on the same screen as
+    // the paper, with 8 px of air. The floor is for a window between 620 px and about 700,
+    // where the station genuinely cannot fit and it is better to scroll a little than to
+    // be handed a stamp.
+    const fits = Math.max(240, window.innerHeight - paperTop() - belowPaper() - 8);
+    budget = Math.min(Math.max(window.innerHeight * 0.68, 300), 820, fits);
+  }
   const box = bedBox();
   const scale = Math.min(1, availW / box.w, budget / box.h);
   return { cssW: Math.round(box.w * scale), cssH: Math.round(box.h * scale) };
