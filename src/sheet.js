@@ -32,6 +32,7 @@
  * printed on a made-up sheet says nothing about set-off, rather than guessing.
  */
 import { coverageOf, paperRaster, pull, raster } from './forme.js';
+import { FAULT } from './grade.js';
 import { printModel } from './press.js';
 import { signature } from './impose.js';
 
@@ -133,18 +134,22 @@ export function printForme({ geom, makeUp, placements, recipe }) {
  */
 export function mergeReports(printed) {
   if (printed.length === 0) {
-    return { inked: 0, mean: 0, fouled: 0, pages: 0, worst: null, worstReport: null };
+    return { inked: 0, body: 0, contrast: 1, fouled: 0, pages: 0, worst: null, worstReport: null };
   }
   const weight = (x) => Math.max(1e-6, x.report.inked);
   const total = printed.reduce((n, x) => n + weight(x), 0);
   const blend = (pick) => printed.reduce((n, x) => n + pick(x.report) * weight(x), 0) / total;
   // A page is worse the less of its ink landed, and worse still if it silted the whites:
   // fouling counts double because closing a counter destroys a letter rather than dimming it.
-  const score = (r) => r.inked - 2 * r.fouled - (r.mean < 0.55 ? 0.5 : 0);
+  const score = (r) => r.inked - 2 * r.fouled - (r.contrast < FAULT.contrast ? 0.5 : 0);
   const worst = printed.reduce((a, b) => (score(b.report) < score(a.report) ? b : a));
   return {
     inked: blend((r) => r.inked),
-    mean: blend((r) => r.mean),
+    // Neither blackness number is a weighted mean. A sheet is judged by its lightest
+    // page, which is the one a reader holds up and complains about, so the forme is as
+    // black as its whitest grievance.
+    body: Math.min(...printed.map((x) => x.report.body)),
+    contrast: Math.min(...printed.map((x) => x.report.contrast)),
     fouled: blend((r) => r.fouled),
     pages: printed.length,
     worst: worst.number,

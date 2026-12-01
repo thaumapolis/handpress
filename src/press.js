@@ -548,26 +548,95 @@ export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER,
  *            The picture a visitor sees still carries the set-off ghost, and the
  *            verdict says so; what must not happen is a short forme being told it
  *            printed 100% because the sheet below it was still wet.
- *   mean     how black the ink that landed looks, over that same area
+ *   body     how thick the deposit is over the darkest quarter of the type's own area:
+ *            the blackest part of the page, which is the part the question "is it
+ *            black" gets asked of. See `bodyCover`.
+ *   contrast that same body as a ratio against the sheet, on the scale the eye reads
+ *            contrast on. This is the number the pale fault is decided on, because a
+ *            ratio holds across type sizes where a level does not -- see `FAULT`.
  *   fouled   of the white the type shuts in -- its counters -- how much has taken ink
  *            anyway. The silting a printer looks for, measured where it happens.
  */
+/**
+ * The share of light a colour gives back, weighted the way the eye is weighted.
+ *
+ * This is WCAG 2.1's relative luminance -- sRGB components linearised, then
+ * 0.2126 R + 0.7152 G + 0.0722 B (https://www.w3.org/TR/WCAG21/#relative-luminance).
+ * It is used here rather than a plain channel mean for one reason: it is the only
+ * luminance rule in the code with a cited reason behind it, and the reason is the
+ * question being asked. WCAG exists to predict whether a person can read one colour
+ * off another on a screen, and "is this page black enough to read" is that question
+ * asked of ink instead of of pixels.
+ */
+export function relativeLuminance({ r, g, b }) {
+  const linear = (v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+}
+
+/**
+ * The contrast a deposit of this cover holds against the sheet it lies on.
+ *
+ * The blend is the compositor's own -- paper tinted toward lamp black by `cover` -- so
+ * this is what the pixel says, not a second opinion about it. Ratio, not difference:
+ * the reader judges a mark against whatever the paper is, and a ratio is the form of
+ * that judgement which does not move when the type is set bigger.
+ */
+export function depositContrast(cover) {
+  const mark = {
+    r: PAPER.r + (INK.r - PAPER.r) * cover,
+    g: PAPER.g + (INK.g - PAPER.g) * cover,
+    b: PAPER.b + (INK.b - PAPER.b) * cover,
+  };
+  return (relativeLuminance(PAPER) + 0.05) / (relativeLuminance(mark) + 0.05);
+}
+
+/**
+ * The body of a print: how thick the deposit is over the darkest quarter of the type.
+ *
+ * WHY THE DARKEST QUARTER AND NOT THE MEAN OF WHAT LANDED
+ * The mean used here until 2026-12-01 was taken over the samples that had already
+ * passed the visibility test, so its population changed as the sheet degraded: the
+ * faint samples left the average instead of sitting in it, and which samples were in it
+ * depended on how bad the print was. A quarter of the type's own footprint is a fixed
+ * share whatever the press is doing, and it is the share the printer's question is
+ * asked of -- the blackest part of this page should be black. The darkest *sample*
+ * would answer that and then some, but grain makes a single sample dark out of nothing,
+ * so it is a quarter of them: the interior of a stem is far more than a quarter of the
+ * samples a page of type covers, so if the darkest quarter is grey, nothing a reader
+ * looks at is black.
+ */
+export function bodyCover(landed) {
+  if (landed.length === 0) return 0;
+  landed.sort((a, b) => b - a);
+  const keep = Math.max(1, Math.round(landed.length / 4));
+  let sum = 0;
+  for (let i = 0; i < keep; i++) sum += landed[i];
+  return sum / keep;
+}
+
 export function audit({ cover, ink8, counters }) {
-  let ink = 0, inked = 0, sum = 0;
+  let ink = 0, inked = 0;
   let white = 0, fouled = 0;
+  const landed = [];
   for (let i = 0; i < cover.length; i++) {
     if (ink8[i] > 127) {
       ink++;
-      if (cover[i] > READABLE) { inked++; sum += cover[i]; }
+      landed.push(cover[i]);
+      if (cover[i] > READABLE) inked++;
     } else if (counters !== null && counters[i] === 1) {
       white++;
       if (cover[i] > 0.3) fouled++;
     }
   }
+  const body = bodyCover(landed);
   return {
     inkArea: ink,
     inked: ink === 0 ? 0 : inked / ink,
-    mean: inked === 0 ? 0 : sum / inked,
+    body,
+    contrast: depositContrast(body),
     counterArea: white,
     fouled: white === 0 ? 0 : fouled / white,
   };

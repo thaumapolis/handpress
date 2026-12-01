@@ -129,7 +129,7 @@ const allClean = (pulled) => cleanRun(pulled) === -1;
   let job = newJob(), served = 0;
   for (let guard = 0; guard < 400 && !servedAll(job); guard++) {
     const order = orderOf(job);
-    const r = credit(job, { makeUp: order.makeUp, report: { inked: 1, mean: 0.9, fouled: 0 } });
+    const r = credit(job, { makeUp: order.makeUp, report: { inked: 1, body: 0.95, contrast: 12, fouled: 0 } });
     job = r.job;
     if (r.outcome === OUTCOME.FILLED) { served++; job = nextJob(job); }
   }
@@ -148,9 +148,9 @@ const allClean = (pulled) => cleanRun(pulled) === -1;
 {
   const order = COMMISSIONS[0];
   const good = (over = {}) => ({
-    recipe: {}, makeUp: 'leaf', report: { inked: 1, mean: 0.9, fouled: 0 }, ghosted: false, ...over,
+    recipe: {}, makeUp: 'leaf', report: { inked: 1, body: 0.95, contrast: 12, fouled: 0 }, ghosted: false, ...over,
   });
-  const foul = { inked: 0.4, mean: 0.9, fouled: 0 };
+  const foul = { inked: 0.4, body: 0.9, contrast: 12, fouled: 0 };
 
   const first = credit(newJob(), good());
   ok('a clean sheet of the right make-up counts', first.outcome === OUTCOME.COUNTED && first.job.done === 1);
@@ -212,7 +212,12 @@ const allClean = (pulled) => cleanRun(pulled) === -1;
 
   // The two numbers the list is built on. If these move, the commissions are lying about
   // how hard they are, so they are pinned here instead of being re-measured by hand.
-  ok('a leaf gives nine clean sheets before an untended press goes pale', untended(clerk) === 9,
+  //
+  // Ten, where this said nine until the blackness bound became a contrast (see
+  // `grade.js`): the pale bar used to sit below the point where the inked surface gives
+  // out, so the tenth sheet was called pale and the eleventh never happened. It is the
+  // same drain and the same shop; only the word for the first bad sheet has changed.
+  ok('a leaf gives ten clean sheets before an untended press runs short', untended(clerk) === 10,
     `first fault at sheet ${untended(clerk) + 1}`);
   ok('a made-up sheet gives two, because both sides of the paper drink', untended({ makeUp: 'quarto' }) === 2,
     `first fault at sheet ${untended({ makeUp: 'quarto' }) + 1}`);

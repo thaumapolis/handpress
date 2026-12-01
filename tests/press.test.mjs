@@ -12,7 +12,8 @@
  * (forme.PRINT_Q, two samples per layout pixel), with `s` set to match. At 1:1 a
  * hairline is one sample wide and the whole exercise degenerates into antialiasing.
  */
-import { printModel, printSheet, distanceField, counterMask, audit, paperField, laid01, chain01, LAYED_MM, CHAIN_MM, PX_PER_MM, DEFAULTS } from '../src/press.js';
+import { printModel, printSheet, distanceField, counterMask, audit, depositContrast, paperField, laid01, chain01, LAYED_MM, CHAIN_MM, PX_PER_MM, DEFAULTS } from '../src/press.js';
+import { FAULT } from '../src/grade.js';
 import { dilateMax, drawFurniture } from '../src/forme.js';
 
 let failed = 0;
@@ -252,6 +253,42 @@ ok('paper far from the type is untouched', mean(good.out.cover, isFarPaper) === 
   ok('a silted sheet reports itself fouled', fouled.fouled > 0.5, `${fouled.fouled.toFixed(2)}`);
   ok('an empty forme reports zero without dividing by it',
     audit({ cover: new Float32Array(4), ink8: new Uint8Array(4), counters: new Uint8Array(4) }).inked === 0);
+}
+
+{
+  // How black the sheet is, measured as the mark against the paper it lies on.
+  //
+  // The bar is WCAG 2.1's minimum contrast for body text, and the property that made it
+  // worth switching to is that it is a ratio: measured against a *level* of blackness,
+  // the same starving film was a fault at 12 point and not a fault at 14, because a
+  // bigger face covers more samples with the same deposit and the level never moved. The
+  // size-independence itself belongs to the shipped face and is asserted in the browser
+  // check; what is pinned here is that the quantity behaves -- monotone in the film,
+  // paper against itself where there is no ink, and crossing the bar between a charged
+  // ball and a dry one on a broad stem, which is the one place a page can be grey
+  // without being holey.
+  ok('blackness rises with the film and nowhere falls',
+    depositContrast(0.9) > depositContrast(0.6) && depositContrast(0.6) > depositContrast(0.3)
+    && depositContrast(0.3) > depositContrast(0),
+    `0.9 ${depositContrast(0.9).toFixed(1)}:1, 0.6 ${depositContrast(0.6).toFixed(1)}:1, 0.3 ${depositContrast(0.3).toFixed(1)}:1`);
+  ok('bare paper is one to one against itself', depositContrast(0) === 1);
+  const charged = audit({ cover: good.out.cover, ink8: forme, counters: null });
+  const dry = audit({ cover: pull({ ink: 0.05, pressure: 0.5, damp: 0.35 }).out.cover, ink8: forme, counters: null });
+  ok('a charged ball lays a black the reader need not argue with',
+    charged.contrast > FAULT.contrast, `${charged.contrast.toFixed(1)}:1`);
+  ok('and a starved one lays something that is not black',
+    dry.contrast < FAULT.contrast, `${dry.contrast.toFixed(1)}:1`);
+  // The corner where a sheet is whole and still pale, found by sweeping 24,200 settings
+  // of the shop on 2026-12-01 -- thin film, no pressure, dry paper. Without a state like
+  // this the pale fault would be a word the press can say and never means, which is the
+  // thing worth catching here: the claim is not "the number moved", it is "a sheet exists
+  // that this verdict is about".
+  const weak = audit({ cover: pull({ ink: 0.2, pressure: 0, damp: 0.1 }).out.cover, ink8: forme, counters: null });
+  ok('a sheet can be whole and pale at once, which is what pale is for',
+    weak.inked >= 0.7 && weak.contrast < FAULT.contrast,
+    `${(weak.inked * 100).toFixed(1)}% landed at ${weak.contrast.toFixed(2)}:1`);
+  ok('the two agree about a sheet with nothing on it',
+    audit({ cover: new Float32Array(4), ink8: new Uint8Array(4), counters: null }).contrast === 1);
 }
 
 /* ------------------------------------------------------------------ furniture -- */

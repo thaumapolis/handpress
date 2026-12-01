@@ -16,18 +16,47 @@
  *          surface failing to reach visible density is a sheet with holes in it.
  *   FOUL   Have the whites the type shuts in closed? One counter in five is a page
  *          where the letters have begun to run together.
- *   PALE   Is what landed actually black? Ink that arrives as a grey deposit prints a
- *          page you read with effort.
+ *   PALE   Is what landed actually black? The darkest quarter of the deposit has to
+ *          hold 4.5:1 against the paper, which is what body text needs to be read
+ *          without effort. Ink that arrives as a grey deposit prints a grey page.
  *   SETOFF Has a wet sheet left its ghost on this one? The print itself is sound.
  *
- * All three numbers are counted off the rendered sheet by `audit()` in press.js, which
- * is what lets the press disagree with the sliders that made it.
+ * The first three are counted off the rendered sheet by `audit()` in press.js, which is
+ * what lets the press disagree with the sliders that made it; set-off is not a count of
+ * this sheet at all, but a fact about the one that lay on top of it while it was wet.
+ *
+ * `observed` 2026-12-01: PALE is the narrowest of these, and two sweeps say how narrow.
+ * Over 24,200 settings of the model -- ink in steps of 0.02, pressure and damp in steps
+ * of 0.1, wear at four levels -- 21,060 sheets came out whole, and the palest of them
+ * measured 4.29:1 at ink 0.20 under no pressure on a dry sheet. Swept again through the
+ * page, on the shipped face, posed through the shop's own hook at 7, 12 and 20 point:
+ * 1,140 settings, 713 whole, and the palest whole sheet **3.92:1** -- 7 point, balls at
+ * 0.26, platen at 0.0, pile at 0.10. So a grey but whole page is a state this press can
+ * be put into, and it lives in one corner of it: small type, thin film, light screw,
+ * nearly dry paper, which is what the verdict under the bed names. Everywhere else the
+ * press loses its hairlines before it loses its black, and the fault that arrives is
+ * short ink -- which is what draining an untended shop actually walks a visitor into, and
+ * what `tests/orders.test.mjs` counts. Both ends are pinned: `press.test.mjs` holds the
+ * model's corner, and `docs/shot-weak.png` is a sheet that really was graded pale.
  */
 
 export const GRADE = { SHORT: 'short ink', FOUL: 'foul', PALE: 'pale', SETOFF: 'set-off', CLEAN: 'clean' };
 
-/** Where a sheet fails each question. Kept beside the words so they cannot drift. */
-export const FAULT = { inked: 0.7, fouled: 0.2, mean: 0.55 };
+/**
+ * Where a sheet fails each question. Kept beside the words so they cannot drift.
+ *
+ * The first two are craft counts and are honestly fitted: three sheets in ten with holes
+ * is a bad sheet because a printer says so, and no citation will do the work for that.
+ * The third is not fitted, and that is the point of it. The bound on blackness is
+ * WCAG 2.1's minimum contrast for body text -- 4.5:1, SC 1.4.3 -- which is the same
+ * question the fault asks ("will this be read with effort") and is stated as a ratio of
+ * mark to paper rather than as a level. A level was the old bar, and it sat where the
+ * model happened to be at 12 point: set the same copy at 14 and the film could drain to
+ * a third of its ink without ever crossing it, because the number of samples a stem
+ * covers grows with the size while the deposit they carry does not. A ratio goes where
+ * the ink goes.
+ */
+export const FAULT = { inked: 0.7, fouled: 0.2, contrast: 4.5 };
 
 /**
  * The shop's order of regret, worst first: a sheet that has lost its thin strokes is
@@ -40,7 +69,7 @@ export function grade(item) {
   const r = item.report;
   if (r.inked < FAULT.inked) return GRADE.SHORT;
   if (r.fouled > FAULT.fouled) return GRADE.FOUL;
-  if (r.mean < FAULT.mean) return GRADE.PALE;
+  if (r.contrast < FAULT.contrast) return GRADE.PALE;
   if (item.ghosted) return GRADE.SETOFF;
   return GRADE.CLEAN;
 }

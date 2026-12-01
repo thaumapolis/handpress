@@ -32,7 +32,10 @@ import { GRADE, WORST, grade } from './grade.js';
 import { COMMISSIONS, OUTCOME, credit, newJob, nextJob, orderOf, reason } from './orders.js';
 import { drawGlass, glassAt } from './glass.js';
 
-const STORE_KEY = 'handpress.v2';
+// v3: a report saved by an older press has no `contrast` in it, and a sheet whose
+// blackness cannot be measured must not be graded as though it were. The rack is only
+// pictures, so the price of being strict about it is a rack that starts empty.
+const STORE_KEY = 'handpress.v3';
 // What one impression costs the face: the drag of the sheet off a printed forme, plus
 // as much again where the platen has driven the type into the paper.
 const WEAR_PER_PULL = 0.004;
@@ -1474,14 +1477,14 @@ function summary(item) {
   const kind = grade(item);
   if (kind === GRADE.SHORT) return [`short ink \u00b7 only ${pct(r.inked)} of the inked surface reached the sheet`, 'bad'];
   if (kind === GRADE.FOUL) return [`foul work \u00b7 ${pct(r.fouled)} of the counters have closed`, 'bad'];
-  if (kind === GRADE.PALE) return [`pale \u00b7 the ink landed but only ${pct(r.mean)} black`, ''];
+  if (kind === GRADE.PALE) return [`pale \u00b7 the marks hold only ${r.contrast.toFixed(1)}:1 on the paper`, ''];
   if (kind === GRADE.SETOFF) return ['set-off \u00b7 the wet sheet above gave up ink onto this one', 'bad'];
   // The pull itself was clean, and that is the headline. If the sheet below was still
   // wet it has left a ghost on this one, which is not this pull's doing and is still a
   // thing the eye has already found: naming it in brass keeps the line truthful about
   // both, instead of going green over ink the reader can see.
   const marked = item.ghostShows ? ' \u00b7 set-off from the wet sheet below' : '';
-  return [`clean pull \u00b7 ${pct(r.inked)} landed \u00b7 ${pct(r.mean)} black \u00b7 counters open${marked}`,
+  return [`clean pull \u00b7 ${pct(r.inked)} landed \u00b7 ${pct(r.body)} black \u00b7 counters open${marked}`,
     item.ghostShows ? 'warn' : 'good'];
 }
 
@@ -1506,7 +1509,7 @@ function shopBlame(item) {
 function readout(item) {
   const r = item.report;
   els.rLanded.innerHTML = `${pct(r.inked)} <small>of the inked surface</small>`;
-  els.rDensity.innerHTML = `${pct(r.mean)} <small>mean blackness</small>`;
+  els.rDensity.innerHTML = `${pct(r.body)} <small>darkest quarter</small>`;
   els.rSilt.innerHTML = `${pct(r.fouled)} <small>of shut-in white</small>`;
   els.rBite.innerHTML = item.bite > 0.7 ? 'biting through' : item.bite > 0.35 ? 'a ridge to read' : item.bite > 0.12 ? 'a faint ridge' : 'no ridge';
   const kind = grade(item);
@@ -1515,15 +1518,16 @@ function readout(item) {
   } else if (kind === GRADE.FOUL) {
     verdict('Foul work', `${pct(r.fouled)} of the white the type shuts in has taken ink: the counters in letters like <b>e</b> and <b>o</b> are silting up. Ease off the ink, or let the paper dry -- a damp sheet lets the film run.`, 'bad');
   } else if (kind === GRADE.PALE) {
-    const why = shopBlame(item) || ' The platen is not coming down hard enough, or the film is thin.';
-    verdict('Pale', `The ink landed (${pct(r.inked)}) but it is not black: a mean of ${pct(r.mean)}.${why}`, '');
+    const why = shopBlame(item)
+      || ' The film is thin under a light platen on dry paper. Ink up, bring the screw down, or damp the sheet.';
+    verdict('Pale', `The ink landed (${pct(r.inked)}) but it does not read black: the darkest part of the deposit holds <b>${r.contrast.toFixed(1)}:1</b> against the paper, and type wants 4.5:1 to be read without effort.${why}`, '');
   } else if (item.ghosted) {
     verdict('Set-off', `A good sheet -- but the one before it was still wet, so it has marked this one with a ghost of its own image. Let a sheet dry before pulling the next.`, 'bad');
   } else {
     const ghostNote = item.ghostShows
       ? ' The sheet below was still wet when this one was laid on it, so it has marked this one with a faint ghost of its own image: not a fault at that depth, but let a sheet dry before pulling the next.'
       : '';
-    verdict('A clean pull', `${pct(r.inked)} of the inked surface printed at a mean blackness of ${pct(r.mean)}, and the whites stayed open. ${item.bite > 0.6 ? 'The type has bitten deep enough to read on the back.' : 'Turn the sheet over to see the back.'}${ghostNote}`, 'good');
+    verdict('A clean pull', `${pct(r.inked)} of the inked surface printed at ${pct(r.body)} black at its darkest, and the whites stayed open. ${item.bite > 0.6 ? 'The type has bitten deep enough to read on the back.' : 'Turn the sheet over to see the back.'}${ghostNote}`, 'good');
   }
 }
 

@@ -875,7 +875,7 @@ async function checkPull(page, viewport) {
     l1.hint.slice(0, 60));
   check(`${tag}: the readout is measured off the print, not off the dials`,
     percent(l1.readout.landed) === Math.round(a.inked * 100)
-    && percent(l1.readout.density) === Math.round(a.mean * 100)
+    && percent(l1.readout.density) === Math.round(a.body * 100)
     && percent(l1.readout.silt) === Math.round(a.fouled * 100),
     `${l1.readout.landed.match(/\d+%/)} vs ${Math.round(a.inked * 100)}% audited`);
   check(`${tag}: the impression goes up on the rack`, l1.cards === l0.cards + 1, `${l0.cards} to ${l1.cards}`);
@@ -940,6 +940,35 @@ async function checkInk(page, viewport) {
   check(`${tag}: short ink leaves most of the type off the sheet`,
     short.inked < good.inked - 0.15, `${(good.inked * 100).toFixed(0)}% then ${(short.inked * 100).toFixed(0)}%`);
   check(`${tag}: and it is called short ink`, /short ink/i.test(await page.evaluate(() => document.getElementById('bedHint').textContent)));
+
+  // How black the page is has to be a ratio against the paper, not a level, and this is
+  // the failure that decided it. Measured on the shipped face on 2026-12-01: with the
+  // balls at a third of their ink, a page set at 12 point fell under the fault's bar and
+  // a page set at 14 did not, at the same charge and the same deposit, because a bigger
+  // face covers more samples with the same film and a level does not notice. The number
+  // the visitor watches was flattering the sheet as the type grew.
+  const sizeOf = await page.evaluate(() => window.handpress.state.size);
+  const blackAt = async (size) => {
+    await rig(page, { ink: 0.04, pressure: 0.5, damp: 0.35, size });
+    await page.evaluate(() => window.handpress.pull());
+    await page.waitForTimeout(300);
+    return (await page.evaluate(() => window.handpress.audit())).contrast;
+  };
+  const starved = { small: await blackAt(7), book: await blackAt(12), display: await blackAt(20) };
+  check(`${tag}: a starving film prints grey however big the type is`,
+    starved.small < 4.5 && starved.book < 4.5 && starved.display < 4.5,
+    `7 pt ${starved.small.toFixed(1)}:1, 12 pt ${starved.book.toFixed(1)}:1, 20 pt ${starved.display.toFixed(1)}:1`);
+  const chargedAt = async (size) => {
+    await rig(page, { ink: 0.9, pressure: 0.5, damp: 0.35, size });
+    await page.evaluate(() => window.handpress.pull());
+    await page.waitForTimeout(300);
+    return (await page.evaluate(() => window.handpress.audit())).contrast;
+  };
+  const charged = { book: await chargedAt(12), display: await chargedAt(20) };
+  check(`${tag}: and a charged one prints black at both ends of the size range`,
+    charged.book > 4.5 && charged.display > 4.5,
+    `12 pt ${charged.book.toFixed(1)}:1, 20 pt ${charged.display.toFixed(1)}:1`);
+  await rig(page, { ink: 0.55, pressure: 0.5, damp: 0.35, size: sizeOf });
 
   await rig(page, { ink: 0.95, pressure: 0.9, damp: 0.9 });
   await page.evaluate(() => window.handpress.pull());
