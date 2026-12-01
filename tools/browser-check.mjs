@@ -363,6 +363,43 @@ async function checkFrame(page, viewport) {
   check(`${tag}: the bed holds a pulled sheet before you touch anything`,
     inkedOf(s) > 0.02 && /printer's proof/i.test(l.verdict) && /%/.test(l.readout.landed),
     `${(inkedOf(s) * 100).toFixed(1)}% of it is type, verdict opens "${l.verdict.slice(0, 20)}"`);
+  // The glass is the only place a fault can be seen rather than read about, and on a phone
+  // nothing hovers, so somebody has to say it. That sentence used to be a plate standing on
+  // the bed, where it lay across the printed leaf: the last two lines of type over 49% of its
+  // width at 1280 x 800, and 19% of the whole leaf at 844 x 390. It lives in the docket now,
+  // and both halves of the trade are asserted -- that it is on the first screen above the
+  // paper, and that it is free.
+  const plate = await page.evaluate(() => {
+    const el = document.getElementById('bednote');
+    return { text: el.textContent, opacity: getComputedStyle(el).opacity };
+  });
+  check(`${tag}: the plate keeps the paper to itself until the glass is over it`,
+    plate.text === '' && plate.opacity === '0', JSON.stringify(plate));
+  const invite = await page.evaluate(() => {
+    const note = document.getElementById('slipNote');
+    const slip = document.getElementById('slip');
+    const r = note.getBoundingClientRect();
+    const bed = document.querySelector('.bed').getBoundingClientRect();
+    const tall = () => Math.round(slip.getBoundingClientRect().height);
+    const withSentence = tall();
+    note.style.display = 'none';
+    const without = tall();
+    note.style.removeProperty('display');
+    return { text: note.textContent, h: Math.round(r.height),
+      onScreen: r.top >= 0 && r.bottom <= window.innerHeight,
+      aboveBed: r.bottom <= bed.top + 1,
+      cost: withSentence - without, docket: without };
+  });
+  check(`${tag}: the docket invites the gesture that finds the glass`,
+    /glass/.test(invite.text) && invite.h >= 12 && invite.onScreen && invite.aboveBed,
+    `${JSON.stringify(invite)}`);
+  // A line above the bed is a line off the leaf: 26 px more docket measured 26 px less
+  // sheet at 1280 x 800, where the paper is bound by height. So the sentence is measured
+  // against its own absence rather than against a ruler -- it is welcome here only while it
+  // buys the gesture without buying a line.
+  check(`${tag}: the invitation costs the bench no line`, invite.cost === 0,
+    `+${invite.cost} px on a ${invite.docket} px docket`);
+
   // The commission slip is where the first screen answers "what am I looking at, and what
   // do I do", and it is the only place above the paper that does: a second note used to sit
   // there too, and the two of them cost the leaf a fifth of its width at 1280 x 800.
@@ -384,6 +421,7 @@ async function checkFrame(page, viewport) {
     : `${tag}: the first screen says what the sheet is and what to do about it`,
     slip !== null && slip.y0 >= 0 && slip.y1 <= l.scrollY + viewport.height && slip.y1 < l.sheet.y0
       && /parish clerk/i.test(slip.text) && /3 clean leaves/.test(slip.text) && slip.h <= 40,
+
     slip === null ? 'no slip on the bench' : `${slip.h} px tall, "${slip.text.slice(0, 40)}"`);
   /* The row above the bed is chrome, and chrome is paid for by the paper: every line it
    * grows is a line off the sheet. It used to grow a second one on a phone as soon as the
@@ -393,21 +431,6 @@ async function checkFrame(page, viewport) {
   const barRow = await page.evaluate(() => Math.round(document.querySelector('.pressbar').getBoundingClientRect().height));
   check(`${tag}: the row above the bed stays one line, so the paper pays for none of it`,
     barRow <= 46, `${barRow} px tall`);
-  // The glass is the only place a fault can be seen rather than read about, and on a phone
-  // nothing hovers, so the invitation has to be on the first screen and on the bed itself
-  // rather than in a line that moves the paper when it changes.
-  const invite = await page.evaluate(() => {
-    const el = document.getElementById('bednote');
-    const b = el.getBoundingClientRect();
-    const bed = document.querySelector('.bed').getBoundingClientRect();
-    return { text: el.textContent, h: Math.round(b.height),
-      // The plate is a chip standing on the bed, so the bed is its boundary on every side
-      // that matters: a plate that ran past the wood landed on the lever beside the paper
-      // on a phone lying on its side, which reads as one control and is two.
-      inBed: b.bottom <= bed.bottom + 1 && b.right <= bed.right + 1 && b.left >= bed.left - 1 };
-  });
-  check(`${tag}: the bed invites the gesture that finds the glass`, /glass/.test(invite.text) && invite.h >= 12 && invite.inBed,
-    `${JSON.stringify(invite)}`);
   const boards = await page.evaluate(() => getComputedStyle(document.querySelector('.bed')).backgroundImage);
   check(`${tag}: the bed is a drawn board, not a flat panel`, boards.startsWith('url("data:image/png'),
     boards.slice(0, 22));
@@ -856,15 +879,18 @@ async function checkPull(page, viewport) {
     && percent(l1.readout.silt) === Math.round(a.fouled * 100),
     `${l1.readout.landed.match(/\d+%/)} vs ${Math.round(a.inked * 100)}% audited`);
   check(`${tag}: the impression goes up on the rack`, l1.cards === l0.cards + 1, `${l0.cards} to ${l1.cards}`);
-  // The terms are worth reading before the first sheet and not afterwards: once the order
-  // is under way the slot is for what the last pull did, and until there is something to
-  // say the line is one line tall and the paper has the height back.
+  // The terms are worth reading before the first sheet and not afterwards: once the order is
+  // under way the slot belongs to what the last pull did. The standing invitation to the
+  // glass may still be in it, so what this watches is the height -- a sentence that costs a
+  // line is not welcome however useful it is -- and the message prints whichever is there.
+
   const termsAfter = await page.evaluate(() => ({
     note: document.getElementById('slipNote').textContent,
     tall: Math.round(document.getElementById('slip').getBoundingClientRect().height),
   }));
   check(`${tag}: and the slip gives its height back once the order is under way`,
-    termsAfter.note === '' && termsAfter.tall <= 34, `"${termsAfter.note.slice(0, 40)}" at ${termsAfter.tall} px`);
+    termsAfter.tall <= 34, `"${termsAfter.note.slice(0, 40)}" at ${termsAfter.tall} px`);
+
 
   // A second sheet on top of a wet one takes ink off it, always has. Two bars answer two
   // different questions: READABLE is a fault, where the ghost reads as type; SEEABLE is a
@@ -1494,6 +1520,18 @@ async function checkGlass(page, viewport) {
     `pulls ${pullsBefore} -> ${pullsDuring}`);
   check(`${tag}: the plate states the glass as the bed's own shrink`,
     g.plate.startsWith(`${g.mag.toFixed(1)}\u00d7`), g.plate);
+  // The plate is a chip standing on the bed, so the bed is its boundary on every side that
+  // matters: a plate that ran past the wood landed on the lever beside the paper on a phone
+  // lying on its side, which reads as one control and is two.
+  const plateBox = await page.evaluate(() => {
+    const el = document.getElementById('bednote');
+    const r = el.getBoundingClientRect();
+    const bed = document.querySelector('.bed').getBoundingClientRect();
+    return { shown: !el.classList.contains('gone'), h: Math.round(r.height),
+      inBed: r.left >= bed.left - 1 && r.right <= bed.right + 1 && r.bottom <= bed.bottom + 1 };
+  });
+  check(`${tag}: and it stays on the bed's own wood while it says it`,
+    plateBox.shown && plateBox.inBed && plateBox.h >= 12, JSON.stringify(plateBox));
 
   const ink = await page.evaluate(canvasStats, 'glassCanvas');
   // A page of twelve-point type seen at one sample to a pixel is mostly paper and about an
@@ -1522,6 +1560,16 @@ async function checkGlass(page, viewport) {
   check(`${tag}: a tap after a sweep still pulls`, await page.evaluate(() => window.handpress.counters.pull) > pullsBefore);
   check(`${tag}: the plate keeps quiet once the glass has been used`,
     await page.evaluate(() => document.getElementById('bednote').classList.contains('gone')));
+  // The invitation is said once. What takes its place is the number it was borrowing room
+  // from, which is the one thing that has started to mean something by now.
+  const after = await page.evaluate(() => {
+    const t = (id) => document.getElementById(id);
+    return { note: t('slipNote').textContent,
+      tallyShown: getComputedStyle(t('slipTally')).display !== 'none',
+      askShown: getComputedStyle(t('slipAsk')).display !== 'none' };
+  });
+  check(`${tag}: and the docket stops saying it, with the tally back in its room`,
+    !/glass/.test(after.note) && after.tallyShown && after.askShown, JSON.stringify(after));
 
   // The same instrument, without a pointer. A look that only one kind of hand can take is
   // half a feature, and nothing else on this page works that way.

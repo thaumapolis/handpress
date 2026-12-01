@@ -226,9 +226,10 @@ canvas.sheet{background:var(--paper);border-radius:2px;
  * under it, because the bed clips and a caption below the glass would be cut off the
  * moment the glass reached the bottom of the paper.
  *
- * Nothing about the glass is drawn until a pointer asks for it. The invitation is a plain
- * sentence in the line under the bed instead: a glass lying at the centre of the sheet,
- * which is what this was first, hides the very page it is meant to invite you to look at. */
+ * Nothing about the glass is drawn until a pointer asks for it, and nothing about it is
+ * written over the paper either: the invitation is a sentence in the docket above the bed,
+ * because a glass lying at the centre of the sheet -- which is what this was first -- hides
+ * the very page it is meant to invite you to look at. */
 .glass{position:absolute;left:0;top:0;pointer-events:none;opacity:0;z-index:3;
   transition:opacity 110ms linear}
 .glass.on{opacity:1}
@@ -239,10 +240,12 @@ canvas.sheet{background:var(--paper);border-radius:2px;
   box-shadow:inset 0 0 0 3px rgba(16,11,7,.92),inset 0 0 0 5px rgba(226,171,82,.5),
     inset 0 7px 15px -9px rgba(0,0,0,.5),0 1px 0 rgba(255,240,214,.14),
     0 16px 28px -13px rgba(0,0,0,.78)}
-/* The plate at the foot of the bed: an invitation before the glass has been used, and its
- * readout afterwards. It lies on the bed's own wood, out of the flow, because a plate that
- * is in the flow resizes the paper it is describing. On a phone, where nothing hovers, the
- * invitation is the only way anybody learns the paper can be looked at closely. */
+/* The plate at the foot of the bed is the glass's readout and nothing else: it comes down
+ * with the glass, because a sentence laid on the printed leaf is a sentence laid across the
+ * work. Measured before this moved, on the arrival sheet: the chip lay over the last two lines
+ * of type across 49% of the leaf's width at 1280 x 800, and 19% of the whole leaf at
+ * 844 x 390, where a leaf is 157 px wide and the sentence wrapped to two lines. It stays out
+ * of the flow, because a plate that is in the flow resizes the paper it describes. */
 .bednote{position:absolute;left:14px;bottom:10px;margin:0;pointer-events:none;z-index:2;
   font-size:11.5px;letter-spacing:.02em;color:#d8b878;background:rgba(20,14,9,.66);
   border:1px solid rgba(226,171,82,.26);border-radius:999px;padding:3px 10px;
@@ -316,12 +319,29 @@ canvas.sheet{background:var(--paper);border-radius:2px;
   font-variant-numeric:tabular-nums;white-space:nowrap}
 .sliptally .spoilt{color:#9c4a2c}
 .slipask{font:400 13px/1.3 var(--book);color:#37291c}
-.slipnote{display:none;flex:1 1 100%;margin:3px 0 0;font:italic 400 12.5px/1.35 var(--book)}
+/* A remark rides in the row rather than under it. The row wraps, so where there is room the
+ * sentence sits among the rest of the line for nothing and where there is not it takes the
+ * line it would have taken anyway -- and a line above the bed is not free: holding the docket
+ * open 26 px wider measured 25 px less leaf at 1280 x 800, where the paper is bound by height. */
+.slipnote{display:none;flex:1 1 auto;margin:0;font:italic 400 12.5px/1.35 var(--book)}
 .slipnote.show{display:block}
 /* A remark outranks the ask wherever it is shown: "three clean sheets off the setting on
  * the press now" already says what "3 clean leaves" says, and the row is one line shorter
  * for it. */
 .slip.hasnote .slipask{display:none}
+/* The standing invitation to the glass pays for its room the other way, borrowing the
+ * tally's 40 px: before the first pull "0 of 3" is the least informative thing on this bench,
+ * while the ask is what the whole sitting is for. With that room the sentence holds the row to
+ * one line in every window this is laid out for -- the client's name, the ask, the sentence and
+ * the gaps come to 303 px against a 318 px docket on a 390 px phone, 297 against 414 at
+ * 844 x 390, 303 against 490 at 1280 x 800 -- which is the property that matters, because a
+ * line above the bed is a line off the leaf. A client's name long enough to wrap it is the
+ * exception, and there the sentence is taken away only once the glass has come off the paper. */
+.slip.invites .sliptally{display:none}
+/* ... and takes the tally's place at the end of the row, in the tally's ink, rather than
+ * standing hard against the ask: "3 clean leaves drag for the glass" is one long order, and
+ * two voices on a slip of paper belong at opposite ends of it. */
+.slip.invites .slipnote{flex:0 1 auto;margin-left:auto;color:#5d4a33}
 .slipnote.good{color:#3d6b38}
 .slipnote.bad{color:#9c4a2c}
 /* The slip used to have company: a second amber note above the bed, telling a first
@@ -337,8 +357,8 @@ canvas.sheet{background:var(--paper);border-radius:2px;
 @media (max-height:620px){
 /* Landscape on a phone has no height at all, and everything above the bed comes off the
  * paper one for one: measured at 844 x 390, a two-line notice over the bed took the leaf
- * from 223 px to 150. So the slip is one line wherever it can be, and in a short window a
- * remark about the last sheet outranks the ask rather than stacking under it. */
+ * from 223 px to 150. So the slip keeps to one line, and a remark that runs longer than two
+ * is clipped rather than given a third. */
 .slip{margin:0 0 3px;padding:3px 9px 4px}
 .sliprow{gap:7px}
 /* A remark about a refused sheet is a long sentence, and three lines of it is 38 px off a
@@ -354,7 +374,6 @@ header{padding-bottom:6px}
 main{gap:8px}
 .panel{padding:8px}
 .bed{padding:6px 6px 8px}
-.slip.hasnote .slipnote{margin:0;flex:1 1 auto}
 }
 .pager button:disabled,.ghost:disabled{opacity:.5;cursor:default;color:#8d7c67}
 .ghost[hidden]{display:none}
@@ -540,10 +559,10 @@ canvas.proof{width:100%;height:74px;display:block;background:var(--paper);border
    * pushed up off the bottom of the screen. */
   .press.barmost .actions{grid-area:pull;align-self:end}
   .press.barmost .actions .pull{flex:none;width:100%}
-  /* The plate at the foot of the bed is the invitation to the glass. Given only a `left`
-   * it takes whatever width its sentence wants, and here the bed is 236 px against a
-   * sentence of about 230: it ran out over the lever standing beside the sheet. Pinned to
-   * both edges it keeps the wood it is standing on and takes the second line itself. */
+  /* The plate at the foot of the bed carries the glass's readout. Given only a `left` it
+   * takes whatever width its sentence wants, and here the bed is 236 px against a sentence
+   * of about 230: it ran out over the lever standing beside the sheet. Pinned to both edges
+   * it keeps the wood it is standing on and takes the second line itself. */
   .press.barmost .bednote{right:14px}
 }
 /* The galley is the same setting without the ink, so on a short screen one picture of
@@ -626,10 +645,11 @@ footer a{color:var(--brass)}
              give a screen reader two things to read where there is one. -->
         <div class="glass" id="glass" aria-hidden="true"><canvas id="glassCanvas"></canvas></div>
       </div>
-      <!-- A status rather than a static label: it is the only place the glass says what it
-           is doing, and it changes under a reader who cannot see the circle. The text is
-           short and changes only when the ratio does, so it does not chatter. -->
-      <p class="bednote" id="bednote" role="status">drag across the sheet for the glass</p>
+      <!-- The glass's readout, which comes down with the glass. A status rather than a
+           static label: it is the only place the glass says what it is doing, and it changes
+           under a reader who cannot see the circle. The text is short and changes only when
+           the ratio does, so it does not chatter. -->
+      <p class="bednote gone" id="bednote" role="status"></p>
     </div>
     <p class="hint" id="bedHint"></p>
     <div class="actions">

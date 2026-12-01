@@ -799,16 +799,25 @@ function blit(canvas, source, srcW, srcH, cssW, cssH) {
  * magnification and why there is only one; this is the holding of it.
  *
  * A mouse asks for the glass by hovering, which costs nothing and is found by accident. A
- * finger has to be told, and the telling is the plate at the foot of the bed: an invitation
- * until the glass is first taken up, its readout afterwards. A glass lying ready in the
- * middle of the paper was tried first and it hides the page it is meant to invite you to.
+ * finger has to be told, and the telling is one sentence in the docket above the bed, which
+ * stops being said the first time the glass is taken up. Two places were tried for it before
+ * the docket: a glass lying ready in the middle of the paper hides the page it is meant to
+ * invite you to, and a plate on the bed's wood -- which is where its readout still lives, and
+ * where it is wanted only while the glass is up -- lay across the foot of the print: the last
+ * two lines of type over half the leaf's width at 1280 x 800, and a fifth of the whole leaf
+ * at 844 x 390, where a leaf is 157 px wide and the chip wrapped.
  *
  * And because a sweep across the bed used to be a tap that happened to move, the movement
  * that lifts the glass also stands the pull down: nobody should be charged a sheet of paper
  * for looking at one.
  */
-const GLASS_NOTE = 'drag across the sheet for the glass';
-const glass = { on: false, tried: false, at: null };
+// Short on purpose, and measured for it: 79 px of italic, plus the client's name, the ask
+// and the three gaps, is 303 px of row -- the docket on the narrowest phone this is laid out
+// for is 318. A longer sentence (drag on the sheet for the glass is 140 px) wrapped there,
+// and a wrapped sentence is a line the leaf pays for and then takes back, which is paper
+// moving under a reader's hands.
+const GLASS_NOTE = 'drag for the glass';
+const glass = { on: false, tried: false, at: null, quiet: false };
 
 function paintGlass() {
   const bed = view.bed;
@@ -835,7 +844,7 @@ function raiseGlass(x, y, type) {
   // paper the browser may still decide the movement was a scroll, and a gesture that got
   // taken away must not spend the invitation -- one accidental flick down the page would
   // otherwise teach a visitor that the paper does nothing.
-  if (type !== 'touch') glass.tried = true;
+  if (type !== 'touch') glassUsed();
   paintGlass();
 }
 
@@ -844,11 +853,40 @@ function setGlassDown() {
   glass.on = false;
   glass.at = null;
   els.glass.classList.remove('on');
-  // A reader who has used the glass does not need telling twice, so the plate goes quiet.
-  // A gesture the browser took away -- a flick down the page that grazed the paper on its
-  // way -- is not using it, and gets the invitation back with its own words.
-  if (glass.tried) els.bednote.classList.add('gone');
-  else els.bednote.textContent = GLASS_NOTE;
+  els.bednote.classList.add('gone');
+  if (glass.quiet) {
+    glass.quiet = false;
+    paintSlip();
+  }
+}
+
+/**
+ * Records that somebody has looked through the glass, and hands the docket back.
+ *
+ * The invitation is said once. A mouse earns it by hovering and a finger by a drag the
+ * browser let finish, and either way the sentence has done its work the first time; a
+ * gesture the browser took away -- a flick down the page that grazed the paper -- never
+ * calls this, because nobody ever made it. Said here rather than at each call site so a
+ * pointer lift and a finger lift cannot drift apart.
+ *
+ * Taking the sentence out shortens the docket, and a shorter docket moves the paper. The
+ * sentence is chosen short enough never to need a line of its own (see GLASS_NOTE), but that
+ * is a measurement of three windows and not a law: where a client's name is long enough to
+ * push it onto a second line, the removal waits for the glass to come down rather than
+ * happening over the sheet somebody is looking through. The check
+ * `the paper did not move under the glass` is what keeps this honest, and a two-line
+ * invitation is what wrote it.
+ */
+function glassUsed() {
+  if (glass.tried) return;
+  // Asked before the flag moves: after it, nothing is ever inviting. And nothing is repainted
+  // unless the docket was saying the sentence, which is at most once a sitting -- the glass
+  // goes over a page a dozen times and the docket is not to be rewritten each time.
+  const said = inviting();
+  glass.tried = true;
+  if (!said) return;
+  if (glass.on) glass.quiet = true;
+  else paintSlip();
 }
 
 // An unprinted sheet is the same paper every time: nothing in the ink model can
@@ -1543,6 +1581,18 @@ function shopRow(row, bar, num, have, want, kind) {
  * fouled sheets stay on the rack because a real day's work has fouled sheets in it.
  */
 /**
+ * Whether the docket is saying the standing invitation to the glass.
+ *
+ * Three voices want that one slot and they are ranked: what the last pull did, then the
+ * number of sheets owed -- which is the thing a pull actually changes, and a sentence that
+ * cost a visitor their score is a bad trade -- and only then the invitation, which is worth
+ * saying to somebody who has not pulled yet. Asked in two places, so it is said once.
+ */
+function inviting() {
+  return slipNote === '' && glass.tried === false && job.done === 0;
+}
+
+/**
  * The slip on the bench: who is waiting, how many sheets are owed, and -- only when a
  * pull needs explaining -- what became of the last one.
  *
@@ -1565,16 +1615,21 @@ function paintSlip() {
     els.slipTally.innerHTML = `${job.done} of ${order.need}`
       + (job.spoilt > 0 ? ` &middot; <span class="spoilt">${job.spoilt} spoilt</span>` : '');
   }
-  // The slot above the bed carries one thing at a time: the terms, or a remark about the
-  // pull that just happened. Anything that grows above the bed comes off the paper -- the
-  // sheet's height is measured once, from the top of the bed, so a slip that was two lines
-  // when it was measured is a leaf a fifth smaller for the rest of the sitting. In a short
-  // window the remark therefore *replaces* the ask (see `.hasnote`); in a tall one it
-  // stacks under it, and ~18 px is a price worth paying for a sentence about a sheet the
-  // player is looking at. The client's full terms ride on `title` either way.
-  els.slipNote.textContent = slipNote;
-  els.slipNote.className = slipNote === '' ? 'slipnote' : `slipnote show ${slipKind}`;
+  // The slot above the bed carries one thing at a time: a remark about the pull that just
+  // happened, or -- while the glass has never been used -- the standing invitation to it. A
+  // remark outranks the ask (see `.hasnote`) and the invitation borrows the tally's room
+  // instead (see `.invites`), because what the bench is being asked for outranks both a
+  // number that has not moved yet and a hint that will not be said twice.
+  //
+  // Anything that grows above the bed comes off the paper -- the sheet's height is measured
+  // once, from the top of the bed -- so neither is allowed a line of its own where the row
+  // can hold it. The client's full terms ride on `title` either way.
+  const invites = inviting();
+  const note = invites ? GLASS_NOTE : slipNote;
+  els.slipNote.textContent = note;
+  els.slipNote.className = note === '' ? 'slipnote' : `slipnote show ${slipKind}`;
   els.slip.classList.toggle('hasnote', slipNote !== '');
+  els.slip.classList.toggle('invites', invites);
 }
 
 function paintDay() {
@@ -2003,7 +2058,7 @@ function init() {
   els.sheet.addEventListener('pointerup', (e) => {
     // A finger only earns the glass when it leaves the paper: until then the browser may
     // still take the gesture away for a scroll, and a scroll is not somebody using it.
-    if (glass.on) glass.tried = true;
+    if (glass.on) glassUsed();
     if (drag === null || !reading()) { drag = null; return; }
     const dx = e.clientX - drag.x;
     const dy = e.clientY - drag.y;
