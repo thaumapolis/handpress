@@ -231,19 +231,32 @@ export function printModel({ ink, pressure, damp, wear = 0 }) {
     // where the paper refuses to conform; a heavy platen on damp paper prints a
     // hairline black.
     //
-    // The size of it is bounded from both ends by what a reader sees, and was swept
-    // rather than guessed. Below about 0.12 a short ink leaves the hairline barely
-    // weaker than the stem, so the mechanism does not exist; above about 0.35 the
-    // hairline is down to 80% of the stem at the shop default, and a page whose finest
-    // strokes are a different colour from its thickest is a bad page. 0.2 keeps a
-    // hairline at 90% of a stem where the press is set properly, and costs it 30% when
-    // the ink is cut back -- which, at the one sample wide the shipped face's hairlines
-    // get at this raster, is where hairlines stop reading at all.
+    // The size of it is bounded from both ends by what a reader sees. The bound was
+    // re-measured against the shipped face on 2026-12-01 instead of inherited: the same
+    // synthetic pair `tests/press.test.mjs` uses -- a stem of 8 layout px against a
+    // hairline of 1, which is what this face's hairline actually is at the print raster --
+    // swept over `seat` at the shop's own recipe and at a cut-back one.
     //
-    // The sweep was run against the previous fount's stroke widths and has not been
-    // re-run since, so the two bounds are quoted from it rather than re-measured. What
-    // is not in doubt is the ordering it was swept for, because that is asserted twice
-    // over: `tests/press.test.mjs` on synthetic regions, and the page's own pictures.
+    //   seat   hairline / stem, shop recipe    hairline / stem, ink cut to 0.1
+    //   0.00                 1.00                             1.03
+    //   0.12                 0.92                             0.83
+    //   0.20                 0.86                             0.69
+    //   0.35                 0.76                             0.46
+    //   0.40                 0.72                             0.39
+    //
+    // At nought the mechanism does not exist: short ink leaves hairline and stem the same
+    // grey, which is the page DejaVu Serif used to print. It is sorting already at 0.12 --
+    // so the lower bound the previous comment quoted from the old fount was too high, and
+    // so was the pair of numbers it quoted with it: "a hairline at 90% of a stem, costing
+    // it 30% when the ink is cut back" belongs to that face, and this one sits at 86% and
+    // 69%. The top end bites where it always did: by 0.35 a properly set press prints its
+    // finest strokes a quarter weaker than its thickest, and a page whose hairlines are a
+    // different colour from its stems is a bad page whatever the arithmetic says.
+    //
+    // 0.2 was kept because it sits between those two facts, not to make a number in a
+    // comment come true. What the constant is not relied on for is the ordering, which is
+    // asserted twice over: `tests/press.test.mjs` on synthetic regions, and the page's own
+    // pictures.
     seat: 0.2 * (0.6 + 0.4 * clamp01((1 - pressure) * (1 - 0.6 * damp))),
     // Granularity: a thin film is not a continuous one. Amplitude falls to nothing as
     // the film becomes an actual film, which is why a well-inked forme prints solid
