@@ -33,6 +33,25 @@
  *          on a clean slate the same action takes ink off, which is why one action
  *          serves both directions and the model needs no second verb.
  *
+ *   DIRT   The balls roll over the whole forme, so they lay film on the low metal round
+ *          the faces as well as on the faces. Nothing takes it off again: the paper does
+ *          not reach the shoulders until the packing has been compressed past them, and
+ *          when it does the sheet is the thing that gets fouled, not the form. So dirt
+ *          has one direction, like damp -- and the one way back is the printer's cloth.
+ *          This is the only state in here that an action can put *right* rather than
+ *          nearer to an aim, because it has no aim: a clean form is not a target the
+ *          press drifts away from and returns to, it is the state before the day began.
+ *
+ *          One rolling of the ball dirties the form, and the film it grinds in is what
+ *          the ball is carrying. The *extent* of low metal is deliberately not a term,
+ *          even though the ink law two paragraphs above does have one: `coverage` is a
+ *          share of a chase, and measured on the running page it is 0.0105 for an octavo
+ *          locked up with the default copy and 0.27 for the same octavo filled out to a
+ *          quire -- a factor of twenty-six that says how much paper is left blank, not how
+ *          many shoulders the leather crosses. A form fouls by the pass, the way a printer
+ *          counts it ("this form has run two hundred"), and the ink on the balls decides
+ *          how much of it is laid each time.
+ *
  * The constants therefore set how fast the day is told, not what a densitometer would
  * say, and tests/shop.test.mjs pins the shapes above rather than a number.
  */
@@ -57,6 +76,18 @@ export const SHOP = {
   MAX_DRAIN: 0.3,
   // Millimetres of water, so to speak: a pile this damp is bone dry in fifty sheets.
   DRY_PER_SHEET: 0.012,
+  // How much of a fouled form one inked pass lays. The shape is the claim -- film ground
+  // into the shoulders, saturating because a shoulder holds no more than a shoulder can
+  // hold -- and this number only says how long a day is: at the shop's own ink it takes
+  // twelve passes before the wash on the paper reaches `FAULT.soiled`, which is the second
+  // half of the longest commission on the book and past the end of every other one.
+  GRIND: 0.075,
+  // When the row wakes up: about five passes at the shop's own ink, against the twelve that
+  // lose a sheet. The row is the warning and the verdict is the consequence, and the gap
+  // between them is the time in which a printer can lift the sheet, look at the shoulders,
+  // and reach for the cloth without having spoiled anything yet. Where each of them lands
+  // against `FAULT.soiled`, measured off a rendered page, is asserted in press.test.
+  WIPE_AT: 0.25,
 };
 
 /** Below this, the difference between the shop and the aim is not worth a sentence. */
@@ -67,7 +98,7 @@ export const OUT = { SHORT: 'short', TRUE: 'true', OVER: 'over' };
 
 /** A shop at the start of the day, newly brought into true with the aim. */
 export const openShop = (aim, wear = 0) => ({
-  charge: aim.ink, wet: aim.damp, wear, sheets: 0, drank: 0,
+  charge: aim.ink, wet: aim.damp, wear, grime: 0, sheets: 0, drank: 0,
 });
 
 /** One beating of the balls on the slate. Never overshoots; works either way. */
@@ -99,14 +130,31 @@ export const dried = (wet) => Math.max(0, wet - SHOP.DRY_PER_SHEET);
  */
 export function afterPull(shop, coverage) {
   const taken = spentInk(shop.charge, coverage);
+  // One rolling of inked leather over the chase grinds film into the shoulders, and the
+  // dirt that can still arrive falls as the dirt already there -- a saturating drift, for
+  // the same reason a sponge stops taking up. `charge` before the drain, because it is the
+  // charge that was rolled.
+  const ground = SHOP.GRIND * shop.charge * (1 - shop.grime);
   return {
     ...shop,
     charge: shop.charge - taken,
     wet: dried(shop.wet),
+    grime: shop.grime + ground,
     sheets: shop.sheets + 1,
     drank: taken,
   };
 }
+
+/**
+ * The cloth, over the whole forme. Dirt off, everything else as it stands.
+ *
+ * Not `aim`-directed and not partial: a form is wiped between formes and between jobs,
+ * in one movement, and the ink on the faces comes off with the dirt off the shoulders.
+ * A printer re-inks after wiping rather than wiping part of the way, so there is no
+ * amount to set -- which is also why the row's button is enabled on any dirt at all
+ * rather than on a gap to a number.
+ */
+export const wipeForm = (shop) => ({ ...shop, grime: 0 });
 
 /** `short`, `true` or `over`: which way a state is out of true with the aim. */
 export function outOfTrue(have, aim) {
@@ -117,6 +165,15 @@ export function outOfTrue(have, aim) {
 
 /** Is there anything for the printer to do to this state right now? */
 export const needsWork = (have, aim) => outOfTrue(have, aim) !== OUT.TRUE;
+
+/**
+ * Is the form fouled far enough to be worth getting up for?
+ *
+ * Not `needsWork(grime, 0)`, which wakes on the first pull of a morning and would say
+ * "wipe" for the rest of the day. Dirt has no aim to be out of true with, so the question
+ * has to be asked of the dirt itself: deep enough to show on the next firm sheet.
+ */
+export const wantsWiping = (grime) => grime > SHOP.WIPE_AT;
 
 /*
  * How far out a state has to be before the page says so out loud.

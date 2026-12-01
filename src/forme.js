@@ -263,11 +263,16 @@ export function typeField(geom, pageIndex) {
 export function pull({ geom, pageIndex, recipe, ghost = null, wantFilm = false }) {
   const model = printModel(recipe);
   const f = typeField(geom, pageIndex);
-  const sheet = printSheet({ dist: f.dist, supply: f.supply, s: f.s, w: f.w, h: f.h, model, ghost, wantFilm });
+  // Dirt is a state of the shop and not of the setting, so it rides in on the recipe and
+  // is read here: a bare recipe -- a proof, a test, a leaf with no shop behind it -- has
+  // no opinion about the cloth, and prints as though the form had been wiped.
+  const sheet = printSheet({ dist: f.dist, supply: f.supply, s: f.s, w: f.w, h: f.h, model, ghost,
+    wantFilm, soil: recipe.soil ?? 0 });
   // Measured off this forme's film (`own`), which is the same thing the platen did,
   // rather than off the sheet as it now looks, which may include ink the last sheet
   // gave up. `cover` is what goes on the bed; `own` is what the report is answerable to.
-  return { model, ...f, ...sheet, report: audit({ cover: sheet.own, ink8: f.ink8, counters: f.mask }) };
+  return { model, ...f, ...sheet,
+    report: audit({ cover: sheet.own, ink8: f.ink8, counters: f.mask, soiled: sheet.soiled }) };
 }
 
 /**

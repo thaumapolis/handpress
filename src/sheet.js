@@ -238,7 +238,7 @@ export function inkedForme({ geom, makeUp, placements, recipe }) {
     // stands there is the same wood that fills the margins of a set page, and it is the one
     // part of the chase that carries no type at all.
     const one = place.blank ? null
-      : pull({ geom, pageIndex: place.number - 1, recipe, wantFilm: true });
+      : { ...pull({ geom, pageIndex: place.number - 1, recipe, wantFilm: true }), soil: recipe.soil ?? 0 };
     const cell = chaseCell(r.w, r.h, one,
       screenOf({ col: place.col, row: place.row, w: r.w, h: r.h, gridW: w, gridH: h, turn: place.turn }));
     lctx.save();
@@ -307,18 +307,36 @@ export function inkedForme({ geom, makeUp, placements, recipe }) {
  * the distance from the face -- all three already measured for the sheet. Nothing here
  * decides how much ink there is.
  */
-const FACE = { r: 202, g: 200, b: 196 };
-const SHOULDER = { r: 132, g: 126, b: 120 };
-const FURNITURE = { r: 172, g: 148, b: 119 };
 /**
- * How much of the film the low metal takes compared with a face.
+ * How much of a face's film the low metal carries when the form has been wiped.
  *
  * A judgement about leather and metal, stated once where it can be argued with: the ball is
  * soft and the shoulders are a few thousandths below the face, so they meet it glancingly.
  * Below about a third the web reads clean and a page of type does not darken at all; above
  * two thirds the whole block goes black and the smear is the only thing left to see.
+ *
+ * `observed` 2026-12-01: at 0.34 the lifted sheet reads as dark faces in a grey page block,
+ * with the reversal legible at the glass's own magnification. It is not the whole story of
+ * what stands on the low metal -- see `dirtness` below, which is what a day of printing does
+ * to a form that has not been wiped.
  */
 const GRIME = 0.34;
+
+/**
+ * The share of a face's film standing on the low metal, given how dirty the form is.
+ *
+ * Two endpoints and a straight line between them, because both endpoints are facts rather
+ * than tunings: a wiped form carries the ball's glancing third (`GRIME`), and a form fouled
+ * through a day carries as much dirt as ink, so the shoulders are as black as the faces.
+ * Dirt does not *add* film beyond a full one -- the shoulders hold a film and then they are
+ * fouled, which is what the saturating drift in `shop.js` already says -- so the line
+ * cannot pass the face, and the face is where the print's own darkness comes from.
+ */
+const dirtness = (soil) => GRIME + (1 - GRIME) * Math.max(0, Math.min(1, soil));
+
+const FACE = { r: 202, g: 200, b: 196 };
+const SHOULDER = { r: 132, g: 126, b: 120 };
+const FURNITURE = { r: 172, g: 148, b: 119 };
 
 function chaseCell(w, h, one, at) {
   const canvas = scratch('chaseCell', w, h);
@@ -341,6 +359,7 @@ function chaseCell(w, h, one, at) {
 
   const { ink8, inkFilm, dist, s, model } = one;
   const reachPx = FILM_REACH_MM * PX_PER_MM * s;
+  const low = dirtness(one.soil);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
@@ -350,7 +369,7 @@ function chaseCell(w, h, one, at) {
       // The ball's film read as optical density rather than as a thickness: lamp black is
       // nearly opaque well before it is a film you could measure.
       const stain = 1 - Math.exp(-3 * model.uptake * inkFilm[i]);
-      const dirt = Math.max(here * stain, (1 - here) * near * GRIME * stain);
+      const dirt = Math.max(here * stain, (1 - here) * near * low * stain);
       // The tooth is two scales wide and both are far below the downscale the bed applies,
       // so they arrive as a surface rather than as the crawl of a bitmap.
       const tooth = 0.94 + 0.07 * hash2(x >> 1, y >> 1) + 0.05 * hash2(x, y);
@@ -397,7 +416,7 @@ function chaseCell(w, h, one, at) {
  */
 export function mergeReports(printed) {
   if (printed.length === 0) {
-    return { inked: 0, body: 0, contrast: 1, fouled: 0, pages: 0, worst: null, worstReport: null };
+    return { inked: 0, body: 0, contrast: 1, fouled: 0, soiled: 0, pages: 0, worst: null, worstReport: null };
   }
   const weight = (x) => Math.max(1e-6, x.report.inked);
   const total = printed.reduce((n, x) => n + weight(x), 0);
@@ -414,6 +433,10 @@ export function mergeReports(printed) {
     body: Math.min(...printed.map((x) => x.report.body)),
     contrast: Math.min(...printed.map((x) => x.report.contrast)),
     fouled: blend((r) => r.fouled),
+    // The same weighted mean as the fouling: dirt is laid on the open paper of every page
+    // by the same form, so a page with little ink on it is not a page with clean paper
+    // beside it, and weighting by inked surface keeps one rule for both kinds of white.
+    soiled: blend((r) => r.soiled),
     pages: printed.length,
     worst: worst.number,
     worstReport: worst.report,

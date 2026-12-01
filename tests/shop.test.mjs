@@ -10,7 +10,7 @@
  */
 import {
   SHOP, IN_TRUE, OUT, openShop, workBalls, dampPile, spentInk, dried, afterPull,
-  outOfTrue, needsWork,
+  outOfTrue, needsWork, wantsWiping, wipeForm,
 } from '../src/shop.js';
 
 let failed = 0;
@@ -121,7 +121,62 @@ const PAGE = 0.09;
   ok('the pull says what it drank, and it is the same ink that went', next.drank === cost);
   ok('and it counts the sheet', next.sheets === shop.sheets + 1);
   ok('afterPull leaves the shop it was given alone', shop.wet === 0.35 && next.wet !== shop.wet
-    && Object.keys(shop).length === 5);
+    && Object.keys(shop).length === 6);
+}
+
+/* --------------------------------------------------------------------- dirt -- */
+
+{
+  const aim = { ink: 0.55, damp: 0.35 };
+  const shop = openShop(aim);
+  ok('a form newly locked up, or newly wiped, carries no dirt', shop.grime === 0);
+  ok('and a sheet laid on it begins to fouling it', afterPull(shop, PAGE).grime > 0);
+
+  // The one-directional half of the law: nothing in here takes dirt off the low metal,
+  // because the paper cannot reach it and the balls only lay more. `wipeForm` is the
+  // whole of the way back, and it is the only way.
+  let s = openShop(aim);
+  const rise = [];
+  for (let i = 0; i < 30; i++) { s = afterPull({ ...s, charge: aim.ink }, PAGE); rise.push(s.grime); }
+  ok('dirt rises with every inked pull and never falls: there is no passive way back',
+    rise.every((v, i) => i === 0 || v > rise[i - 1]), `after thirty passes ${s.grime.toFixed(3)}`);
+  ok('and it saturates -- a fouled shoulder holds no more than a fouled shoulder can',
+    rise[29] < 1 && rise[29] - rise[28] < rise[1] - rise[0],
+    `first pass ${rise[0].toFixed(4)}, thirtieth ${rise[29].toFixed(4)}`);
+  ok('it cannot be pushed past holding, however many sheets you feed it',
+    Array.from({ length: 400 }).reduce((q) => afterPull({ ...q, charge: aim.ink }, PAGE), s).grime <= 1);
+
+  const cloth = wipeForm(s);
+  ok('the cloth takes it all off, which is the whole of what a wipe is', cloth.grime === 0);
+  ok('and takes nothing else with it -- not the ink on the balls, not the damp in the pile',
+    cloth.charge === s.charge && cloth.wet === s.wet && cloth.wear === s.wear
+    && cloth.sheets === s.sheets && Object.keys(cloth).length === Object.keys(s).length);
+  ok('and the shop it was given is left alone', s.grime === rise[29] && wipeForm(s) !== s);
+
+  // What the drift is a function of: the film on the leather, and nothing else. A dry
+  // ball has nothing to grind in; a full one has all of it.
+  ok('an empty ball fouls nothing', afterPull({ ...shop, charge: 0 }, PAGE).grime === 0);
+  ok('and the fouling is proportional to what the balls carry while they roll',
+    afterPull({ ...shop, charge: 0.2 }, PAGE).grime < afterPull({ ...shop, charge: 0.8 }, PAGE).grime);
+  // Deliberately not a function of the type on the bed. `coverage` is a share of a chase,
+  // and on the running page it measures how much of the sheet is blank -- 0.0105 for an
+  // octavo locked up with the default copy against 0.27 filled out to a quire, which is a
+  // fact about the copy and not about the shoulders. See the note on DIRT in `shop.js`.
+  ok('one pass dirties the form the same whatever is standing on the bed',
+    afterPull(shop, 0).grime === afterPull(shop, PAGE).grime
+    && afterPull(shop, PAGE).grime === afterPull(shop, 1).grime,
+    `${afterPull(shop, 0).grime.toFixed(4)} per pass at the shop's own ink`);
+
+  // The row's own question, asked here rather than in the page: the cloth should not be
+  // offered on the first pass of a morning, and should be offered well before the fault.
+  ok('a first pass does not wake the row', !wantsWiping(afterPull(shop, PAGE).grime));
+  // Where that dirtiness sits against the fault is a question about the rendered sheet, and
+  // it is answered there -- `tests/press.test.mjs` measures the row waking at between a
+  // quarter and three quarters of the fouling that loses a sheet. Here the state is enough:
+  // the row is off at the start of the day and on above the number the shop carries.
+  ok('and the row wakes above its own number', wantsWiping(SHOP.WIPE_AT + 0.01)
+    && !wantsWiping(SHOP.WIPE_AT));
+  ok('a wiped form is not worth wiping', !wantsWiping(0));
 }
 
 /* ------------------------------------------------------- keeping a day in hand -- */

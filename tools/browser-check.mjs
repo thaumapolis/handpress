@@ -23,6 +23,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { comparePng, goldenDir, listGoldens, shouldUpdate, writeBaseline } from './golden.mjs';
+import { FAULT } from '../src/grade.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = path.resolve(root, process.argv[2] ?? '.tmp/shots');
@@ -245,7 +246,7 @@ function canvasStats(arg) {
   const x0 = Math.round(el.width * (opts.from ?? 0));
   const img = g.getImageData(x0, 0, Math.round(el.width * (opts.to ?? 1)) - x0, el.height).data;
   const luma = [];
-  let dark = 0, mid = 0, sum = 0;
+  let dark = 0, mid = 0, deep = 0, sum = 0;
   // Where the dark samples are, in canvas pixels. A mean cannot tell you that a word has
   // run off the edge of a canvas; a bounding box can.
   const sliceW = Math.round(el.width * (opts.to ?? 1)) - x0;
@@ -254,6 +255,18 @@ function canvasStats(arg) {
     const l = (img[i] * 3 + img[i + 1] * 4 + img[i + 2]) / 7;
     sum += l;
     luma.push(l);
+    // Ink, rather than either of the two things that are not ink: bare paper, and the
+    // ground a fouled form lays on it. That ground is capped at `SOIL.MAX` of the ink's
+    // own blackness: three parts of the ink to seven of the paper at the very worst pixel
+    // a bare patch of it can print, or about 190 of this scale. A stroke half covered with
+    // ink sits near 145. So 160 is the line between the two that survives both a day's
+    // dirt on the iron and a leaf shrunk to phone width, where a stroke is thinner than a
+    // pixel and the 110 below finds almost nothing. It is not untouched by the wash -- a
+    // fouled form moves this count by about two points on a page of type, because the film
+    // lies over the shoulders of the strokes as well and drags their anti-aliasing under
+    // the line -- but it can only ever move it *up*, which is the safe direction for every
+    // claim made with it here: that one page carries less ink than another.
+    if (l < 160) deep += 1;
     if (l < 110) {
       dark += 1;
       const x = px % sliceW + x0, y = Math.floor(px / sliceW);
@@ -266,7 +279,8 @@ function canvasStats(arg) {
   // that lay on this one -- barely moves a mean, and a mean is what would otherwise have
   // to carry the claim.
   luma.sort((a, b) => a - b);
-  return { w: el.width, h: el.height, dark: dark / n, mid: mid / n, mean: sum / n, p25: luma[Math.floor(n * 0.25)], box };
+  return { w: el.width, h: el.height, dark: dark / n, mid: mid / n, deep: deep / n,
+    mean: sum / n, p25: luma[Math.floor(n * 0.25)], box };
 }
 
 /**
@@ -324,7 +338,7 @@ function layout() {
   return {
     panels: ['.press', '.stick', '.ink'].map(boxOf),
     targets: ['#pull', '#flip', '#lift', '#prevPage', '#nextPage', '#presets button',
-      '#beatInk', '#wetPile', '#recast'].map((s) => {
+      '#beatInk', '#wetPile', '#wipeForm', '#recast'].map((s) => {
       const el = document.querySelector(s);
       const r = el.getBoundingClientRect();
       return { s, w: Math.round(r.width), h: Math.round(r.height) };
@@ -351,11 +365,16 @@ function layout() {
       beatable: !document.getElementById('beatInk').disabled,
       said: document.getElementById('ballsN').textContent.trim(),
       pileSaid: document.getElementById('pileN').textContent.trim(),
+      grime: window.handpress.shop().grime,
+      formWant: document.getElementById('rowForm').classList.contains('want'),
+      wipeReady: !document.getElementById('wipeForm').disabled,
+      formSaid: document.getElementById('formN').textContent.trim(),
     },
     readout: {
       landed: document.getElementById('rLanded').textContent,
       density: document.getElementById('rDensity').textContent,
       silt: document.getElementById('rSilt').textContent,
+      soil: document.getElementById('rSoil').textContent,
       bite: document.getElementById('rBite').textContent,
     },
   };
@@ -658,6 +677,158 @@ async function checkShop(page, viewport) {
  * ratio against the first opaque background behind the text, because the footer's small
  * print used to clear the AA floor by four hundredths of a point.
  */
+/**
+ * The form getting dirty, and the cloth that puts it right.
+ *
+ * The law is in `tests/shop.test.mjs` and the size of the tint on paper in
+ * `tests/press.test.mjs`. What only a browser can say is that the page tells the story by
+ * itself: a press inked before every sheet still fouls its own form, the row wakes while
+ * the sheets are still good, the iron under the lifted paper shows why, and the button
+ * takes it off.
+ *
+ * Three pages, because the before and the after cannot be photographed on one. A sheet
+ * laid on a sheet that is still wet takes a ghost off it, and a ghost greys exactly the
+ * open paper these numbers are about -- it would make the fouled frame look tinted for the
+ * wrong reason. So the drift runs on its own page, and the pair are one pull each off a
+ * page that has never pulled.
+ */
+async function checkDirt(browser, viewport) {
+  const tag = viewport.name;
+  const left = [];
+  const fresh = async () => {
+    const opened = await openPage(browser, viewport);
+    left.push(...opened.problems);
+    // A press that prints well: hard enough for the sheet to reach the shoulders at all,
+    // and inked and damped to where every other number is comfortable. Anything short of
+    // this and a tinted sheet is a pale sheet with an excuse.
+    await rig(opened.page, { ink: 0.72, pressure: 0.8, damp: 0.4 });
+    return opened;
+  };
+
+  const day = await fresh();
+  const start = await day.page.evaluate(layout);
+  // The page has already pulled its proof by now, which is a real sheet off a real form,
+  // so this is not "zero dirt" but the thing a visitor can actually check: one pass in, the
+  // row is still asleep and its word is still clean. Where the first rung ends is a
+  // calibration of `WORDS.grime` against `SHOP.GRIND`, and it is asserted here because the
+  // number that decides it is only ever read off a rendered page.
+  check(`${tag}: a morning's first sheet does not make the form a complaint`,
+    !start.shop.formWant && !start.shop.wipeReady && /wiped clean/.test(start.shop.formSaid),
+    `${start.shop.grime.toFixed(2)} after the proof - ${start.shop.formSaid}`);
+  // The iron before any of it, on the same page, so the after has something to be away
+  // from that was not photographed under a different lamp.
+  await day.page.click('#lift');
+  await day.page.waitForTimeout(320);
+  const openIron = await day.page.evaluate(canvasStats, 'sheet');
+  await day.page.click('#lift');
+  await day.page.waitForTimeout(320);
+
+  // Eleven passes with the balls worked before every one: the way a press is actually
+  // tended, and the one way it can still go wrong. Ink on the slate is not a defence
+  // against dirt, which is the whole reason this row exists next to the other three. The
+  // length is what carries the sheet past `FAULT.soiled` -- measured, the tint is crossed
+  // a little after the tenth pass at this platen -- so it is a pull's work and not a
+  // margin, which is why the two ends of it are asserted separately below.
+  const seen = [];
+  for (let i = 0; i < 11; i++) {
+    await day.page.evaluate(() => {
+      const b = document.getElementById('beatInk');
+      if (!b.disabled) b.click();
+    });
+    await day.page.evaluate(() => window.handpress.pull());
+    await day.page.waitForTimeout(400);
+    const l = await day.page.evaluate(layout);
+    const a = await day.page.evaluate(() => window.handpress.audit());
+    seen.push({ grime: l.shop.grime, want: l.shop.formWant, charge: l.shop.charge,
+      soiled: a.soiled, inked: a.inked, verdict: l.verdict });
+  }
+  check(`${tag}: every inked pass fouls the form, and the row wakes by itself`,
+    seen.every((s, i) => i === 0 || s.grime > seen[i - 1].grime)
+    && !seen[0].want && seen[seen.length - 1].want,
+    seen.map((s) => s.grime.toFixed(2)).join(' '));
+  const woke = seen.find((s) => s.want);
+  check(`${tag}: it wakes while the sheet is still a good one, which is the only use a warning has`,
+    woke !== undefined && woke.soiled <= FAULT.soiled && woke.inked > 0.9,
+    woke === undefined ? 'the row never woke in eleven passes'
+      : `woke at ${woke.grime.toFixed(2)} dirt, ${(woke.soiled * 100).toFixed(1)}% of the paper fouled`);
+  const last = seen[seen.length - 1];
+  check(`${tag}: and left alone the tint takes the sheet in the end, though the ink never fell`,
+    last.soiled > FAULT.soiled && last.inked > 0.9 && /Tinted/.test(last.verdict),
+    `${seen.length} passes: inked ${(last.inked * 100).toFixed(0)}%, soiled `
+    + `${(last.soiled * 100).toFixed(1)}%, "${last.verdict.slice(0, 26)}"`);
+
+  // The diagnosis and the cure, where a visitor does them: lift the paper, see the
+  // shoulders blacker than the film on the faces accounts for, reach for the cloth.
+  await day.page.click('#lift');
+  await day.page.waitForTimeout(320);
+  const foulIron = await day.page.evaluate(canvasStats, 'sheet');
+  // And it costs the leaf rather than the lever. The line under the bed is three lines long
+  // here and it sits between the paper and the bar, so if the bed did not pay for it the bar
+  // is what moves -- and on a phone the bar has no room to move (measured at 390 x 844:
+  // 784 to 842, with 844 of window). The leaf shrinking is the trade this page makes
+  // everywhere else, and it is the one asserted here.
+  const lifted = await day.page.evaluate(() => {
+    const bar = document.getElementById('pull').getBoundingClientRect();
+    return { bottom: Math.round(bar.bottom), vh: window.innerHeight };
+  });
+  check(`${tag}: lifting a fouled form takes the leaf down, not the lever off the screen`,
+    lifted.bottom <= lifted.vh, JSON.stringify(lifted));
+  await day.page.click('#wipeForm');
+  await day.page.waitForTimeout(320);
+  const tended = await day.page.evaluate(layout);
+  const wipedIron = await day.page.evaluate(canvasStats, 'sheet');
+  check(`${tag}: the cloth takes the dirt off and puts the row back to sleep`,
+    tended.shop.grime === 0 && !tended.shop.formWant && !tended.shop.wipeReady
+    && /wiped clean/.test(tended.shop.formSaid), `${tended.shop.formSaid}`);
+  check(`${tag}: and the iron under your hands looks the change`,
+    foulIron.dark > openIron.dark + 0.03 && Math.abs(wipedIron.dark - openIron.dark) < 0.02,
+    `open ${(openIron.dark * 100).toFixed(1)}% black, fouled ${(foulIron.dark * 100).toFixed(1)}%, wiped ${(wipedIron.dark * 100).toFixed(1)}%`);
+  await day.ctx.close();
+
+  // The two states, one pull apiece.
+  const printOnce = async (grime) => {
+    const opened = await fresh();
+    const page = opened.page;
+    // Posed either way. The page has pulled its proof by now, which put a little dirt on
+    // the form, and the whole point of the clean frame is that it is the state the cloth
+    // leaves behind rather than the state a morning is in after one sheet.
+    await page.evaluate((g) => window.handpress.setShop({ grime: g }), grime);
+    await page.evaluate(() => window.handpress.pull());
+    await page.waitForTimeout(700);
+    const out = { stats: await opened.page.evaluate(canvasStats, 'sheet'),
+      ...(await opened.page.evaluate(layout)) };
+    await opened.ctx.close();
+    return out;
+  };
+  const clean = await printOnce(0);
+  const foul = await printOnce(0.6);
+  check(`${tag}: a form wiped this morning prints an open white and calls it one`,
+    /A clean pull/.test(clean.verdict) && percent(clean.readout.soil) === 0,
+    `"${clean.verdict.slice(0, 24)}" - ${clean.readout.soil}`);
+  check(`${tag}: a fouled one names the symptom and the verb that cures it`,
+    /Tinted/.test(foul.verdict) && /wipe the form/.test(foul.verdict) && percent(foul.readout.soil) > 10,
+    `"${foul.verdict.slice(0, 30)}" - ${foul.readout.soil}`);
+  // Two places describe the same sheet -- the verdict under it and the line beneath the
+  // bed -- and they had better agree. A docket counting a tinted sheet over a line reading
+  // "clean pull, counters open" is the app contradicting its own picture, which is what
+  // the visitor trustingly reads first.
+  check(`${tag}: and the line under the bed uses the same word as the verdict`,
+    /tinted/.test(foul.hint) && !/clean pull/.test(foul.hint) && /clean pull/.test(clean.hint),
+    foul.hint.slice(0, 72));
+  // Grey, not black. The type itself is untouched by a wipe or a foul -- `press.test`
+  // holds the byte-identity of the deposit -- so what a browser has to add is that the
+  // samples this sheet adds to the frame are middling rather than dark: the paper has
+  // taken a little of the ink's blackness, not more ink.
+  check(`${tag}: the tint is dirt in the paper rather than more ink on it`,
+    foul.stats.p25 < clean.stats.p25 - 12
+    && foul.stats.dark - clean.stats.dark < (foul.stats.mid - clean.stats.mid) / 2,
+    `open white ${clean.stats.p25.toFixed(0)} to ${foul.stats.p25.toFixed(0)}, `
+    + `grey ${(100 * (foul.stats.mid - clean.stats.mid)).toFixed(1)}% up, black only `
+    + `${(100 * (foul.stats.dark - clean.stats.dark)).toFixed(1)}% up, ink below 160 `
+    + `${(100 * (foul.stats.deep - clean.stats.deep)).toFixed(2)}% up`);
+  check(`${tag}: the dirty form left its pages able to draw`, left.length === 0, left.join(' | '));
+}
+
 async function checkReading(page, viewport) {
   const tag = viewport.name;
   const m = await page.evaluate(() => {
@@ -1501,11 +1672,19 @@ async function checkImpose(page, viewport) {
   await stepTo(0);
   const wetPull = await page.evaluate(() => window.handpress.copy().view);
   const wetPixels = await page.evaluate(canvasStats, 'sheet');
+  // Counted in ink, not in a mean and not in the darkest samples. The mean used to carry
+  // this, and a form that has run a day without the cloth moves it the wrong way: the
+  // short page now lies on a grey ground. Samples below 110 do not, but they are a claim
+  // about the rasteriser -- a leaf shown 155 px wide has half a per cent of them, and the
+  // gap between a good print and a third of one disappears into the anti-aliasing. Below
+  // 160 is dark enough to be ink only, at every scale here, which is the same fact
+  // `press.test.mjs` pins at the model end; and the bound is a ratio, because the two
+  // pages are different pages with different amounts of type on them.
   check(`${tag}: the copy is not one print repeated -- each folio keeps the ink of its own pull`,
     dryPull !== null && wetPull !== null && dryPull.pulled && wetPull.pulled
-    && dryPull.inked < wetPull.inked - 0.15 && dryPixels.mean > wetPixels.mean + 2,
-    `page ${dryPull.number} landed ${dryPull.inked?.toFixed(3)} (mean ${dryPixels.mean.toFixed(1)}) against `
-      + `page ${wetPull.number} at ${wetPull.inked?.toFixed(3)} (mean ${wetPixels.mean.toFixed(1)})`);
+    && dryPull.inked < wetPull.inked - 0.15 && dryPixels.deep < wetPixels.deep * 0.9,
+    `page ${dryPull.number} landed ${dryPull.inked?.toFixed(3)} (${(dryPixels.deep * 100).toFixed(1)}% ink) against `
+      + `page ${wetPull.number} at ${wetPull.inked?.toFixed(3)} (${(wetPixels.deep * 100).toFixed(1)}% ink)`);
   check(`${tag}: and the page that came off short says so in the copy, where the reader meets it`,
     /short ink/.test(dryLeaf.hint) && dryOpen.pages.every((n) => new RegExp(`(^|[^0-9])${n}([^0-9]|$)`).test(dryLeaf.hint)),
     `${dryOpen.pages.join('+')} \u00b7 ${dryLeaf.hint.slice(0, 62)}`);
@@ -1672,9 +1851,22 @@ async function checkGlass(page, viewport) {
  */
 /** How far one canvas's light agrees with the bed's, with the bed turned the other way. */
 const AGREE = (held) => {
-  const a = document[held];
+  const heldPlate = document[held];
   const b = document.getElementById('sheet');
-  if (a === undefined || a.width !== b.width || a.height !== b.height) return null;
+  if (heldPlate === undefined) return null;
+  // Drawn into the print's own box first. The bed sizes the paper to what the line under it
+  // needs, and the line under a lifted forme is a three-line sentence, so the iron is
+  // painted smaller than the leaf it explains -- and a correlation needs two pictures with
+  // the same number of pixels. The claim is about where the ink lies, which survives the
+  // resample; and both the direct and the mirrored pass go through it, so it cannot flatter
+  // one of them.
+  const a = document.createElement('canvas');
+  a.width = b.width;
+  a.height = b.height;
+  const g = a.getContext('2d');
+  g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(heldPlate, 0, 0, a.width, a.height);
   const pa = a.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, a.width, a.height).data;
   const pb = b.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, b.width, b.height).data;
   const sum = (flip) => {
@@ -2242,6 +2434,10 @@ for (const viewport of VIEWPORTS) {
   await checkForme(forme.page, viewport);
   check(`${viewport.name}: the lifted sheet left its page able to draw`, forme.problems.length === 0, forme.problems.join(' | '));
   await forme.ctx.close();
+
+  // Its own pages, three of them: it runs a press into the dirt and photographs the same
+  // pull off a clean form and a fouled one, which cannot be done on paper already used.
+  await checkDirt(browser, viewport);
 
   // Its own page too: it works a whole commission, and a press that has served an order is
   // a state no other check expects to find.

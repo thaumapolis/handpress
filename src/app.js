@@ -23,7 +23,7 @@
 
 import { layout, pull, raster, typeField, paintSetting, dilateMax, coverageOf, FACE, PRINT_Q, PAPER_HEX } from './forme.js';
 import { DEFAULTS, READABLE, SEEABLE, printModel, printSheet, distanceField } from './press.js';
-import { IN_TRUE, OUT, WORTH_A_WORD, afterPull, dampPile, needsWork, openShop, outOfTrue, workBalls } from './shop.js';
+import { IN_TRUE, OUT, WORTH_A_WORD, afterPull, dampPile, needsWork, openShop, outOfTrue, wantsWiping, wipeForm, workBalls } from './shop.js';
 import { MAKE_UP, impose, signature } from './impose.js';
 import { cropLeaf, inkedForme, printForme, sheetOf } from './sheet.js';
 import { bookPlan, bindCopy, collate } from './book.js';
@@ -141,9 +141,11 @@ const els = {
   pull: $('pull'), flip: $('flip'), fold: $('fold'), lift: $('lift'), prevPage: $('prevPage'), nextPage: $('nextPage'), pageLabel: $('pageLabel'),
   main: document.querySelector('main'),
   makeUp: $('makeUp'), oMakeUp: $('oMakeUp'), makeUpNote: $('makeUpNote'),
-  rLanded: $('rLanded'), rDensity: $('rDensity'), rSilt: $('rSilt'), rBite: $('rBite'), verdict: $('verdict'),
+  rLanded: $('rLanded'), rDensity: $('rDensity'), rSilt: $('rSilt'), rSoil: $('rSoil'),
+  rBite: $('rBite'), verdict: $('verdict'),
   rowBalls: $('rowBalls'), ballsBar: $('ballsBar'), ballsN: $('ballsN'), beatInk: $('beatInk'),
   rowPile: $('rowPile'), pileBar: $('pileBar'), pileN: $('pileN'), wetPile: $('wetPile'),
+  rowForm: $('rowForm'), formBar: $('formBar'), formN: $('formN'), wipeForm: $('wipeForm'),
   rowWear: $('rowWear'), wearBar: $('wearBar'), wearN: $('wearN'), recast: $('recast'),
   dayline: $('dayline'), shelves: $('shelves'), rackEmpty: $('rackEmpty'), foot: $('foot'),
 };
@@ -211,6 +213,7 @@ const counters = { relayout: 0, bed: 0, proof: 0, pull: 0 };
 const recipeNow = () => ({
   text: state.text, measure: state.measure, size: state.size, lead: state.lead,
   ink: shop.charge, pressure: state.pressure, damp: shop.wet, wear: shop.wear,
+  soil: shop.grime,
   slate: state.ink, pile: state.damp, page: state.page,
 });
 // Whether the setting on the bed is still the setting in front of you. The shop's own
@@ -949,6 +952,15 @@ function paintBed() {
   // window -- so re-cut it from whatever the bed is now showing. Deferred one microtask so
   // it runs after every return path in here, all of which blit a sheet.
   queueMicrotask(() => { if (glass.on) paintGlass(); });
+  // The line under the paper is written here rather than at the end of each branch, because
+  // it is part of what the paper pays for in height: `belowPaper` reads the bar's bottom
+  // against the sheet's, and the line is between them. Written after the metrics it sized
+  // every sheet against the *previous* state's sentence, and a state that lengthens the line
+  // pushed the bar off the screen -- measured at 390 x 844, lifting the paper took the bar
+  // from 784 to 842 against a window 844 tall, with the leaf 435 px either way. Now the leaf
+  // pays, which is what every other line above and below it does. The sentence wraps to the
+  // column, not to the sheet, so writing it first cannot make itself wrong.
+  hint(bedSummary());
   const m = bedMetrics();
   view.metrics = m;
   const folded = reading();
@@ -980,7 +992,6 @@ function paintBed() {
       const rr = raster(geom);
       blit(els.sheet, blankSheet(rr.w, rr.h).recto, rr.w, rr.h, m.cssW, m.cssH);
     }
-    hint(bedSummary());
     return;
   }
   if (state.lifted) {
@@ -989,21 +1000,18 @@ function paintBed() {
     const inked = inkedNow();
     blit(els.sheet, inked.canvas, inked.w, inked.h, m.cssW, m.cssH);
     els.sheet.setAttribute('aria-label', READING_LIFTED);
-    hint(bedSummary());
     return;
   }
   els.sheet.setAttribute('aria-label', READING_SHEET);
   if (madeUp()) {
     const shownForme = view.forms[state.forme] ?? blankForme();
     blit(els.sheet, shownForme.canvas, shownForme.w, shownForme.h, m.cssW, m.cssH);
-    hint(bedSummary());
     return;
   }
   const r = raster(geom);
   const src = view.buffers ?? blankSheet(r.w, r.h);
   const side = state.side === 'verso' ? 'verso' : 'recto';
   blit(els.sheet, src[side], src.w ?? r.w, src.h ?? r.h, m.cssW, m.cssH);
-  hint(bedSummary());
 }
 
 /**
@@ -1127,7 +1135,7 @@ async function stepPager(delta) {
 
 /** Nothing on the bed, so nothing measured: the four numbers go back to dashes. */
 function clearReadout() {
-  for (const el of [els.rLanded, els.rDensity, els.rSilt, els.rBite]) el.innerHTML = '\u2014';
+  for (const el of [els.rLanded, els.rDensity, els.rSilt, els.rSoil, els.rBite]) el.innerHTML = '\u2014';
   verdict('Nothing on the bed', 'Print a forme and these four numbers are measured off the ink that landed, not read back off the dials.');
 }
 
@@ -1135,8 +1143,21 @@ function bedSummary() {
   // The one sentence the bed cannot do without while the paper is off it: this is not a
   // print, and the numbers under it are not measurements of this picture.
   if (state.lifted) {
-    return ['the paper is off the bed \u2014 the forme, reversed as it stands in the chase, with the film the '
-      + 'balls have laid on it. The metal looks inked a long way before the sheet will print black.', ''];
+    // The second half of the loop lives here. A grey sheet is the symptom, the lifted paper
+    // is the diagnosis, and the diagnosis is only a diagnosis if the line says what the eye
+    // is being asked to check: the iron *between* the letters, dirtier than the faces. The
+    // threshold is the row's own, so the bed and the row cannot disagree about whether there
+    // is dirt worth getting the cloth for.
+    // Two states of one line, not a sentence and an appendage. Measured at 390 x 844 every
+    // line here costs the pull bar 20 px and the bar is already at the fold -- a second
+    // sentence took it from 784 to 901 against a window 844 tall -- so the diagnosis is told
+    // *instead of* the standing lesson about the metal, and is the shorter of the two. The
+    // row beside the bed still says how foul, and its button is the verb.
+    return wantsWiping(shop.grime)
+      ? ['the paper is off the bed \u2014 the forme, reversed, and the iron between the letters is '
+        + 'dirtier than the faces, which is what greys the paper beside them. wipe the form.', 'warn']
+      : ['the paper is off the bed \u2014 the forme, reversed, with the film the balls have laid on it. '
+        + 'The metal looks inked long before the sheet prints black.', ''];
   }
   if (!printedSomething()) {
     return [madeUp()
@@ -1406,6 +1427,9 @@ async function pullImpression() {
   // A forme offers the balls as much metal as it has pages, and drains accordingly:
   // sixteen pages of type is sixteen pages of film, and the ink is conserved across the
   // whole sheet rather than per leaf.
+  // The form fouls at the same moment it drinks: film ground into the low metal by the
+  // same rolling that laid the print, at the same rate, because it is the same film on
+  // the same metal. Nothing the press does of itself takes it off again.
   const paid = afterPull(shop, made ? res.coverage : coverageOf(res.ink8));
   // The face wears too, and a worn face leaves less behind. It is the slowest thing in
   // the shop, deliberately: a day's work should be legible on the fount, not ruin it.
@@ -1533,6 +1557,12 @@ function summary(item) {
   if (kind === GRADE.SHORT) return [`short ink \u00b7 only ${pct(r.inked)} of the inked surface reached the sheet`, 'bad'];
   if (kind === GRADE.FOUL) return [`foul work \u00b7 ${pct(r.fouled)} of the counters have closed`, 'bad'];
   if (kind === GRADE.PALE) return [`pale \u00b7 the marks hold only ${r.contrast.toFixed(1)}:1 on the paper`, ''];
+  // In the order `WORST` sets, which is the order the docket counts in too: a sheet can be
+  // tinted and ghosted at once, and the line under it has to say the worse of the two, the
+  // same word the order book and the verdict are using. Without this branch the docket said
+  // "1 spoilt, a tinted sheet" above a line reading "clean pull, counters open", which is
+  // the page arguing with itself where a visitor has to decide which half to believe.
+  if (kind === GRADE.TINT) return [`tinted \u00b7 ${pct(r.soiled)} of the white beside the type has taken ink`, 'bad'];
   if (kind === GRADE.SETOFF) return ['set-off \u00b7 the wet sheet above gave up ink onto this one', 'bad'];
   // The pull itself was clean, and that is the headline. If the sheet below was still
   // wet it has left a ghost on this one, which is not this pull's doing and is still a
@@ -1566,6 +1596,7 @@ function readout(item) {
   els.rLanded.innerHTML = `${pct(r.inked)} <small>of the inked surface</small>`;
   els.rDensity.innerHTML = `${pct(r.body)} <small>darkest quarter</small>`;
   els.rSilt.innerHTML = `${pct(r.fouled)} <small>of shut-in white</small>`;
+  els.rSoil.innerHTML = `${pct(r.soiled)} <small>beside the type</small>`;
   els.rBite.innerHTML = item.bite > 0.7 ? 'biting through' : item.bite > 0.35 ? 'a ridge to read' : item.bite > 0.12 ? 'a faint ridge' : 'no ridge';
   const kind = grade(item);
   if (kind === GRADE.SHORT) {
@@ -1576,6 +1607,8 @@ function readout(item) {
     const why = shopBlame(item)
       || ' The film is thin under a light platen on dry paper. Ink up, bring the screw down, or damp the sheet.';
     verdict('Pale', `The ink landed (${pct(r.inked)}) but it does not read black: the darkest part of the deposit holds <b>${r.contrast.toFixed(1)}:1</b> against the paper, and type wants 4.5:1 to be read without effort.${why}`, '');
+  } else if (kind === GRADE.TINT) {
+    verdict('Tinted', `The type has printed properly, but the paper round it has taken <b>${(100 * r.soiled).toFixed(1)}%</b> of the ink's own blackness off the low metal: a form that has not been wiped in a while, and an impression hard enough to press the sheet down onto the shoulders. Lift the sheet and look at the iron -- then wipe the form.`, 'bad');
   } else if (item.ghosted) {
     verdict('Set-off', `A good sheet -- but the one before it was still wet, so it has marked this one with a ghost of its own image. Let a sheet dry before pulling the next.`, 'bad');
   } else {
@@ -1624,15 +1657,19 @@ function paintGauge() {
 function paintShop() {
   shopRow(els.rowBalls, els.ballsBar, els.ballsN, shop.charge, state.ink, 'ink');
   shopRow(els.rowPile, els.pileBar, els.pileN, shop.wet, state.damp, 'damp');
+  shopRow(els.rowForm, els.formBar, els.formN, shop.grime, 0, 'grime', wantsWiping(shop.grime));
   shopRow(els.rowWear, els.wearBar, els.wearN, shop.wear, 0, 'wear');
   els.beatInk.disabled = !needsWork(shop.charge, state.ink);
   els.wetPile.disabled = !needsWork(shop.wet, state.damp);
+  // No aim to be out of true with, so the row asks its own question -- deep enough to
+  // reach the next sheet -- rather than borrowing the one the other three rows use.
+  els.wipeForm.disabled = !wantsWiping(shop.grime);
   els.recast.disabled = !needsWork(shop.wear, 0);
 }
 
-function shopRow(row, bar, num, have, want, kind) {
+function shopRow(row, bar, num, have, want, kind, lit = outOfTrue(have, want) !== OUT.TRUE) {
   bar.style.width = `${(Math.max(0, Math.min(1, have)) * 100).toFixed(0)}%`;
-  row.classList.toggle('want', outOfTrue(have, want) !== OUT.TRUE);
+  row.classList.toggle('want', lit);
   num.innerHTML = `${have.toFixed(2)} &middot; ${wordFor(kind, have)}`;
 }
 
@@ -1732,6 +1769,15 @@ const WORDS = {
   pressure: [[0.2, 'kissing'], [0.4, 'light'], [0.62, 'middling'], [0.85, 'firm'], [1.01, 'hammer']],
   damp: [[0.12, 'bone dry'], [0.35, 'damp'], [0.62, 'damp still'], [0.85, 'well wetted'], [1.01, 'sodden']],
   wear: [[0.02, 'as cast'], [0.2, 'a little worn'], [0.5, 'worn'], [0.8, 'battered'], [1.01, 'done for']],
+  // Dirt, in the order a printer finds it: the form always looks worse in the last third
+  // of a day than the first, and the words have to arrive where the sheet begins to tell.
+  // The rungs are set against the two numbers that matter rather than spread evenly --
+  // `SHOP.WIPE_AT`, where the row wakes, and `FAULT.soiled`, which a firm platen crosses
+  // inside the third word (see the sweep in `tests/shop.test.mjs`). The first rung has to
+  // outlast the proof the shop pulls before you arrive -- a real sheet, and a second one if
+  // the visitor pulls before reading anything: a page that opened by complaining about two
+  // passes of dirt would be crying wolf. `browser-check` holds that first rung.
+  grime: [[0.12, 'wiped clean'], [0.25, 'a little dirt'], [0.5, 'dirty'], [0.8, 'filthy'], [1.01, 'plastered']],
 };
 const wordFor = (kind, v) => WORDS[kind].find(([lim]) => v < lim)[1];
 
@@ -2228,6 +2274,15 @@ function init() {
   els.wetPile.addEventListener('click', () => {
     shop = dampPile(shop, state.damp);
     paintShop(); paintGauge(); paintProof(); save();
+  });
+  els.wipeForm.addEventListener('click', () => {
+    shop = wipeForm(shop);
+    // The bed is repainted here and not on the other two verbs because this is the one
+    // verb the lifted forme is a diagnosis *of*: the loop is a grey sheet, a look at the
+    // filthy shoulders, the cloth, and the shoulders clean again. A wipe that changed the
+    // number and not the iron would be a number with a button on it.
+    paintShop(); paintGauge(); paintProof(); paintBed(); save();
+    verdict('Wiped', 'The cloth has taken the dirt off the low metal -- the shoulders of the sorts, the spacebands, the leads. The ink on the balls is untouched, so the next sheet can go on straight away; and rolling them lays a fresh film over those shoulders, which is why the tint creeps back over the next sheets rather than being cured once.');
   });
   els.recast.addEventListener('click', () => {
     shop = { ...shop, wear: 0 };

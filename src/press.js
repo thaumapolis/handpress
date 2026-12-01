@@ -123,6 +123,60 @@ export const FILM_REACH_MM = 0.5;
 /** Two pi, once. */
 const TAU = 2 * Math.PI;
 
+/**
+ * What a dirty form puts on the sheet.
+ *
+ * The low metal round the faces carries film that nothing prints with, because the paper
+ * never reaches it. That is true right up to the moment it stops being true: the packing
+ * compresses, the sheet comes down onto the shoulders, and the ink that had nowhere to go
+ * has somewhere to go. So a tint is not a second ink deposit, it is a *contact*, and three
+ * numbers say where the contact is and how deep it goes:
+ *
+ *   CONTACT  How much of a full impression closes the gap. The shoulders sit a few
+ *            thousandths below the faces and the packing has to be squeezed by that much
+ *            before paper touches them, which makes this a threshold rather than a rate.
+ *            It is read off `bite`, which is already this press's name for how deep the
+ *            type goes in, rather than given a fresh reading of the platen. Four times
+ *            `bite` reaches the shoulders at a platen of 0.5, which is where the shop
+ *            stands: from a middling impression up the gap is shut, and below it the form
+ *            keeps its dirt -- `tests/press.test.mjs` measures a quarter screw laying a
+ *            quarter of what a firm one lays.
+ *   BAND     How far from a face the packing dimples, in millimetres, and therefore how
+ *            wide a patch of paper the form can reach. The contact is not all over the
+ *            sheet: it is where the low metal is, and a wide white lies on furniture the
+ *            balls never inked, which is why a fouled form marks the block of type and
+ *            leaves the margins clean. Three millimetres is a little over two leads at
+ *            body size, because the low metal is not only the shoulder of a glyph: the
+ *            leads between the lines, the spacebands and the slugs are all of it, and they
+ *            carry the film across the gutter from one line to the next. Square the band,
+ *            because the dimple is a slope and not an edge.
+ *
+ *            Measured on a page of body text at the shop's own ink, the mean over the paper
+ *            the form reaches comes out at a little over half `MAX`: 0.047 of black at a
+ *            third dirt, 0.124 at four fifths. `FAULT.soiled` sits between those, where the
+ *            sheet looked grubby enough to send back once a clean one was laid beside it.
+ *   MAX      The deepest the tint can go: paper laid hard against a form fouled through a
+ *            day, immediately beside a face. A sheet whose block carries a tenth of lamp
+ *            black between its letters is one nobody would deliver, and a form that has run
+ *            a morning without the cloth is nowhere near it. Three tenths is the ceiling the
+ *            day reaches at the worst point of the worst sheet, which is why the fault has
+ *            room to sit well below it.
+ *
+ * `observed` 2026-12-02. Two dead attempts are recorded here because both are the mistake
+ * this codebase keeps making in favour of the even and the broad. The first was a wash over
+ * the whole sheet on a nine millimetre lattice, argued from a fouled form making a page
+ * grey all over: at 3.6% of black it was photographed against a clean sheet at the same ink
+ * and the same platen, and the two pictures were not distinguishable, because a tint spread
+ * over a sheet is a white-point shift and nobody has the clean sheet beside the one they
+ * are looking at. The second put the dirt where the metal is but at the *shoulder* -- half a
+ * millimetre -- and the result was a grey halo hugging every letter with the interlines left
+ * bright, which reads as soft focus rather than as a dirty form. What works is the block:
+ * the leads and spacebands are low metal too, so the whole text block takes the film and the
+ * margins do not, and at three per cent between the letters that is visible in one picture
+ * with nothing to compare it against.
+ */
+export const SOIL = { CONTACT: 4, BAND_MM: 3, MAX: 0.3 };
+
 /** A laid white, warmed: the sheet the press prints on, exported so the interface
  *  can paint paper the same colour as the model does. */
 export const PAPER = { r: 250, g: 244, b: 231 };
@@ -448,7 +502,7 @@ export function paperField(w, h, s) {
  * the interface can measure the print instead of describing the settings.
  */
 export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER, ghost = null,
-  wantFilm = false }) {
+  wantFilm = false, soil = 0 }) {
   const n = w * h;
   const recto = new Uint8ClampedArray(n * 4);
   const verso = new Uint8ClampedArray(n * 4);
@@ -470,6 +524,16 @@ export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER,
   const p = paperField(w, h, s);
   const mot = lattice(w, h, mottleCell, 97, 5, 11);
   const fil = lattice(w, h, filmCell, 251, 31, 47);
+  // Dirt on the low metal only reaches the sheet where the packing has been squeezed past
+  // the shoulders, so an untended form under a light platen prints clean -- and the printer
+  // finds out about it on the next firm pull. The array is the tint painted, in the same
+  // units the audit counts, and it exists only when there is dirt to paint: with none,
+  // every line below is the arithmetic it always was, to the byte. It is computed from
+  // `dist` alone, which the far-field test below already reads, so it costs no sampling.
+  const soiling = soil > 0;
+  const soiled = soiling ? new Float32Array(n) : null;
+  const pressed = SOIL.MAX * soil * Math.min(1, SOIL.CONTACT * model.bite);
+  const bandPx = SOIL.BAND_MM * PX_PER_MM * s * 10;
   const inv = 1 / Math.max(1e-6, 1 - threshold);
   const rPx = travel * s;
   const softPx = Math.max(0.12, fuzz * s);
@@ -502,6 +566,15 @@ export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER,
       const oo = o + x * 4;
       const shade = 1 - p.fibre[i] * 0.038 - p.speck[i] * 0.045;
       const pr = paper.r * shade, pg = paper.g * shade, pb = paper.b * shade;
+      // The whites, before any of this pull's ink: a fouled form lays its dirt on the
+      // paper itself, so it is under the print rather than over it, and it is on the face
+      // that met the metal and not on the one that lay against the packing.
+      let fd = 0;
+      if (soiling) {
+        const band = 1 - dist[i] / bandPx;
+        if (band > 0) { fd = pressed * band * band; soiled[i] = fd; }
+      }
+      const fr = pr + (INK.r - pr) * fd, fg = pg + (INK.g - pg) * fd, fb = pb + (INK.b - pb) * fd;
       // The back of the sheet faces the other way, so this pixel's ink is over there.
       const gi = y * w + (w - 1 - x);
 
@@ -514,7 +587,7 @@ export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER,
       if (inkFilm !== null && dist[i] <= filmReach) inkFilm[i] = availAt(x, y);
       if (dist[i] > reach && dist[gi] > reach && (ghost === null || ghost[i] < 1e-4)) {
         cover[i] = 0;
-        recto[oo] = pr; recto[oo + 1] = pg; recto[oo + 2] = pb; recto[oo + 3] = 255;
+        recto[oo] = fr; recto[oo + 1] = fg; recto[oo + 2] = fb; recto[oo + 3] = 255;
         verso[oo] = pr; verso[oo + 1] = pg; verso[oo + 2] = pb; verso[oo + 3] = 255;
         continue;
       }
@@ -534,9 +607,9 @@ export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER,
       if (ghost !== null) c = clamp01(c + ghost[i] * density);
       cover[i] = c;
 
-      recto[oo] = pr + (INK.r - pr) * c;
-      recto[oo + 1] = pg + (INK.g - pg) * c;
-      recto[oo + 2] = pb + (INK.b - pb) * c;
+      recto[oo] = fr + (INK.r - fr) * c;
+      recto[oo + 1] = fg + (INK.g - fg) * c;
+      recto[oo + 2] = fb + (INK.b - fb) * c;
       recto[oo + 3] = 255;
 
       // Verso: the ridge the type left, which sits where the printed region has an
@@ -576,7 +649,7 @@ export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER,
       verso[oo + 3] = 255;
     }
   }
-  return { recto, verso, cover, own: own ?? cover, inkFilm };
+  return { recto, verso, cover, own: own ?? cover, inkFilm, soiled };
 }
 
 /**
@@ -600,6 +673,15 @@ export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER,
  *            ratio holds across type sizes where a level does not -- see `FAULT`.
  *   fouled   of the white the type shuts in -- its counters -- how much has taken ink
  *            anyway. The silting a printer looks for, measured where it happens.
+ *   soiled   how much lamp black the open paper has picked up from the form's low metal.
+ *            Not a count of pixels but a depth, and averaged over the paper the form can
+ *            actually reach -- the spaces between and inside the letters, out to where the
+ *            packing stops dimpling -- rather than over the whole sheet, because a margin
+ *            that lies on clean furniture tells you nothing about the form and would count
+ *            eighty per cent of the samples on a leaf. `foul work` asks whether the shut-in
+ *            whites have closed, which a tint never does; `soiled` asks how grey the open
+ *            ones have been left. Only present when there was dirt to paint, and then it is
+ *            the quantity the pixels were blended with, line for line.
  */
 /**
  * The share of light a colour gives back, weighted the way the eye is weighted.
@@ -661,18 +743,29 @@ export function bodyCover(landed) {
   return sum / keep;
 }
 
-export function audit({ cover, ink8, counters }) {
+export function audit({ cover, ink8, counters, soiled = null }) {
   let ink = 0, inked = 0;
   let white = 0, fouled = 0;
   const landed = [];
+  const dirt = [];
   for (let i = 0; i < cover.length; i++) {
     if (ink8[i] > 127) {
       ink++;
       landed.push(cover[i]);
       if (cover[i] > READABLE) inked++;
-    } else if (counters !== null && counters[i] === 1) {
-      white++;
-      if (cover[i] > 0.3) fouled++;
+    } else {
+      // The open paper: not the type's own footprint, and nothing this pull printed on
+      // it -- the halo a thin film throws is ink, and counting it as dirt would measure
+      // the press's fault twice over under two different names.
+      // `soiled` is sparse by construction: it has a hole in it wherever there is no low
+      // metal near enough to touch. Paper outside that reach is not clean because the form
+      // was wiped, it is clean because there was nothing there to take off, so it is not
+      // in the denominator of a question about the form.
+      if (soiled !== null && soiled[i] > 0 && cover[i] < SEEABLE) dirt.push(soiled[i]);
+      if (counters !== null && counters[i] === 1) {
+        white++;
+        if (cover[i] > 0.3) fouled++;
+      }
     }
   }
   const body = bodyCover(landed);
@@ -683,5 +776,14 @@ export function audit({ cover, ink8, counters }) {
     contrast: depositContrast(body),
     counterArea: white,
     fouled: white === 0 ? 0 : fouled / white,
+    openPaper: dirt.length,
+    // The darkest quarter of the reachable paper, which is the same trick `bodyCover` uses
+    // on the ink and for the same two reasons. A mean over that paper depends on how much
+    // of it there is -- a page of 26 point has more open space within reach of a face than
+    // a page of 9 point, and the same fouled form would print one of them "dirtier" -- and
+    // a printer's question is not the average but the worst: how grey is the paper by my
+    // type. The share that sits in the darkest quarter is nearly the whole of a text block,
+    // so this is not a single lucky sample either.
+    soiled: bodyCover(dirt),
   };
 }

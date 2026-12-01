@@ -12,7 +12,8 @@
  * (forme.PRINT_Q, two samples per layout pixel), with `s` set to match. At 1:1 a
  * hairline is one sample wide and the whole exercise degenerates into antialiasing.
  */
-import { printModel, printSheet, distanceField, counterMask, audit, depositContrast, paperField, laid01, chain01, LAYED_MM, CHAIN_MM, PX_PER_MM, DEFAULTS } from '../src/press.js';
+import { printModel, printSheet, distanceField, counterMask, audit, depositContrast, paperField, laid01, chain01, LAYED_MM, CHAIN_MM, PX_PER_MM, DEFAULTS, SOIL, relativeLuminance } from '../src/press.js';
+import { SHOP } from '../src/shop.js';
 import { FAULT } from '../src/grade.js';
 import { dilateMax, drawFurniture } from '../src/forme.js';
 
@@ -381,6 +382,86 @@ ok('paper far from the type is untouched', mean(good.out.cover, isFarPaper) === 
   ok('and the sheet carries that geometry, not only the code for it',
     spreadAlong('y') > spreadAlong('x') * 1.15,
     `the fibre steps ${(spreadAlong('y')).toFixed(4)} across the wires against ${(spreadAlong('x')).toFixed(4)} along them`);
+}
+
+/* ------------------------------------------------------------ a fouled form --- */
+
+{
+  // The claim under the tint (press.js `SOIL`) is that dirt is a *contact*, not a second
+  // print: the low metal carries film the sheet cannot reach until the packing has been
+  // squeezed past the shoulders, and when it does the paper takes it. Five things follow,
+  // and all five are what stop this becoming an effect painted over the picture.
+  const dist = distanceField(forme, W, H, (v) => v > INK / 2);
+  const supply = dilateMax(distanceField(forme, W, H, (v) => v <= INK / 2), W, H, 3);
+  const counters = counterMask(forme, W, H).mask;
+  const plate = (pressure = 0.7) => printModel({ ...DEFAULTS, pressure });
+  const bed = (soil, pressure = 0.7) => printSheet({
+    dist, supply, s: S, w: W, h: H, model: plate(pressure), soil,
+  });
+  const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+  const clean = bed(0);
+  ok('a form with nothing on the low metal prints exactly the sheet it always printed',
+    clean.soiled === null
+    && same(clean.recto, printSheet({ dist, supply, s: S, w: W, h: H, model: plate() }).recto),
+    'no array, and the same bytes');
+
+  const fouled = bed(0.5);
+  ok('and the dirt never touches the print: the ink that landed is exactly what it was',
+    same(clean.cover, fouled.cover), 'the deposit is untouched, only the paper moved');
+  ok('nor the back of the sheet, which lay against the packing and not against the metal',
+    same(clean.verso, fouled.verso), 'the verso is byte-identical');
+
+  const depth = (soil, pressure = 0.7) => {
+    const one = bed(soil, pressure);
+    return audit({ cover: one.cover, ink8: forme, counters, soiled: one.soiled }).soiled;
+  };
+  const GRADES = [0.1, 0.3, 0.5, 0.8, 1];
+  ok('the more dirt, the greyer the paper -- monotonically, to the last sample',
+    GRADES.every((g, i) => i === 0 || depth(g, 0.7) > depth(GRADES[i - 1], 0.7)),
+    `at a firm platen: ${GRADES.map((g) => depth(g, 0.7).toFixed(3)).join(' ')}`);
+  const PLATENS = [0.2, 0.4, 0.6, 0.8, 1];
+  ok('and the harder the platen, the deeper the tint, because the packing is what closes the gap',
+    PLATENS.every((q, i) => i === 0 || depth(0.6, q) >= depth(0.6, PLATENS[i - 1])),
+    `at six tenths dirt: ${PLATENS.map((q) => depth(0.6, q).toFixed(3)).join(' ')}`);
+  ok('a quarter of a screw lays a quarter of what a firm one lays, so a gentle press keeps its form',
+    depth(1, 0.25) <= depth(1, 0.7) / 4 + 1e-9, `${depth(1, 0.25).toFixed(3)} against ${depth(1, 0.7).toFixed(3)}`);
+
+  // The depth is stated in the ink's own units -- a blend of paper toward lamp black -- so
+  // it can be asked of the picture rather than of the arithmetic. Everything below is
+  // counted off the rendered recto, over the paper the form can actually reach.
+  const bandPx = SOIL.BAND_MM * PX_PER_MM * S * 10;
+  const nearPaper = (i) => forme[i] <= 127 && dist[i] > 0 && dist[i] < bandPx;
+  const farPaper = (i) => forme[i] <= 127 && dist[i] > 2 * bandPx;
+  const lumaOver = (out, test = (i) => forme[i] <= 127) => {
+    let n = 0, sum = 0;
+    for (let i = 0; i < W * H; i++) {
+      if (!test(i) || out.cover[i] >= 0.06) continue;
+      sum += relativeLuminance({ r: out.recto[i * 4], g: out.recto[i * 4 + 1], b: out.recto[i * 4 + 2] });
+      n++;
+    }
+    return n === 0 ? 1 : sum / n;
+  };
+  // Where a day of printing puts the sheet, in the units the fault is decided in: the
+  // dirtiness at which the audit first refuses the sheet. Found rather than assumed, so
+  // that the shop's rate and the press's depth cannot drift apart unnoticed.
+  let dirtAtFault = 1;
+  for (let g = 0.02; g <= 1; g += 0.02) if (depth(g) > FAULT.soiled) { dirtAtFault = g; break; }
+
+  ok('a fouled form leaves the wide white exactly as it was: the dirt is where the metal is',
+    same(bed(0).recto.filter((_, b) => farPaper(b >> 2)), bed(1, 1).recto.filter((_, b) => farPaper(b >> 2))),
+    'every margin sample byte-identical');
+  ok('a sheet at the fault bound is a visible sheet: the paper beside the type gives up a fortieth of its light',
+    lumaOver(bed(0)) - lumaOver(bed(dirtAtFault)) >= 0.02,
+    `${((lumaOver(bed(0)) - lumaOver(bed(dirtAtFault))) * 255).toFixed(1)} points at a depth of ${depth(dirtAtFault).toFixed(3)}`);
+  ok('and a form left unwiped for a day greys the block hard without turning it grey-black',
+    lumaOver(bed(0)) - lumaOver(bed(1, 1)) > 0.05 && lumaOver(bed(1, 1)) > 0.6,
+    `${((lumaOver(bed(0)) - lumaOver(bed(1, 1))) * 255).toFixed(1)} points lost, ${lumaOver(bed(1, 1)).toFixed(2)} of light left`);
+  // The row's warning and the sheet's consequence, tied together in one assertion: the row
+  // is meant to wake with time on it, and the fault is meant to be the thing it warns of.
+  ok('the row wakes at between a quarter and three quarters of the fouling that loses a sheet',
+    depth(SHOP.WIPE_AT) > FAULT.soiled / 4 && depth(SHOP.WIPE_AT) < (3 / 4) * FAULT.soiled,
+    `wakes at ${depth(SHOP.WIPE_AT).toFixed(3)} of black against a fault at ${FAULT.soiled} (crossed at ${dirtAtFault.toFixed(2)} dirt)`);
 }
 
 console.log(failed === 0 ? 'press: all passed' : `press: ${failed} FAILED`);

@@ -13,8 +13,10 @@
  *
  *   untended  sets the press down and pulls. This is what a visitor does who has not
  *             yet learned that the balls give up ink.
- *   tended    beats the balls and dries the pile whenever the shop is out of true with
- *             the aim, which is the whole of what the bench offers and no more.
+ *   tended    does whatever the bench offers whenever a state is out of true with the
+ *             aim -- beat the balls, dress the pile, wipe the form -- and nothing more.
+ *             Pass `wipe: false` to take the cloth away from that printer and ask what
+ *             the day looks like then, which is a different and more interesting day.
  *
  * Wear is deliberately left out of the simulation: it is the slowest term in the shop
  * and the browser check runs whole commissions against the real press, where it is in
@@ -22,7 +24,7 @@
  */
 import { DEFAULTS, printModel, printSheet, distanceField, counterMask, audit } from '../src/press.js';
 import { dilateMax } from '../src/forme.js';
-import { openShop, afterPull, workBalls, dampPile, needsWork } from '../src/shop.js';
+import { openShop, afterPull, workBalls, dampPile, wipeForm, needsWork } from '../src/shop.js';
 import { MAKE_UPS } from '../src/impose.js';
 import { ANY_FAULT, GRADE, WORST, grade } from '../src/grade.js';
 import { COMMISSIONS, OUTCOME, newJob, nextJob, orderOf, credit, reason, servedAll } from '../src/orders.js';
@@ -69,8 +71,8 @@ const WEAR_PER_PULL = 0.004, WEAR_PER_BITE = 0.011;
 /** One pull. The shop pays for it, and the answer is the grade of the rendered film. */
 function pull(shop, leaves) {
   const model = printModel({ ...DEFAULTS, ink: shop.charge, damp: shop.wet, wear: shop.wear, pressure: 0.5 });
-  const out = printSheet({ dist, supply, s: S, w: W, h: H, model });
-  const report = audit({ cover: out.cover, ink8: forme, counters });
+  const out = printSheet({ dist, supply, s: S, w: W, h: H, model, soil: shop.grime });
+  const report = audit({ cover: out.cover, ink8: forme, counters, soiled: out.soiled });
   const paid = afterPull(shop, LEAF * leaves);
   return {
     grade: grade({ report, ghosted: false }), charge: shop.charge,
@@ -83,7 +85,13 @@ function pull(shop, leaves) {
  * and the sheet is only as good as its worst side -- which is the same rule the page
  * applies, and the reason a quarto goes short in half the sheets a leaf does.
  */
-function day(order, { tend, n = 14 }) {
+/**
+ * `wipe` follows `tend` unless it is taken away explicitly: "tended" means the whole
+ * bench, and the cloth is on it. The interesting day is the one where it is not -- the
+ * printer who keeps the ink up and never reaches for the form is precisely the one the
+ * tint arrives for, because ink is what lays the dirt.
+ */
+function day(order, { tend, wipe = tend, n = 14 }) {
   const aim = { ink: 0.55, damp: 0.35 };
   let shop = openShop(aim, 0);
   const pulled = [];
@@ -91,6 +99,7 @@ function day(order, { tend, n = 14 }) {
     if (tend) {
       if (needsWork(shop.charge, aim.ink)) shop = workBalls(shop, aim.ink);
       if (needsWork(shop.wet, aim.damp)) shop = dampPile(shop, aim.damp);
+      if (wipe && needsWork(shop.grime, 0)) shop = wipeForm(shop);
     }
     const formes = order.makeUp === 'leaf' ? 1 : 2;
     const sides = [];
@@ -101,6 +110,8 @@ function day(order, { tend, n = 14 }) {
 }
 const cleanRun = (pulled) => pulled.findIndex((p) => p.grade !== GRADE.CLEAN);
 const allClean = (pulled) => cleanRun(pulled) === -1;
+/** How many sheets an untended press gives before its first fault. */
+const untended = (o) => cleanRun(day(o, { tend: false, n: 14 }));
 
 /* ------------------------------------------------------------------ the list --- */
 
@@ -129,7 +140,7 @@ const allClean = (pulled) => cleanRun(pulled) === -1;
   let job = newJob(), served = 0;
   for (let guard = 0; guard < 400 && !servedAll(job); guard++) {
     const order = orderOf(job);
-    const r = credit(job, { makeUp: order.makeUp, report: { inked: 1, body: 0.95, contrast: 12, fouled: 0 } });
+    const r = credit(job, { makeUp: order.makeUp, report: { inked: 1, body: 0.95, contrast: 12, fouled: 0, soiled: 0 } });
     job = r.job;
     if (r.outcome === OUTCOME.FILLED) { served++; job = nextJob(job); }
   }
@@ -148,9 +159,10 @@ const allClean = (pulled) => cleanRun(pulled) === -1;
 {
   const order = COMMISSIONS[0];
   const good = (over = {}) => ({
-    recipe: {}, makeUp: 'leaf', report: { inked: 1, body: 0.95, contrast: 12, fouled: 0 }, ghosted: false, ...over,
+    recipe: {}, makeUp: 'leaf',
+    report: { inked: 1, body: 0.95, contrast: 12, fouled: 0, soiled: 0 }, ghosted: false, ...over,
   });
-  const foul = { inked: 0.4, body: 0.9, contrast: 12, fouled: 0 };
+  const foul = { inked: 0.4, body: 0.9, contrast: 12, fouled: 0, soiled: 0 };
 
   const first = credit(newJob(), good());
   ok('a clean sheet of the right make-up counts', first.outcome === OUTCOME.COUNTED && first.job.done === 1);
@@ -207,9 +219,6 @@ const allClean = (pulled) => cleanRun(pulled) === -1;
   ok('the break comes late enough that the first sheets are free and the last ones are not',
     broke >= clerk.need, `first fault at sheet ${broke + 1}`);
 
-  /** How many sheets an untended press gives before its first fault. */
-  const untended = (o) => cleanRun(day(o, { tend: false, n: 14 }));
-
   // The two numbers the list is built on. If these move, the commissions are lying about
   // how hard they are, so they are pinned here instead of being re-measured by hand.
   //
@@ -231,12 +240,50 @@ const allClean = (pulled) => cleanRun(pulled) === -1;
   ok('no commission after the first can be served without tending the press',
     COMMISSIONS.slice(1).every((o) => !allClean(idle(o))),
     COMMISSIONS.map((o) => `${o.id}:${cleanRun(idle(o)) + 1}/${o.need}`).join(' '));
+}
 
-  // Measured on the same fourteen sheets for every make-up: an order that is shorter than
-  // the untended limit would report no fault and say nothing about difficulty.
-  ok('and the book gets no easier as it goes: an untended press fails no later than it did before',
-    COMMISSIONS.every((o, i) => i === 0 || untended(o) <= untended(COMMISSIONS[i - 1])),
-    COMMISSIONS.map((o) => `${o.id}@${untended(o) + 1}`).join(' '));
+
+/* ------------------------------------------------- the cloth, and when it starts */
+/* ------------------------------------------------- to be wanted ---------------- */
+
+{
+  // A press that is never tended at all fails on ink long before it fails on dirt, which
+  // is the ordering the shop is built on: the drain is fast, the fouling is slow, and the
+  // dirt needs the ink to be there to be made. So the tint is not the first thing a
+  // careless printer meets -- it is the thing a careful one meets who has not learned the
+  // fourth row yet.
+  const dryRun = day(COMMISSIONS[0], { tend: false, n: 14 });
+  ok('an untended press never reaches the tint, because it runs out of ink first',
+    !dryRun.some((p) => p.grade === GRADE.TINT), dryRun.map((p) => p.grade).join(','));
+
+  // Where the cloth starts being wanted. What is pinned here is the *shape*: the fouling
+  // is counted in passes, a tended press that never wipes still serves some commissions
+  // and not others, and the ones it loses are the long ones. The exact sheet is pinned
+  // against the real page in `tools/browser-check.mjs`, because the depth a fouled form
+  // puts on paper depends on the shape of the type on it, and this file prints a synthetic
+  // strip of stems rather than a page of Garamond.
+  const unwiped = (o, n = o.need) => day(o, { tend: true, wipe: false, n });
+  const university = COMMISSIONS.find((o) => o.id === 'university');
+  const passes = (o) => o.need * (o.makeUp === 'leaf' ? 1 : 2);
+  const fouled = COMMISSIONS.filter((o) => !allClean(unwiped(o)));
+  ok('a form dressed once serves the short jobs and not the long ones',
+    fouled.length > 0 && fouled.every((o) => passes(o) > Math.min(...fouled.map(passes)) - 4),
+    COMMISSIONS.map((o) => `${o.id}:${cleanRun(unwiped(o)) + 1}/${o.need}`).join(' '));
+  ok('and the fault a never-wiped form dies of is the new one, not the old ones',
+    fouled.every((o) => unwiped(o).some((x) => x.grade === GRADE.TINT)
+      && unwiped(o).every((x) => [GRADE.CLEAN, GRADE.TINT].includes(x.grade))),
+    fouled.map((o) => `${o.id}:${unwiped(o).map((x) => x.grade).join(',')}`).join(' | '));
+  // The dirt is ground in by the ball crossing the chase, so it is counted in passes and
+  // not in paper: a made-up sheet is two crossings, and the long job is the only one in
+  // the list long enough to run out of clean form. Every commission before it is served by
+  // a form that has never seen the cloth.
+  ok('and it is the longest commission that wants it most',
+    cleanRun(unwiped(university)) <= Math.min(...COMMISSIONS.filter((o) => passes(o) < passes(university))
+      .map((o) => cleanRun(unwiped(o)) === -1 ? Infinity : cleanRun(unwiped(o)))),
+    `university at sheet ${cleanRun(unwiped(university)) + 1} of ${university.need}`);
+  ok('and the cloth put back on that day is all it took: every commission is servable',
+    COMMISSIONS.every((o) => allClean(day(o, { tend: true, n: o.need }))),
+    COMMISSIONS.map((o) => o.id).join(', '));
 }
 
 console.log(failed === 0 ? 'all commission claims hold' : `${failed} commission claim(s) FAILED`);

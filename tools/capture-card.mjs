@@ -11,6 +11,8 @@
  *   node tools/capture-card.mjs wants      # docs/shot-wants.png -- a folio nobody has pulled
    node tools/capture-card.mjs glass      # docs/shot-glass.png -- the linen tester over a short sheet
   node tools/capture-card.mjs forme      # docs/shot-forme.png -- the chase with the paper lifted
+  node tools/capture-card.mjs tint       # docs/shot-tint.png -- a fouled form's tint on the paper
+  node tools/capture-card.mjs iron       # docs/shot-iron.png -- the same form, lifted and filthy
  *
  * Every state goes in through the app's own hook, in the same numbers the browser check
  * uses, so a picture is a fact about the code and not about when somebody pressed a
@@ -44,8 +46,8 @@ const POSES = {
   // Both of these quote the proof strip in the README -- it is the one place the pale and
   // fouled ink can be read as letters rather than as a grey wash -- so both are tall enough
   // to hold it whole, and `strip: true` makes the frame guard check that.
-  pale: { out: 'docs/shot-pale.png', width: 1280, height: 880, strip: true, recipe: { ink: 0.1, pressure: 0.45, damp: 0.2 } },
-  foul: { out: 'docs/shot-foul.png', width: 1280, height: 880, strip: true, recipe: { ink: 0.95, pressure: 0.9, damp: 0.9 } },
+  pale: { out: 'docs/shot-pale.png', width: 1280, height: 910, strip: true, recipe: { ink: 0.1, pressure: 0.45, damp: 0.2 } },
+  foul: { out: 'docs/shot-foul.png', width: 1280, height: 910, strip: true, recipe: { ink: 0.95, pressure: 0.9, damp: 0.9 } },
   // The third ink fault, and the one a visitor has to go looking for. Pale needs the
   // three causes together -- a thin film, a light screw, and paper too dry to take it --
   // and small type, because a page of broad stems holds its black whatever the balls
@@ -106,6 +108,18 @@ const POSES = {
   // of copy at page seven.
   forme: { out: 'docs/shot-forme.png', width: 1280, height: 800, chip: 'A printer', makeUp: 'quarto', formes: 2, ball: true, lift: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 }, glass: [0.62, 0.3] },
   glass: { out: 'docs/shot-glass.png', width: 1120, height: 780, recipe: { ink: 0.12, pressure: 0.45, damp: 0.2, size: 14, lead: 3 }, glass: [0.52, 0.3] },
+  // The fourth fault, and the one that arrives by itself. The type has printed properly --
+  // 100% landed, black -- and it is the paper all round it that has greyed, because the
+  // balls roll film onto the shoulders of the sorts and the leads as readily as onto the
+  // faces, and nothing prints that off again. The platen is hard (0.8) because the sheet
+  // has to be pressed down onto the low metal for the tint to arrive at all: a soft pull
+  // off the same fouled form prints clean paper, which is how a printer finds out late.
+  tint: { out: 'docs/shot-tint.png', width: 1280, height: 820, grime: 0.85, recipe: { ink: 0.62, pressure: 0.8, damp: 0.35, size: 16, lead: 5 } },
+  // The cause, with the paper lifted: the same chase as `forme` above, with a day's dirt
+  // rolled into it. Iron between the letters where that one was iron-and-film, and the
+  // margins of the page still bright because nothing low stands out there to be touched.
+  // Same chase, same ball, same linen tester as `forme`, so the two read as one pair.
+  iron: { out: 'docs/shot-iron.png', width: 1280, height: 800, chip: 'A printer', makeUp: 'quarto', formes: 2, ball: true, lift: true, grime: 0.85, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 }, glass: [0.62, 0.3] },
   quires: { out: 'docs/shot-quires.png', width: 1280, height: 800, chip: 'A printer', copy: 2, makeUp: 'quarto', formes: 2, step: 1, again: 1, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
 };
 
@@ -159,6 +173,13 @@ await page.evaluate((recipe) => {
   // sheet would print with whatever the balls were carrying when the page opened.
   window.handpress.setShop({ charge: recipe.ink, wet: recipe.damp });
 }, pose.recipe);
+// Dirt is a state of the iron rather than of any control, and it arrives one sheet at a
+// time. A figure could get it by pulling a dozen times, and then it would be a different
+// picture on every machine, so the number goes in through the same hook the browser check
+// poses it with -- and the pull below is still the first sheet laid on that form.
+if (pose.grime !== undefined) {
+  await page.evaluate((g) => window.handpress.setShop({ grime: g }), pose.grime);
+}
 // A made-up sheet is a sequence, not a setting: the copy has to fill it, the chase has
 // to be chosen, and both sides have to be pulled before the fold is offered. Every
 // step goes in through the same button a visitor presses.

@@ -19,6 +19,16 @@
  *   PALE   Is what landed actually black? The darkest quarter of the deposit has to
  *          hold 4.5:1 against the paper, which is what body text needs to be read
  *          without effort. Ink that arrives as a grey deposit prints a grey page.
+ *   TINT   Have the open whites greyed up? The type's own counters closing is foul work;
+ *          this is the other half of a dirty form -- the paper lying *outside* the letters,
+ *          which only greys once the packing has been squeezed past the shoulders. The
+ *          bound is the darkest quarter of the paper the form can reach -- the block of type
+ *          and its gutters, not the margins, which lie on clean furniture -- counted the same
+ *          way blackness is, because a mean over that paper would move with the type size
+ *          rather than with the form. It is set where a sheet photographed beside a clean one
+ *          at the same ink looked grubby enough to send back: a tenth of lamp black between
+ *          the letters. A form has to run a dozen passes at a full ink to reach it, which is
+ *          the second half of the longest commission on the book.
  *   SETOFF Has a wet sheet left its ghost on this one? The print itself is sound.
  *
  * The first three are counted off the rendered sheet by `audit()` in press.js, which is
@@ -40,12 +50,12 @@
  * model's corner, and `docs/shot-weak.png` is a sheet that really was graded pale.
  */
 
-export const GRADE = { SHORT: 'short ink', FOUL: 'foul', PALE: 'pale', SETOFF: 'set-off', CLEAN: 'clean' };
+export const GRADE = { SHORT: 'short ink', FOUL: 'foul', PALE: 'pale', TINT: 'tinted', SETOFF: 'set-off', CLEAN: 'clean' };
 
 /**
  * Where a sheet fails each question. Kept beside the words so they cannot drift.
  *
- * The first two are craft counts and are honestly fitted: three sheets in ten with holes
+ * Three of them are craft counts and are honestly fitted: three sheets in ten with holes
  * is a bad sheet because a printer says so, and no citation will do the work for that.
  * The third is not fitted, and that is the point of it. The bound on blackness is
  * WCAG 2.1's minimum contrast for body text -- 4.5:1, SC 1.4.3 -- which is the same
@@ -56,23 +66,26 @@ export const GRADE = { SHORT: 'short ink', FOUL: 'foul', PALE: 'pale', SETOFF: '
  * covers grows with the size while the deposit they carry does not. A ratio goes where
  * the ink goes.
  */
-export const FAULT = { inked: 0.7, fouled: 0.2, contrast: 4.5 };
+export const FAULT = { inked: 0.7, fouled: 0.2, contrast: 4.5, soiled: 0.1 };
 
 /**
  * The shop's order of regret, worst first: a sheet that has lost its thin strokes is
  * worse than one whose whites are dirty, and both are worse than a sheet that is merely
- * grey; set-off is last because it marks a print that is otherwise sound.
+ * grey. A tint follows: it lies over the whole page rather than inside one letter, but it
+ * takes nothing a reader needs, and a tinted sheet can still be read as it stands. Set-off
+ * is last because it marks a print that is otherwise sound.
  */
-export const WORST = [GRADE.SHORT, GRADE.FOUL, GRADE.PALE, GRADE.SETOFF, GRADE.CLEAN];
+export const WORST = [GRADE.SHORT, GRADE.FOUL, GRADE.PALE, GRADE.TINT, GRADE.SETOFF, GRADE.CLEAN];
 
 export function grade(item) {
   const r = item.report;
   if (r.inked < FAULT.inked) return GRADE.SHORT;
   if (r.fouled > FAULT.fouled) return GRADE.FOUL;
   if (r.contrast < FAULT.contrast) return GRADE.PALE;
+  if (r.soiled > FAULT.soiled) return GRADE.TINT;
   if (item.ghosted) return GRADE.SETOFF;
   return GRADE.CLEAN;
 }
 
 /** The faults a client who wants a good sheet refuses. Every fault there is. */
-export const ANY_FAULT = [GRADE.SHORT, GRADE.FOUL, GRADE.PALE, GRADE.SETOFF];
+export const ANY_FAULT = [GRADE.SHORT, GRADE.FOUL, GRADE.PALE, GRADE.TINT, GRADE.SETOFF];
