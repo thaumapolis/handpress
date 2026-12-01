@@ -10,6 +10,7 @@
  *   node tools/capture-card.mjs copy       # docs/shot-copy.png -- the copy, read across a gathering
  *   node tools/capture-card.mjs wants      # docs/shot-wants.png -- a folio nobody has pulled
    node tools/capture-card.mjs glass      # docs/shot-glass.png -- the linen tester over a short sheet
+  node tools/capture-card.mjs forme      # docs/shot-forme.png -- the chase with the paper lifted
  *
  * Every state goes in through the app's own hook, in the same numbers the browser check
  * uses, so a picture is a fact about the code and not about when somebody pressed a
@@ -95,6 +96,15 @@ const POSES = {
   // under the lens, where one pixel is one sample, the thin strokes are visibly broken out
   // of the letters. This is the one place the app lets a reader check the words under the
   // paper against the paper, so it is the figure that belongs in the README.
+  // The same quarto as `sheet`, with the paper off the bed: the forme itself, the iron
+  // between the letters, and the film the balls laid on both. The linen tester is over it
+  // because that is the only way the reversal can be read in a picture -- at the size the
+  // bed shows a chase, reversed type is texture -- and reading it backwards is the whole
+  // reason to look. The empty cell at the upper left reads as a bare bright patch -- mean 132
+  // of 255 against 87 to 106 for the three cells carrying type -- because nothing stands there
+  // to hold a film, and because the shop's lamp is on that corner too. The compositor ran out
+  // of copy at page seven.
+  forme: { out: 'docs/shot-forme.png', width: 1280, height: 800, chip: 'A printer', makeUp: 'quarto', formes: 2, ball: true, lift: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 }, glass: [0.62, 0.3] },
   glass: { out: 'docs/shot-glass.png', width: 1120, height: 780, recipe: { ink: 0.12, pressure: 0.45, damp: 0.2, size: 14, lead: 3 }, glass: [0.52, 0.3] },
   quires: { out: 'docs/shot-quires.png', width: 1280, height: 800, chip: 'A printer', copy: 2, makeUp: 'quarto', formes: 2, step: 1, again: 1, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
 };
@@ -195,6 +205,23 @@ if (pose.fold) {
   await page.click('#fold');
   await page.waitForTimeout(300);
 }
+// The order a printer works in: charge the balls, look at the metal, then lay the paper.
+// Two pulls have already spent the ink by this point, so the figure re-charges first --
+// and the picture is then the film the *next* sheet would take, which is what the view is.
+if (pose.ball) {
+  await page.click('#beatInk');
+  await page.waitForTimeout(200);
+}
+if (pose.lift) {
+  // The chase is printed sample by sample before it can be coloured, so the shutter waits
+  // on the bed's own paint counter rather than on a pause a slow machine would lose.
+  const before = await page.evaluate(() => window.handpress.counters.bed);
+  await page.click('#lift');
+  for (let w = 0; w < 60; w++) {
+    await page.waitForTimeout(60);
+    if (await page.evaluate(() => window.handpress.counters.bed) > before) break;
+  }
+}
 // Turning into another gathering re-prints that forme from the recipe it was pulled with,
 // which is the press's own work and takes longer than a frame: the bed's paint counter is
 // the fact to wait for, so the picture is the leaf that was asked for.
@@ -238,7 +265,7 @@ if (pose.bare) {
     // expensive thing in it. The card went over the front page's card budget the day
     // the rows arrived, which is that sentence's whole contribution.
     document.querySelector('.shopnote').style.display = 'none';
-    // The four gauges go with it: `travel 0.13` is four more lines of micro-text whose
+    // The five gauges go with it: `travel 0.13` is five more lines of micro-text whose
     // numbers no reader can take in at card scale, and the encoder is counting them.
     // With both gone the card came in under budget at the same 1162 px on the wall.
     document.querySelector('.gauge').style.display = 'none';
