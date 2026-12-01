@@ -187,6 +187,18 @@ async function checkSharpness(browser) {
   check(`phone-3x: the sheet is drawn at the phone's own resolution`,
     m.backing >= m.device * 0.9,
     `${m.backing} backing px for ${Math.round(m.device)} of screen at devicePixelRatio ${m.dpr}`);
+  // The proof strip is the other canvas that prints, and unlike the bed it prints a number
+  // that claims a magnification. At ratios two and three it drew half the picture it
+  // advertised and left the rest of the strip blank, which no viewport painted at ratio 1
+  // can see -- so the claim is made here, at the resolution that breaks it.
+  const strip = await page.evaluate(proofStrip);
+  const stripInk = await page.evaluate(canvasStats, 'proof');
+  check('phone-3x: the proof strip draws the magnification it prints',
+    stripInk.box !== null
+      && stripInk.box.x1 - stripInk.box.x0 + 1 >= 0.8 * strip.advance * strip.mag * stripInk.w / strip.avail
+      && stripInk.box.x1 <= stripInk.w - 2 && stripInk.box.y1 <= stripInk.h - 2,
+    `ink spans ${stripInk.box === null ? '-' : stripInk.box.x1 - stripInk.box.x0 + 1} of`
+      + ` ${stripInk.w} backing px, claiming \u00d7${strip.mag} for ${strip.advance.toFixed(0)} px of type`);
   check('phone-3x: the page runs clean at three times', problems.length === 0, problems.join(' | '));
   await ctx.close();
 }
@@ -203,19 +215,72 @@ function canvasStats(arg) {
   const img = g.getImageData(x0, 0, Math.round(el.width * (opts.to ?? 1)) - x0, el.height).data;
   const luma = [];
   let dark = 0, mid = 0, sum = 0;
-  for (let i = 0; i < img.length; i += 4) {
+  // Where the dark samples are, in canvas pixels. A mean cannot tell you that a word has
+  // run off the edge of a canvas; a bounding box can.
+  const sliceW = Math.round(el.width * (opts.to ?? 1)) - x0;
+  let box = null;
+  for (let i = 0, px = 0; i < img.length; i += 4, px++) {
     const l = (img[i] * 3 + img[i + 1] * 4 + img[i + 2]) / 7;
     sum += l;
     luma.push(l);
-    if (l < 110) dark += 1;
-    else if (l < 215) mid += 1;
+    if (l < 110) {
+      dark += 1;
+      const x = px % sliceW + x0, y = Math.floor(px / sliceW);
+      box = box === null ? { x0: x, y0: y, x1: x, y1: y }
+        : { x0: Math.min(box.x0, x), y0: Math.min(box.y0, y), x1: Math.max(box.x1, x), y1: Math.max(box.y1, y) };
+    } else if (l < 215) mid += 1;
   }
   const n = img.length / 4;
   // The quarter-dark point, because a wash over the whole sheet -- a ghost of the sheet
   // that lay on this one -- barely moves a mean, and a mean is what would otherwise have
   // to carry the claim.
   luma.sort((a, b) => a - b);
-  return { w: el.width, h: el.height, dark: dark / n, mid: mid / n, mean: sum / n, p25: luma[Math.floor(n * 0.25)] };
+  return { w: el.width, h: el.height, dark: dark / n, mid: mid / n, mean: sum / n, p25: luma[Math.floor(n * 0.25)], box };
+}
+
+/**
+ * What the proof strip says about itself, and the words it says it printed.
+ *
+ * Read in one go so the note, the setting behind it and the pixels under it cannot come
+ * from three different repaints. `lineW` carries the shoulder of metal either side of the
+ * words, which is the same 0.3 of a body that `paintProof` sets the type in from the edge of
+ * its field: the shoulder is metal too, and it has to fit.
+ */
+function proofStrip() {
+  const el = document.getElementById('proof');
+  const g = window.handpress.geom();
+  const line = g.pages[0].find((l) => l.words.length > 0);
+  const words = line ? line.words : [];
+  const note = document.getElementById('proofNote').textContent;
+  const cut = note.match(/your first (\d+) words/);
+  const kept = cut === null ? words.length : Number(cut[1]);
+  const lineW = (ws) => g.widthOf(ws.join(' ')) + g.sizePx * 0.6;
+  return {
+    note, kept, mag: Number((note.match(/\u00d7([\d.]+)/) ?? [])[1]),
+    avail: parseFloat(el.style.width),
+    advance: kept === 0 ? 0 : g.widthOf(words.slice(0, kept).join(' ')),
+    keptW: kept === 0 ? 0 : lineW(words.slice(0, kept)),
+    nextW: kept >= words.length ? null : lineW(words.slice(0, kept + 1)),
+  };
+}
+
+/** A cheap fingerprint of one canvas, for "did this picture change at all". */
+function inkHash(el) {
+  const d = el.getContext('2d', { willReadFrequently: true })
+    .getImageData(0, 0, el.width, el.height).data;
+  let h = 2166136261;
+  for (let i = 0; i < d.length; i += 4) h = Math.imul(h ^ d[i + 1], 16777619);
+  return h;
+}
+
+/** A cheap fingerprint of the proof strip, for "did this picture change at all". */
+function proofHash() {
+  const el = document.getElementById('proof');
+  const d = el.getContext('2d', { willReadFrequently: true })
+    .getImageData(0, 0, el.width, el.height).data;
+  let h = 2166136261;
+  for (let i = 0; i < d.length; i += 4) h = Math.imul(h ^ d[i + 1], 16777619);
+  return { hash: h };
 }
 
 function layout() {
@@ -235,6 +300,7 @@ function layout() {
     }),
     sheet: boxOf('#sheet'),
     pull: boxOf('#pull'), proof: boxOf('#proof'), shopRow: boxOf('#rowBalls'),
+    gauge: boxOf('#gauge'),
     order: [...document.querySelectorAll('main > section')].map((el) => el.className.replace('panel ', '')),
     scrollY,
     overflow: {
@@ -381,6 +447,24 @@ async function checkFrame(page, viewport) {
     && l.shop.wet > l.shop.dressed - 0.08,
     `balls ${l.shop.charge.toFixed(2)} against slate ${l.shop.aim.toFixed(2)}, pile`
     + ` ${l.shop.wet.toFixed(2)} against ${l.shop.dressed.toFixed(2)}; "${l.hint.slice(0, 40)}"`);
+  // The proof strip is the shop's own opinion of itself, so it sits directly under the three
+  // states that produce it and directly above the four numbers read off it: what you asked
+  // for, then what came off, then the arithmetic. A phone lying on its side drops the gauge
+  // to give the sheet its height back, and where it is dropped there is no order to keep --
+  // a hidden box reports the top of the page.
+  check(`${tag}: the four numbers come after the print they are read from`,
+    l.gauge.w === 0 || l.proof.y1 <= l.gauge.y0 + 1,
+    l.gauge.w === 0 ? 'the gauge gives its height to the sheet here'
+      : `proof bottom ${Math.round(l.proof.y1)}, gauge top ${Math.round(l.gauge.y0)}`);
+  // Moving the gauge below the strip is what brings the strip on to the first screen of the
+  // commonest laptop -- it used to begin at 812 in a window 800 tall, so a visitor met the
+  // press without ever seeing the print the shop was already making. The budget is the
+  // strip's own top edge, which leaves 89 px at 1280 x 800: enough for a caption to be
+  // added above it, not enough for another panel to be.
+  if (viewport.width >= 1000) {
+    check(`${tag}: the proof is on the first screen`, l.proof.y0 < fold,
+      `proof top ${Math.round(l.proof.y0)}, fold at ${Math.round(fold)}`);
+  }
   // The claim the reorder buys: on a phone the ink comes straight after the press.
   if (viewport.width < 1000) {
     const inkPanel = l.panels.find((p) => p.id === '.ink');
@@ -1672,6 +1756,88 @@ async function checkCockpit(page, viewport) {
     `proof top ${Math.round(l.proof.y0)}, state bottom ${Math.round(l.shopRow.y1)}`);
 }
 
+/**
+ * The proof strip is a proof of the visitor's copy, not a specimen word.
+ *
+ * Three claims, each only observable from outside: it carries ink, so the shop really is
+ * run through the model on every repaint; it carries *this* copy, which shows only when the
+ * copy changes and the strip changes with it, and when an empty stick leaves blank paper;
+ * and the magnification it prints is a fit rather than a crop -- the words it kept are
+ * inside the strip at that magnification, one more word would not have been, and no glyph
+ * touches the edge of the canvas. The magnification is read off the line under the strip
+ * rather than from the code's own constants, so retuning them cannot make this pass or fail.
+ *
+ * Its own page, because it changes the copy on purpose.
+ */
+async function checkProof(page, viewport) {
+  const tag = viewport.name;
+  const read = async () => ({ ...(await page.evaluate(proofStrip)), ...(await page.evaluate(proofHash)) });
+
+  const first = await read();
+  const ink = await page.evaluate(canvasStats, 'proof');
+  const q = ink.w / first.avail;
+  check(`${tag}: the strip prints the setting, not a specimen word`,
+    first.kept > 0 && inkedOf(ink) > 0.01, first.note);
+  // The number under the strip is a claim about the picture, so it is checked against the
+  // picture: the ink it drew spans the words it kept, times that factor, at the canvas's
+  // own scale. Ink reaching only half way across was this passing for a phone at ratio 2
+  // while the note went on printing 1.6.
+  check(`${tag}: the magnification it prints is the magnification it drew`,
+    ink.box !== null
+      && ink.box.x1 - ink.box.x0 + 1 >= 0.8 * first.advance * first.mag * q
+      && ink.box.x1 - ink.box.x0 + 1 <= first.advance * first.mag * q + 2,
+    `ink spans ${ink.box === null ? '-' : ink.box.x1 - ink.box.x0 + 1} backing px for`
+      + ` ${first.advance.toFixed(0)} px of type at ×${first.mag} on ${q.toFixed(1)} backing pixels each`);
+  // The magnification is printed to one decimal, so the true factor lies within 0.05 of the
+  // number read off the note. Each bound below takes the end of that interval that is
+  // harder to satisfy, so the check still fails for the right reason: the words kept have
+  // to fit at the factor used, and one more word would not have.
+  const SLACK = 0.05;
+  check(`${tag}: the words the strip kept fit at the magnification it prints`,
+    first.keptW * (first.mag - SLACK) <= first.avail + 1,
+    `${first.kept} words is ${first.keptW.toFixed(0)} px at ×${first.mag} in ${first.avail.toFixed(0)} px`);
+  check(`${tag}: and it kept as many as it could, so the fit is a fit and not a crop`,
+    first.nextW === null || first.nextW * (first.mag + SLACK) > first.avail,
+    first.nextW === null ? 'the whole first line is on the strip'
+      : `one more word would be ${first.nextW.toFixed(0)} px at ×${first.mag} in ${first.avail.toFixed(0)} px`);
+  check(`${tag}: nothing printed touches the edge of the strip`,
+    ink.box !== null && ink.box.x0 > 0 && ink.box.y0 > 0
+      && ink.box.x1 < ink.w - 1 && ink.box.y1 < ink.h - 1,
+    ink.box === null ? 'no ink at all' : JSON.stringify(ink.box));
+
+  // A different setting has to come off looking different. Nothing here pulls a sheet, so
+  // the strip is the whole of what the copy decides.
+  await page.evaluate(() => {
+    const buttons = [...document.querySelectorAll('#presets button')];
+    buttons.find((b) => !b.textContent.includes('Genesis') && !b.textContent.includes('printer')).click();
+  });
+  await page.waitForTimeout(120);
+  const second = await read();
+  check(`${tag}: the strip is painted from the copy, so other copy prints other words`,
+    second.hash !== first.hash && second.note !== first.note,
+    `${first.note} → ${second.note}`);
+
+  // The body is what decides how many words a strip holds, and the largest body the stick
+  // will take is where the fit is tightest. Moving the slider rather than the hook is the
+  // point: the strip has to be repainted after the setting is recomputed, not before.
+  await page.locator('#size').fill('26');
+  await page.waitForTimeout(120);
+  const big = await read();
+  const bigInk = await page.evaluate(canvasStats, 'proof');
+  check(`${tag}: the widest body the stick takes still prints inside the strip`,
+    big.mag > 0 && bigInk.box !== null && bigInk.box.x0 > 0 && bigInk.box.x1 < bigInk.w - 1,
+    `${big.kept} words at ×${big.mag}, ink to x ${bigInk.box === null ? '-' : bigInk.box.x1} of ${bigInk.w}`);
+
+  // An empty stick is not a reason to print a word nobody wrote.
+  await page.fill('#copy', '');
+  await page.waitForTimeout(120);
+  const blank = await read();
+  const blankInk = await page.evaluate(canvasStats, 'proof');
+  check(`${tag}: an empty stick leaves blank paper on the strip`,
+    /nothing is set/.test(blank.note) && inkedOf(blankInk) < 0.005,
+    `${blank.note} · ink ${(inkedOf(blankInk) * 100).toFixed(1)}%`);
+}
+
 async function checkLeading(page, viewport) {
   // Leading is an addition in points, so more of it has to cost the work leaves.
   //
@@ -1794,6 +1960,13 @@ for (const viewport of VIEWPORTS) {
   await checkOrders(orders.page, viewport);
   check(`${viewport.name}: the order book left its page able to draw`, orders.problems.length === 0, orders.problems.join(' | '));
   await orders.ctx.close();
+
+  // Its own page: this one changes the copy on purpose, and every other check expects the
+  // copy the page opens with.
+  const proof = await openPage(browser, viewport);
+  await checkProof(proof.page, viewport);
+  check(`${viewport.name}: the proof strip left its page able to draw`, proof.problems.length === 0, proof.problems.join(' | '));
+  await proof.ctx.close();
 
   const { ctx, page, problems } = await openPage(browser, viewport);
   check(`${viewport.name}: the page runs clean`, problems.length === 0, problems.join(' | '));

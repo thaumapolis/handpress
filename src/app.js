@@ -1628,37 +1628,86 @@ function paintOutputs() {
 
 /* ---------------------------------------------------------------- proof strip - */
 
-const PROOF_TEXT = 'impression';
+/*
+ * The strip prints the opening of what you have actually set.
+ *
+ * A proof is not a specimen: it is your copy coming off this press. So the words on it
+ * are the opening line of the setting, read off the composed geometry rather than off the
+ * raw text -- which is what makes the measure, the body and the leading move the words on
+ * the strip as well as the words in the galley. They are shown as large as the strip
+ * allows, which is what a printer does with a proof and a glass: words come off the end
+ * until the line can still be seen at MIN_MAG, and the note says how many are on it.
+ */
+const MIN_MAG = 1.5;
+const MAX_MAG = 2.4;
+const STRIP_H = 74;
+
+/**
+ * The opening line, shortened from the right until it still shows at MIN_MAG in `avail`.
+ *
+ * Widths come from the same factory the composing stick uses, at the body the setting is
+ * laid out at, so this measures the type rather than an approximation of it -- and it
+ * measures it with the shoulder `paintProof` leaves on either side, because that shoulder is
+ * metal too and has to fit as well.
+ */
+function proofOpening(room, lineW) {
+  const line = geom.pages[0].find((l) => l.words.length > 0);
+  const all = line ? line.words : [];
+  const words = all.slice();
+  while (words.length > 1 && lineW(words) * MIN_MAG > room) words.pop();
+  return { text: words.join(' '), words: words.length, of: all.length };
+}
 
 function paintProof() { counters.proof++;
-  // Deliberately not `deviceScale`: this q chooses the supersampling of the proof
-  // field, and the ink model runs over that field twice over. The strip repaints on
-  // every move of a slider, so it keeps the old cap and the magnifier's own factor.
-  const q = Math.min(2, window.devicePixelRatio || 1);
-  const cssW = Math.max(120, els.proof.parentElement.clientWidth - 26), cssH = 74;
-  els.proof.width = Math.round(cssW * q); els.proof.height = Math.round(cssH * q);
-  els.proof.style.width = `${cssW}px`; els.proof.style.height = `${cssH}px`;
+  // The strip's pixels are the phone's own: a canvas capped at two to the CSS pixel meant
+  // that on a device at ratio 3 the browser magnified the proof it had just printed, which
+  // is the fault the bed had, for the reason written down beside that one. The cost is not
+  // in the canvas but in the field underneath it, which the ink model runs over twice over,
+  // so `Q` is what the magnification needs rather than what the screen could be given.
+  const q = window.devicePixelRatio || 1;
+  const cssW = Math.max(120, els.proof.parentElement.clientWidth - 26);
+  els.proof.width = Math.round(cssW * q); els.proof.height = Math.round(STRIP_H * q);
+  els.proof.style.width = `${cssW}px`; els.proof.style.height = `${STRIP_H}px`;
 
-  const recipe = recipeNow();
-  const model = printModel(recipe);
+  const model = printModel(recipeNow());
   const sizePx = geom.sizePx;
+  // The shoulder of metal either side of the words. It is part of what has to fit, and a
+  // glyph with no shoulder is a glyph cut in half at the edge of the strip.
+  const shoulder = sizePx * 0.3;
+  const lineW = (words) => geom.widthOf(words.join(' ')) + 2 * shoulder;
+  const ctx = els.proof.getContext('2d');
+  const toPaper = () => {
+    ctx.fillStyle = PAPER_HEX;
+    ctx.fillRect(0, 0, els.proof.width, els.proof.height);
+  };
 
-  // Set the word at true size into a field, print it, then enlarge that print: the
+  const opening = proofOpening(cssW, lineW);
+  if (opening.words === 0) {
+    toPaper();
+    els.proofNote.textContent = 'nothing is set \u00b7 blank paper';
+    els.proof.setAttribute('aria-label', 'A blank proof: nothing has been set yet');
+    return;
+  }
+
+  // Set the opening at true size into a field, print it, then enlarge that print: the
   // magnifier is over a finished sheet, so it shows this impression bigger rather
-  // than showing a bigger fount.
-  const probe = document.createElement('canvas').getContext('2d');
-  probe.font = `${sizePx}px ${FACE}`;
-  const textW = probe.measureText(PROOF_TEXT).width;
-  const mag = Math.max(1, Math.min(2.4, (cssW - 26) / textW));
+  // than showing a bigger fount. The factor is the largest at which the whole opening fits
+  // the strip both ways -- a tall body needs more height than the strip has, and used to
+  // print over its own bottom edge rather than give up magnification for it. MIN_MAG is what
+  // the word count is chosen against, not a floor on this number: at 26 pt the strip is the
+  // shorter constraint and the opening prints at 1.4.
+  const textW = geom.widthOf(opening.text);
+  const fieldW = textW + 2 * shoulder, fieldH = sizePx * 1.42;
+  const mag = Math.min(MAX_MAG, cssW / fieldW, STRIP_H / fieldH);
 
   // Enough samples that magnifying shows the sheet, not the sampling.
   const Q = Math.max(2, Math.ceil(mag * q));
-  const w = Math.max(24, Math.ceil((textW + sizePx * 0.6) * Q)), h = Math.max(16, Math.ceil(sizePx * 1.42 * Q));
+  const w = Math.max(24, Math.ceil(fieldW * Q)), h = Math.max(16, Math.ceil(fieldH * Q));
   const fc = document.createElement('canvas'); fc.width = w; fc.height = h;
   const fctx = fc.getContext('2d', { willReadFrequently: true });
   fctx.fillStyle = '#000'; fctx.fillRect(0, 0, w, h);
   fctx.fillStyle = '#fff'; fctx.font = `${sizePx * Q}px ${FACE}`; fctx.textBaseline = 'alphabetic';
-  fctx.fillText(PROOF_TEXT, sizePx * 0.3 * Q, h - sizePx * 0.42 * Q);
+  fctx.fillText(opening.text, shoulder * Q, h - sizePx * 0.42 * Q);
   const alphaData = fctx.getImageData(0, 0, w, h).data;
 
   const ink8 = new Uint8Array(w * h);
@@ -1673,13 +1722,23 @@ function paintProof() { counters.proof++;
   const pc = document.createElement('canvas'); pc.width = w; pc.height = h;
   pc.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(printed.recto), w, h), 0, 0);
 
-  els.proofNote.textContent = `×${mag.toFixed(1)} magnified · the same sheet, not more type`;
-  const ctx = els.proof.getContext('2d');
-  ctx.fillStyle = PAPER_HEX; ctx.fillRect(0, 0, els.proof.width, els.proof.height);
+  // One line wherever the strip is drawn -- 290 px on a laptop, 342 on a phone -- because a
+  // caption that wraps is a second line of grey under the paper, and on a laptop the fold
+  // falls across it. The strip itself already shows *which* words these are.
+  const what = opening.words < opening.of ? `your first ${opening.words} words` : 'your opening line';
+  els.proofNote.textContent = `\u00d7${mag.toFixed(1)} \u00b7 ${what}, not more type`;
+  els.proof.setAttribute('aria-label',
+    `A proof of “${opening.text}”, printed as the shop stands right now`);
+  toPaper();
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  const drawW = (w / Q) * mag, drawH = (h / Q) * mag;
-  ctx.drawImage(pc, 8 * q, Math.round((els.proof.height - drawH) / 2), drawW, drawH);
+  // Centred, and in backing pixels: the canvas holds `q` of them to the CSS pixel and the
+  // print is `mag` of the setting's CSS pixels, so the two have to be multiplied to agree.
+  // Left to one scale or the other, a phone at ratio 2 drew the proof at half the
+  // magnification its own note printed, with the right half of the strip left blank.
+  const drawW = fieldW * mag * q, drawH = fieldH * mag * q;
+  ctx.drawImage(pc, Math.round((els.proof.width - drawW) / 2),
+    Math.round((els.proof.height - drawH) / 2), drawW, drawH);
 }
 
 /* ----------------------------------------------------------------------- rack - */
@@ -1868,7 +1927,7 @@ function buildPresets() {
       els.copy.value = p.text;
       for (const c of els.presets.children) c.setAttribute('aria-pressed', 'false');
       b.setAttribute('aria-pressed', 'true');
-      relayout(); save();
+      relayout(); paintProof(); save();
     });
     els.presets.append(b);
   }
@@ -1877,8 +1936,11 @@ function buildPresets() {
 function bind(el, key, after) {
   el.addEventListener('input', () => {
     state[key] = Number(el.value);
-    paintOutputs(); paintGauge(); paintProof(); paintShop();
+    paintOutputs(); paintGauge(); paintShop();
+    // The strip prints the setting, so it has to be painted after the setting is
+    // recomputed: the measure, the body and the leading move which words are on it.
     if (after) after();
+    paintProof();
     save();
   });
 }
@@ -1906,7 +1968,7 @@ function init() {
   els.copy.addEventListener('input', () => {
     state.text = els.copy.value; state.preset = null; state.page = 0;
     for (const c of els.presets.children) c.setAttribute('aria-pressed', 'false');
-    relayout(); save();
+    relayout(); paintProof(); save();
   });
 
   els.pull.addEventListener('click', pullImpression);
@@ -2048,7 +2110,7 @@ function init() {
 
   window.addEventListener('resize', onResize);
   if ('ResizeObserver' in window) new ResizeObserver(onResize).observe(els.bed);
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => relayout());
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { relayout(); paintProof(); });
 
   els.bed.style.backgroundImage = `url("${bedSurface()}")`;
   paintOutputs(); paintGauge(); paintShop(); paintSlip(); relayout(); paintProof();
