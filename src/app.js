@@ -25,7 +25,7 @@ import { layout, pull, raster, typeField, paintSetting, dilateMax, coverageOf, F
 import { DEFAULTS, READABLE, SEEABLE, printModel, printSheet, distanceField } from './press.js';
 import { IN_TRUE, OUT, WORTH_A_WORD, afterPull, dampPile, needsWork, openShop, outOfTrue, workBalls } from './shop.js';
 import { MAKE_UP, impose, signature } from './impose.js';
-import { cropLeaf, printForme, sheetOf } from './sheet.js';
+import { cropLeaf, inkedForme, printForme, sheetOf } from './sheet.js';
 import { bookPlan, bindCopy, collate } from './book.js';
 import { bedSurface } from './bench.js';
 import { GRADE, WORST, grade } from './grade.js';
@@ -138,7 +138,7 @@ const els = {
   glass: $('glass'), glassCanvas: $('glassCanvas'), bednote: $('bednote'),
   slip: $('slip'), slipWho: $('slipWho'), slipAsk: $('slipAsk'), slipTally: $('slipTally'), slipNote: $('slipNote'),
   sheet: $('sheet'), sheetwrap: document.querySelector('.sheetwrap'), platen: $('platen'), pladim: $('pladim'), bedHint: $('bedHint'), proofNote: $('proofNote'), bed: document.querySelector('.bed'), press: document.querySelector('.press'),
-  pull: $('pull'), flip: $('flip'), fold: $('fold'), prevPage: $('prevPage'), nextPage: $('nextPage'), pageLabel: $('pageLabel'),
+  pull: $('pull'), flip: $('flip'), fold: $('fold'), lift: $('lift'), prevPage: $('prevPage'), nextPage: $('nextPage'), pageLabel: $('pageLabel'),
   main: document.querySelector('main'),
   makeUp: $('makeUp'), oMakeUp: $('oMakeUp'), makeUpNote: $('makeUpNote'),
   rLanded: $('rLanded'), rDensity: $('rDensity'), rSilt: $('rSilt'), rBite: $('rBite'), verdict: $('verdict'),
@@ -158,6 +158,9 @@ const state = {
   // the press, which side of that paper is uppermost, whether it has been folded, and
   // which leaf is being read once it has.
   makeUp: 'leaf', sheet: 0, forme: 0, folded: false, leaf: 0,
+  // Whether the paper is off the bed, so that the metal can be looked at before the next
+  // sheet takes its ink. Two states and no third, so a flag rather than an enum.
+  lifted: false,
 };
 
 /*
@@ -567,6 +570,25 @@ function blankForme() {
   return formePaper.value;
 }
 
+let formeInk = null;
+/**
+ * The forme as it stands with the paper lifted, for whichever side is uppermost.
+ *
+ * Keyed on the whole recipe and not merely on the setting: the film on the metal is the
+ * balls' doing, so a pull that spends the charge -- or a pile that dries out -- has to
+ * repaint it. `recipeNow` carries both, and its key order is the order of its own literal.
+ */
+function inkedNow() {
+  const key = `${state.sheet}|${state.forme}|${JSON.stringify(recipeNow())}`;
+  if (formeInk && formeInk.key === key) return formeInk.value;
+  const placements = madeUp() ? plan().sides[state.forme]
+    // A proof leaf is a chase of one: the same picture, one cell, and no imposition to
+    // explain it, which is what a visitor who has not made the sheet up yet is owed.
+    : [{ number: state.page + 1, col: 0, row: 0, turn: 0, blank: false }];
+  formeInk = { key, value: inkedForme({ geom, makeUp: state.makeUp, placements, recipe: recipeNow() }) };
+  return formeInk.value;
+}
+
 /**
  * What the readout and the line under the sheet are answerable to right now: the whole
  * forme while the bed shows a forme, and the single leaf once the sheet is folded and a
@@ -914,6 +936,13 @@ function paintGalley() {
 }
 
 
+/** What the canvas on the bed is, for anybody who cannot see it. Both are needed, because
+ *  with the paper lifted it is a different object and asks to be touched for a different
+ *  reason -- though what a tap does is the same, and must stay the same. */
+const READING_SHEET = 'The sheet on the press bed. Activate to pull an impression. The arrow keys move the glass over it; Escape lays the glass down.';
+const READING_LIFTED = 'The inked forme, with the paper off the bed: the type reversed, as it stands in the chase. '
+  + 'Activate to lay the paper down and pull an impression. The arrow keys move the glass over it; Escape lays the glass down.';
+
 function paintBed() {
   counters.bed++;
   // The sheet may have changed under the glass -- a new pull, a turned leaf, a resized
@@ -954,6 +983,16 @@ function paintBed() {
     hint(bedSummary());
     return;
   }
+  if (state.lifted) {
+    // The paper is off the bed, so the bed is the chase: iron, type, and the film the
+    // balls laid on both. The mirror is not a flourish -- it is what the metal is.
+    const inked = inkedNow();
+    blit(els.sheet, inked.canvas, inked.w, inked.h, m.cssW, m.cssH);
+    els.sheet.setAttribute('aria-label', READING_LIFTED);
+    hint(bedSummary());
+    return;
+  }
+  els.sheet.setAttribute('aria-label', READING_SHEET);
   if (madeUp()) {
     const shownForme = view.forms[state.forme] ?? blankForme();
     blit(els.sheet, shownForme.canvas, shownForme.w, shownForme.h, m.cssW, m.cssH);
@@ -1022,6 +1061,12 @@ function paintPager() {
   els.nextPage.setAttribute('aria-label', `Next ${step}`);
   els.makeUpNote.textContent = fitNote();
   els.flip.hidden = madeUp();
+  // A printer looks at the inked type before laying paper, so the verb belongs with the
+  // sheet rather than with the ink. It goes when the sheet goes: folded into a book, the
+  // paper has left the press and there is no forme standing under it to look at.
+  els.lift.hidden = reading();
+  els.lift.setAttribute('aria-pressed', String(state.lifted));
+  els.lift.textContent = state.lifted ? 'lay the sheet' : 'lift the sheet';
   els.fold.hidden = !madeUp();
   els.fold.disabled = !foldable();
   els.fold.setAttribute('aria-pressed', String(reading()));
@@ -1087,6 +1132,12 @@ function clearReadout() {
 }
 
 function bedSummary() {
+  // The one sentence the bed cannot do without while the paper is off it: this is not a
+  // print, and the numbers under it are not measurements of this picture.
+  if (state.lifted) {
+    return ['the paper is off the bed \u2014 the forme, reversed as it stands in the chase, with the film the '
+      + 'balls have laid on it. The metal looks inked a long way before the sheet will print black.', ''];
+  }
   if (!printedSomething()) {
     return [madeUp()
       ? 'tap the sheet, or press the bar, to print this forme'
@@ -1271,6 +1322,10 @@ async function pullImpression() {
   }
   pulling = true;
   els.pull.disabled = true;
+  // Nobody pulls with the paper off the bed. If the forme is standing naked under the lamp
+  // the sheet goes back down first, so that what a visitor watches is paper being printed
+  // rather than a print arriving where iron was a moment ago.
+  if (state.lifted) { state.lifted = false; paintBed(); paintPager(); }
   // The shop's note is about the sheet the shop pulled. The moment anybody asks for another
   // it has said its piece, and the bed belongs to that sheet. It stands down here, before
   // the plate moves, because the paper grows into the room it has just been given -- and a bed resizing
@@ -1537,6 +1592,11 @@ function verdict(title, body, kind) {
 }
 
 const GAUGES = [
+  // The two ends of the press, in the order the press meets them: what the balls lay on the
+  // metal, then what the paper is willing to take off it. The first is what the bed shows
+  // with the paper lifted (see `inkedForme`), so working the balls moves a bar and a sheet
+  // of iron at the same moment.
+  ['film', (m) => m.uptake, 'how much ink the balls leave standing on the type'],
   ['threshold', (m) => m.threshold, 'where the paper stops taking ink'],
   // a millimetre of travel is about the worst a hand press will do, so the bar runs
   // the range a printer would actually work in
@@ -2108,11 +2168,27 @@ function init() {
     els.flip.setAttribute('aria-pressed', String(state.side === 'verso'));
     paintBed();
   });
+  els.lift.addEventListener('click', async () => {
+    if (reading()) return;
+    state.lifted = !state.lifted;
+    if (state.lifted) {
+      // The chase has to be printed to be looked at: every sample of the film is worked
+      // out before it can be coloured, so this costs the press an impression's arithmetic
+      // and says so first, exactly as the copy does when a leaf has to be re-printed.
+      hint(['reading the ink off the metal \u2014', '']);
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      if (!state.lifted) return;
+    }
+    paintBed(); paintPager(); save();
+  });
   els.prevPage.addEventListener('click', () => stepPager(-1));
   els.nextPage.addEventListener('click', () => stepPager(1));
   els.fold.addEventListener('click', () => {
     if (!foldable()) return;
     state.folded = !state.folded;
+    // The forme stays on the press when the sheet is folded; the copy is what a folded
+    // sheet is *for*, and the metal under it is not what anybody came to read.
+    state.lifted = false;
     // The copy opens where the press has been working: fold the second sheet of a work
     // and you are on page 9, not back at the beginning of a book you have not reached.
     state.leaf = Math.min(state.sheet * signature(state.makeUp).pages, book().faces.length - 1);
@@ -2270,6 +2346,9 @@ function init() {
     busy: () => opening || pulling,
     async pull() { await pullImpression(); },
     audit: () => view.item ? view.item.report : null,
+    // The lifted sheet: whether the bed is showing the metal rather than a print. The
+    // pixels are on the page for a check to measure; this answers which picture they are.
+    lifted: () => state.lifted,
     // The glass: whether it is over the paper, whether anybody has ever used it, and what
     // it magnifies. A check that wants to know if the sheet's own pixels are reachable asks
     // this rather than reading a transform off an element.

@@ -108,6 +108,18 @@ export const PX_PER_MM = PX_PER_CSS_INCH / MM_PER_CSS_INCH;
 /** Lamp black in linseed, dry: very dark, and not quite pure black. */
 export const INK = { r: 21, g: 18, b: 17 };
 
+/**
+ * How far ink stands on the metal from a printing face, in millimetres.
+ *
+ * The balls are soft leather with a film of ink in them, and they are rolled over the whole
+ * forme, so ink is left on the low metal round the faces as well as on the faces
+ * themselves -- which is why a formes's letters wear dirty and why a compositor wipes a
+ * form before it goes on the bed. Only the view of the inked metal reads that band, and it
+ * reads it as far as the film is left, so the same distance sizes both the band and the
+ * region the film field is computed over.
+ */
+export const FILM_REACH_MM = 0.5;
+
 /** Two pi, once. */
 const TAU = 2 * Math.PI;
 
@@ -148,7 +160,7 @@ function sample(l, x, y) {
     + (l.a[i + l.cols] + (l.a[i + l.cols + 1] - l.a[i + l.cols]) * sx) * sy;
 }
 
-const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+export const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 /**
  * Every number the renderer needs, from the four controls.
@@ -422,7 +434,8 @@ export function paperField(w, h, s) {
  * Returns both faces as RGBA buffers plus `cover`, the ink that actually landed, so
  * the interface can measure the print instead of describing the settings.
  */
-export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER, ghost = null }) {
+export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER, ghost = null,
+  wantFilm = false }) {
   const n = w * h;
   const recto = new Uint8ClampedArray(n * 4);
   const verso = new Uint8ClampedArray(n * 4);
@@ -433,6 +446,13 @@ export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER,
   // printing onto happens to give some back, which is the difference between a number
   // that describes the pull and a number that describes the paper.
   const own = ghost === null ? null : new Float32Array(n);
+  // The film standing on the forme before the sheet has taken any of it: the `available`
+  // term of the arithmetic below, which is a different question from `own` (the deposit
+  // the paper received). Ink and damp make the film; pressure, wear and the width of a
+  // feature decide whether the sheet takes it. That gap is why a printer looks at the
+  // inked type before laying paper, and why a forme can stand black and print pale.
+  // Only the view of the inked metal asks for it, so only that view pays for the array.
+  const inkFilm = wantFilm ? new Float32Array(n) : null;
   const { threshold, density, travel, fuzz, mottle, mottleCell, film, filmCell, showThrough, bite, dryness, seat, minFeature } = model;
   const p = paperField(w, h, s);
   const mot = lattice(w, h, mottleCell, 97, 5, 11);
@@ -443,6 +463,12 @@ export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER,
   const edge = 2 * softPx;
   // Beyond this the film cannot have arrived at all, from either side.
   const reach = (rPx + softPx + 0.05) * 10;
+  // How far the film field itself is computed, which is further than the sheet is printed:
+  // the view of the inked metal reads the band of ink the ball leaves round every face. Kept
+  // apart from `reach` deliberately -- widening the one below would have let a faint film
+  // print where the arithmetic used to stop, and no view of the metal is worth moving a
+  // printed sheet by. The band is thin against a page, so this costs a few per cent.
+  const filmReach = wantFilm ? FILM_REACH_MM * PX_PER_MM * s * 10 : 0;
   const minFeaturePx = minFeature * s;
   const noCapacity = supply === null;
   const toothLoss = 0.32 * dryness * dryness;
@@ -451,6 +477,11 @@ export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER,
   const skirt = 10 * Math.max(3, 3 * rPx);
   const relief = 0.5;
   const clampByte = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
+
+  // How much of a full film is standing at one point of the forme: the ball's own
+  // unevenness, and the way a thin film gathers into drops and leaves iron between them.
+  const availAt = (x, y) => clamp01(1 - film * (2 * sample(fil, x, y) - 1))
+    * (1 - mottle * (1 - sample(mot, x, y)));
 
   let o = 0;
   for (let y = 0, i = 0; y < h; y++, o += w * 4) {
@@ -467,6 +498,7 @@ export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER,
       // mirrored pixel and not at this one -- asking only about the front clipped the
       // show-through and the bite to wherever the *front* happened to have type, so a
       // sheet's back went blank out at its own margins.
+      if (inkFilm !== null && dist[i] <= filmReach) inkFilm[i] = availAt(x, y);
       if (dist[i] > reach && dist[gi] > reach && (ghost === null || ghost[i] < 1e-4)) {
         cover[i] = 0;
         recto[oo] = pr; recto[oo + 1] = pg; recto[oo + 2] = pb; recto[oo + 3] = 255;
@@ -480,8 +512,7 @@ export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER,
       // sheet for certain. Measured inwards from the paper and grown with the film, so
       // the ink that has travelled into a counter carries its neighbour's width with it.
       const capacity = noCapacity ? 1 : Math.min(1, (2 * supply[i] * 0.1) / minFeaturePx);
-      const available =
-        clamp01(1 - film * (2 * sample(fil, x, y) - 1)) * (1 - mottle * (1 - sample(mot, x, y)));
+      const available = availAt(x, y);
       // A narrow feature pays for its narrowness in film, not in depth of black.
       let c = clamp01((filmHere * available - threshold - (1 - capacity) * seat) * inv) * density;
       // A light impression never seats the ink into the valleys of the sheet.
@@ -532,7 +563,7 @@ export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER,
       verso[oo + 3] = 255;
     }
   }
-  return { recto, verso, cover, own: own ?? cover };
+  return { recto, verso, cover, own: own ?? cover, inkFilm };
 }
 
 /**

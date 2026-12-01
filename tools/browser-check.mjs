@@ -204,6 +204,37 @@ async function checkSharpness(browser) {
 }
 
 /** Read one canvas back as ink statistics, the way a visitor reads it: dark or not. */
+/**
+ * The row above the bed, measured two ways, because one of the two is not enough.
+ *
+ * Its height says whether it has taken a second line off the paper. Its `spill` says whether
+ * everything on it is still inside it: a row that is forbidden to wrap will instead push its
+ * last button past the edge of the panel, and a 40 px row that has lost `lift the sheet`
+ * outside the frame passes a height test and shows the user a page with a missing verb.
+ */
+const barRow = (page) => page.evaluate(() => {
+  const el = document.querySelector('.pressbar');
+  return { h: Math.round(el.getBoundingClientRect().height), spill: el.scrollWidth - el.clientWidth };
+});
+
+/**
+ * A pointer gesture across the bed, in fractions of it.
+ *
+ * Synthetic events rather than `page.mouse`, for the reason given wherever it is used: the
+ * claim is about what the app does with a pointer, and it has to come out the same on
+ * Firefox, where a real mouse is a different instrument from a finger.
+ */
+const gesture = (page, steps) => page.evaluate((moves) => {
+  const el = document.getElementById('sheet');
+  const b = el.getBoundingClientRect();
+  const fire = (type, fx, fy) => el.dispatchEvent(new PointerEvent(type, {
+    bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', buttons: 1,
+    clientX: b.left + b.width * fx, clientY: b.top + b.height * fy,
+  }));
+  for (const [type, fx, fy] of moves) fire(type, fx, fy);
+  return true;
+}, steps);
+
 function canvasStats(arg) {
   // Either a canvas id, or {id, from, to} to take a slice of its width. An opening is two
   // pages of which one may be blank paper, and a statistic over both says nothing about
@@ -292,7 +323,7 @@ function layout() {
   };
   return {
     panels: ['.press', '.stick', '.ink'].map(boxOf),
-    targets: ['#pull', '#flip', '#prevPage', '#nextPage', '#presets button',
+    targets: ['#pull', '#flip', '#lift', '#prevPage', '#nextPage', '#presets button',
       '#beatInk', '#wetPile', '#recast'].map((s) => {
       const el = document.querySelector(s);
       const r = el.getBoundingClientRect();
@@ -428,9 +459,9 @@ async function checkFrame(page, viewport) {
    * copy was open, because a wrapping flex row breaks lines on each item's *flex base
    * size* -- so a 210 px label put the verbs below the arrows whatever their min-width
    * said. Measured cost: 49 px, which is a third of the leaf on 844 x 390. */
-  const barRow = await page.evaluate(() => Math.round(document.querySelector('.pressbar').getBoundingClientRect().height));
+  const row = await barRow(page);
   check(`${tag}: the row above the bed stays one line, so the paper pays for none of it`,
-    barRow <= 46, `${barRow} px tall`);
+    row.h <= 46 && row.spill <= 1, `${row.h} px tall, ${row.spill} px of the row outside it`);
   const boards = await page.evaluate(() => getComputedStyle(document.querySelector('.bed')).backgroundImage);
   check(`${tag}: the bed is a drawn board, not a flat panel`, boards.startsWith('url("data:image/png'),
     boards.slice(0, 22));
@@ -1255,9 +1286,10 @@ async function checkImpose(page, viewport) {
   // length of a leaf's, and the fold button is a second verb. The check above reads the
   // label's `textContent`, which stays whole under an ellipsis -- so together the two say
   // the row is one line *and* the page still says which sheet it is on.
-  const barRowBook = await page.evaluate(() => Math.round(document.querySelector('.pressbar').getBoundingClientRect().height));
+  const rowBook = await barRow(page);
   check(`${tag}: and opening the book does not put that row on to a second line`,
-    barRowBook <= 46, `${barRowBook} px tall with ${open1.spread ? 'two' : 'one'} pages open`);
+    rowBook.h <= 46 && rowBook.spill <= 1,
+    `${rowBook.h} px tall, ${rowBook.spill} px outside it, ${open1.spread ? 'two' : 'one'} pages open`);
   check(`${tag}: the copy is the size of ${open1.spread ? 'two leaves side by side' : 'a leaf'}, never of a sheet`,
     open1.spread ? bookBox.w > bookBox.h && bookBox.w < bookBox.h * 2.2 : bookBox.h > bookBox.w,
     `${bookBox.w}x${bookBox.h}`);
@@ -1381,6 +1413,20 @@ async function checkImpose(page, viewport) {
   check(`${tag}: and a quire nobody has printed cannot be folded`,
     (await foldState()).disabled === true && moved.printed.every((f) => f === null),
     JSON.stringify(moved.printed));
+
+  /*
+   * The same row again, in the state that makes it the longest it ever gets: a label
+   * naming the sheet, the forme and four folios, with `fold it` and `lift the sheet` both
+   * standing on it. The two checks above read the row in a leaf's state and in the copy's,
+   * and a second verb was added to this one without anybody measuring it -- the figure for
+   * the next gathering came out of `tools/capture-card.mjs` with the row on two lines at
+   * 1280, which is 40 px off the paper and inside the frame where a screenshot can be looked
+   * at. Assertions had been measuring a state that did not have the problem.
+   */
+  const rowQuire = await barRow(page);
+  check(`${tag}: and the longest label the press can print keeps that row on one line, with every verb on it`,
+    rowQuire.h <= 46 && rowQuire.spill <= 1,
+    `${rowQuire.h} px tall, ${rowQuire.spill} px outside it, "${nextQuire.label}"`);
 
   // The rack keeps every forme, but the day is told in paper: two formes of one quarter
   // sheet are one sheet, and a line that counted the pulls would overstate what left the
@@ -1527,19 +1573,8 @@ async function checkGlass(page, viewport) {
   const boxBefore = await page.locator('#sheet').boundingBox();
   const pullsBefore = await page.evaluate(() => window.handpress.counters.pull);
 
-  const gesture = (steps) => page.evaluate((moves) => {
-    const el = document.getElementById('sheet');
-    const b = el.getBoundingClientRect();
-    const fire = (type, fx, fy) => el.dispatchEvent(new PointerEvent(type, {
-      bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', buttons: 1,
-      clientX: b.left + b.width * fx, clientY: b.top + b.height * fy,
-    }));
-    for (const [type, fx, fy] of moves) fire(type, fx, fy);
-    return true;
-  }, steps);
-
   // A sweep: down at one letter, along to another, up, and the click that follows the up.
-  await gesture([['pointerdown', 0.42, 0.28], ['pointermove', 0.47, 0.31], ['pointermove', 0.52, 0.34], ['pointerup', 0.52, 0.34]]);
+  await gesture(page, [['pointerdown', 0.42, 0.28], ['pointermove', 0.47, 0.31], ['pointermove', 0.52, 0.34], ['pointerup', 0.52, 0.34]]);
   await page.evaluate(() => document.getElementById('sheet').dispatchEvent(new MouseEvent('click', { bubbles: true })));
   await page.waitForTimeout(200);
   const g = await page.evaluate(() => window.handpress.glass());
@@ -1582,7 +1617,7 @@ async function checkGlass(page, viewport) {
 
   // A tap is a different gesture, and it still prints: the sweep's suppression must not
   // outlive the sweep that earned it.
-  await gesture([['pointerdown', 0.5, 0.86], ['pointerup', 0.5, 0.86]]);
+  await gesture(page, [['pointerdown', 0.5, 0.86], ['pointerup', 0.5, 0.86]]);
   await page.evaluate(() => document.getElementById('sheet').dispatchEvent(new MouseEvent('click', { bubbles: true })));
   await page.waitForFunction(() => !window.handpress.busy());
   await page.waitForTimeout(250);
@@ -1616,6 +1651,176 @@ async function checkGlass(page, viewport) {
     `dark ${(keysInk.dark * 100).toFixed(1)}% mean ${keysInk.mean.toFixed(0)}`);
   check(`${tag}: walking the glass spends no sheet`,
     await page.evaluate(() => window.handpress.counters.pull) === pullsBeforeKeys);
+}
+
+/*
+ * The forme, with the paper lifted off the bed.
+ *
+ * This is the one picture in the app that is not a print, so every claim about it is a claim
+ * about the print it stands in front of: that looking at it costs no paper; that the plate is
+ * the *mirror* of the sheet the same press lays down, and not a copy of it; that the ink on
+ * it follows the balls rather than the slider; that the linen tester over it is looking at
+ * iron and not at the paper that was there a moment ago; and that asking for an impression
+ * puts the paper back before the platen comes down.
+ *
+ * The two pictures are compared by correlation rather than by difference, because they share
+ * nothing but where their ink is: between the letters a printed leaf sits near 235 of 255 and
+ * an inked plate near 120, so a difference would measure the paper and the iron rather than
+ * the type. A page's own canvas is held between the two readings -- test-only state, kept in
+ * the one check that needs it, because no honest place in the app exists to remember a sheet
+ * that has been lifted off the bed.
+ */
+/** How far one canvas's light agrees with the bed's, with the bed turned the other way. */
+const AGREE = (held) => {
+  const a = document[held];
+  const b = document.getElementById('sheet');
+  if (a === undefined || a.width !== b.width || a.height !== b.height) return null;
+  const pa = a.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, a.width, a.height).data;
+  const pb = b.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, b.width, b.height).data;
+  const sum = (flip) => {
+    let sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0, n = 0;
+    for (let y = 0; y < a.height; y++) {
+      for (let x = 0; x < a.width; x++, n++) {
+        const ia = (y * a.width + (flip ? a.width - 1 - x : x)) * 4;
+        const ib = (y * b.width + x) * 4;
+        const la = (pa[ia] * 3 + pa[ia + 1] * 4 + pa[ia + 2]) / 7;
+        const lb = (pb[ib] * 3 + pb[ib + 1] * 4 + pb[ib + 2]) / 7;
+        sa += la; sb += lb; saa += la * la; sbb += lb * lb; sab += la * lb;
+      }
+    }
+    const ma = sa / n, mb = sb / n;
+    return (sab / n - ma * mb)
+      / (Math.sqrt(saa / n - ma * ma) * Math.sqrt(sbb / n - mb * mb));
+  };
+  return { direct: sum(false), mirrored: sum(true) };
+};
+
+async function checkForme(page, viewport) {
+  const tag = viewport.name;
+  const bed = () => page.evaluate(() => window.handpress.counters.bed);
+  const lifted = () => page.evaluate(() => window.handpress.lifted());
+  const pressbarRow = () => barRow(page);
+  // The chase is printed sample by sample before it can be coloured, so the wait is on the
+  // bed's own paint counter and not on a pause a slow machine would lose.
+  const raise = async () => {
+    if (await lifted()) return;
+    const before = await bed();
+    await page.click('#lift');
+    for (let w = 0; w < 60; w++) {
+      await page.waitForTimeout(60);
+      if (await bed() > before) break;
+    }
+  };
+  const lower = async () => {
+    if (!(await lifted())) return;
+    await page.click('#lift');
+    await page.waitForTimeout(150);
+  };
+
+  await rig(page, { ink: 0.6, pressure: 0.5, damp: 0.35 });
+  await page.waitForTimeout(200);
+  const sheets = await page.evaluate(() => window.handpress.run().length);
+  const pulls = await page.evaluate(() => window.handpress.counters.pull);
+
+  await raise();
+  const plate = await page.evaluate(canvasStats, 'sheet');
+  const said = await page.evaluate(() => ({
+    hint: document.getElementById('bedHint').textContent,
+    label: document.getElementById('lift').textContent,
+    pressed: document.getElementById('lift').getAttribute('aria-pressed'),
+    role: document.getElementById('sheet').getAttribute('aria-label'),
+  }));
+  check(`${tag}: lifting the sheet shows the forme and says so`,
+    (await lifted()) && said.pressed === 'true' && /off the bed/.test(said.hint),
+    `"${said.hint.slice(0, 44)}"`);
+  check(`${tag}: the verb on the row says which way the paper is`,
+    said.label === 'lay the sheet', said.label);
+  check(`${tag}: looking at the ink costs no sheet and no pull`,
+    await page.evaluate(() => window.handpress.run().length) === sheets
+    && await page.evaluate(() => window.handpress.counters.pull) === pulls,
+    `rack ${sheets} sheets, ${pulls} pulls`);
+  check(`${tag}: the plate is metal, not paper`, plate.mean > 60 && plate.mean < 200,
+    `mean ${plate.mean.toFixed(0)} of 255`);
+  check(`${tag}: and the bed tells a screen reader it is no longer showing a sheet`,
+    /forme/.test(said.role), said.role.slice(0, 44));
+  check(`${tag}: lifting costs the row above the bed no second line`,
+    (await pressbarRow()).h <= 46 && (await pressbarRow()).spill <= 1,
+    JSON.stringify(await pressbarRow()));
+
+  await page.evaluate(() => {
+    const src = document.getElementById('sheet');
+    const hold = document.createElement('canvas');
+    hold.width = src.width; hold.height = src.height;
+    hold.getContext('2d').drawImage(src, 0, 0);
+    document.__heldPlate = hold;
+  });
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForFunction(() => !window.handpress.busy());
+  await page.waitForTimeout(200);
+  const print = await page.evaluate(canvasStats, 'sheet');
+  check(`${tag}: asking for an impression lays the paper back down first`,
+    !(await lifted()) && print.mean > plate.mean + 40,
+    `plate ${plate.mean.toFixed(0)} to sheet ${print.mean.toFixed(0)}`);
+  const r = await page.evaluate(AGREE, '__heldPlate');
+  check(`${tag}: the forme is the print's mirror, and not its copy`,
+    r !== null && r.mirrored > 0.4 && r.mirrored > r.direct + 0.12,
+    `r = ${r === null ? 'n/a' : `${r.mirrored.toFixed(3)} mirrored against ${r.direct.toFixed(3)} square`}`);
+
+  /*
+   * Charging the ball has to be something the metal shows, or the whole view is scenery.
+   *
+   * The comparison is pixel against pixel on the same plate rather than two whole-plate
+   * means, because a page of type covers so little iron that a mean hardly moves -- measured
+   * at a fifth of a charge against a full one: 123 of 255 against 119. The metal that
+   * actually carries the film drops by a third of its own light, and that is the claim.
+   */
+  await lower();
+  await page.evaluate(() => window.handpress.setShop({ charge: 0.15 }));
+  await raise();
+  await page.evaluate(() => {
+    const src = document.getElementById('sheet');
+    const c = document.__leanPlate ?? document.createElement('canvas');
+    c.width = src.width; c.height = src.height;
+    c.getContext('2d').drawImage(src, 0, 0);
+    document.__leanPlate = c;
+  });
+  await lower();
+  await page.evaluate(() => window.handpress.setShop({ charge: 0.9 }));
+  await raise();
+  const film = await page.evaluate(() => {
+    const a = document.__leanPlate;
+    const b = document.getElementById('sheet');
+    if (a === undefined || a.width !== b.width || a.height !== b.height) return null;
+    const pa = a.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, a.width, a.height).data;
+    const pb = b.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, b.width, b.height).data;
+    let n = 0, darker = 0, sum = 0;
+    for (let i = 0; i < pa.length; i += 4) {
+      const la = (pa[i] * 3 + pa[i + 1] * 4 + pa[i + 2]) / 7;
+      const lb = (pb[i] * 3 + pb[i + 1] * 4 + pb[i + 2]) / 7;
+      n += 1;
+      if (la - lb > 15) { darker += 1; sum += la - lb; }
+    }
+    return { share: darker / n, drop: darker === 0 ? 0 : sum / darker };
+  });
+  check(`${tag}: charging the ball darkens the metal the ink stands on`,
+    film !== null && film.share > 0.05 && film.drop > 20,
+    film === null ? 'the two plates are different sizes'
+      : `${(film.share * 100).toFixed(1)}% of the plate fell by more than 15, by ${film.drop.toFixed(0)} on average`);
+
+  // The lens is the way to read a plate this size, and it has to be reading the plate.
+  await raise();
+  await gesture(page, [['pointerdown', 0.4, 0.3], ['pointermove', 0.46, 0.33], ['pointermove', 0.52, 0.36]]);
+  const overPlate = await page.evaluate(canvasStats, 'glassCanvas');
+  const glass = await page.evaluate(() => window.handpress.glass());
+  check(`${tag}: the glass goes over the iron as readily as over the paper`,
+    glass.shown && glass.mag > 1, `${glass.plate}`);
+  await lower();
+  const overSheet = await page.evaluate(canvasStats, 'glassCanvas');
+  check(`${tag}: and it shows whichever of the two is on the bed`,
+    overSheet.mean > overPlate.mean + 50,
+    `mean ${overPlate.mean.toFixed(0)} on the plate, ${overSheet.mean.toFixed(0)} on the sheet`);
+  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  await page.waitForTimeout(120);
 }
 
 /**
@@ -2030,6 +2235,13 @@ for (const viewport of VIEWPORTS) {
   await checkGlass(glass.page, viewport);
   check(`${viewport.name}: the glass left its page able to draw`, glass.problems.length === 0, glass.problems.join(' | '));
   await glass.ctx.close();
+
+  // Its own page: it lifts the paper off the bed and re-charges the balls to do it, which is
+  // a state none of the checks above expects to find underneath it.
+  const forme = await openPage(browser, viewport);
+  await checkForme(forme.page, viewport);
+  check(`${viewport.name}: the lifted sheet left its page able to draw`, forme.problems.length === 0, forme.problems.join(' | '));
+  await forme.ctx.close();
 
   // Its own page too: it works a whole commission, and a press that has served an order is
   // a state no other check expects to find.

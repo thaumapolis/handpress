@@ -133,25 +133,58 @@ main{display:grid;gap:14px;align-items:start;grid-template-columns:minmax(0,1fr)
  * A container query rather than a media query, because the width that decides the wrap is
  * the column's, not the window's: a phone on its side is 844 px wide and gives the press
  * 320 px of it. */
-.pressbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;container-type:inline-size}
+.pressbar{display:flex;align-items:center;gap:9px;container-type:inline-size}
 @container (max-width:430px){
   .pressbar{gap:7px}
   .pressbar .ghost{padding:0 8px;font-size:12.5px}
-  /* Basis 0, not just min-width 0: line breaking in a wrapping flex row decides on each
-   * item's *flex base size*, before any min-width clamp, so a 210 px label on a 342 px
-   * row put the verbs on a second line whatever the minimum said. */
+  /* Basis 0 so the pager is what eats the slack once the spacer is gone: the verbs keep the
+   * right-hand end of the row instead of drifting along after the label.
+   *
+   * It used to have a second job, and that job is the lesson. While the row wrapped, a
+   * wrapping flex row breaks its lines on each item's *flex base size*, before any min-width
+   * clamp, so a 210 px label on a 342 px row put the verbs below the arrows whatever the
+   * minimum said -- and the label could not be given a smaller minimum, because of the floor
+   * further down this sheet. */
   .pager{flex:1 1 0;min-width:0}
   .pressbar .grow{display:none}
-  /* Truncation is a rendering choice only: `textContent` keeps the whole label, so the
-   * tooltip, a screen reader and the checks all still see it. */
-  .pagelabel{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* And the width the pager wins is spent on the label's ellipsis rather than on the distance
+   * between the arrows. */
+  .pager .pagelabel{flex:1 1 0}
 }
 
-.pager{display:flex;align-items:center;gap:6px}
+/* `min-width:0` is needed here as well as on the label, and the two are different floors: a
+ * flex item may not shrink below its min-content size unless a floor is set, and this item's
+ * min-content is the whole label however far the label inside it is allowed to go. Leave this
+ * one out and the row does the one thing a height test cannot see -- it neither wraps (it no
+ * longer may) nor shrinks, it pushes its last verb 73 px past the edge of the panel and stays
+ * a tidy 40 px tall. */
+.pager{display:flex;align-items:center;gap:6px;min-width:0}
+/* `flex:none` because a button is the one thing on this row that cannot give way: when the
+ * label's ellipsis had already spent itself the leftover deficit fell on the verbs, and a
+ * squeezed button wrapped its own words and made the row 52 px -- still a line off the paper,
+ * one line shorter than the wrap it replaced. */
 .pager button,.ghost{background:var(--panel-2);color:var(--cream);border:1px solid var(--hair);border-radius:7px;
-  min-width:40px;min-height:40px;font:14px var(--ui);cursor:pointer}
+  min-width:40px;min-height:40px;font:14px var(--ui);cursor:pointer;flex:none;white-space:nowrap}
 .pager button:active,.ghost:active{transform:translateY(1px)}
-.pager span,.pagelabel{color:var(--muted);font-size:13px;min-width:8ch;text-align:center}
+/* The label is the part of the row that gives way, at every width. Truncation is a rendering
+ * choice only: `textContent` keeps the whole sentence, so the tooltip, a screen reader and the
+ * checks all still read it.
+ *
+ * `min-width:0` is the mechanism, and the floor that used to be here -- `min-width:8ch` -- was
+ * the bug twice over. A nowrap run of text is its own min-content, and a flex item will not
+ * shrink below its min-content until something tells it that it may; so the label was
+ * unshrinkable, which is what wrapped the row in the first place and then, on a row that did
+ * not wrap, put the last button on top of the next-page arrow (measured at 390 px: arrow 140 to
+ * 180, `its back` from 150). It is written as `.pager span` and so out-specifies a bare
+ * `.pagelabel`: every rule above it that tried to let the label shrink did nothing at all,
+ * silently, until the row grew a second verb.
+ *
+ * The row itself is no longer `flex-wrap:wrap`. The cost of a second line is paid by the paper
+ * -- 49 px of leaf on 844 x 390, 40 px on a desktop 1280 wide, where the longest label the
+ * press prints ("sheet 2 of 3 - forme 1 of 2 - pages 10, 11, 14, 15") with `fold it` and `lift
+ * the sheet` both standing on it reached 89 px. */
+.pager span,.pagelabel{color:var(--muted);font-size:13px;min-width:0;text-align:center;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pressbar .grow{flex:1}
 .sidelabel{color:var(--muted);font-size:13px}
 
@@ -510,7 +543,7 @@ canvas.proof{width:100%;height:74px;display:block;background:var(--paper);border
    * fell across (measured: balls row ending at 380 of 390, its bar below). */
   .ink .ctl{margin-bottom:5px}
   .shop{margin-top:8px;padding-top:8px;gap:7px}
-  /* The gauge's four numbers give way to the proof strip, which is the same information
+  /* The gauge's five numbers give way to the proof strip, which is the same information
    * as a thing you can see: the ink close enough to read, changing under a finger
    * before a sheet is wasted. On a screen this short one of the two has to go, and the
    * one that teaches is the one that stays. */
@@ -527,11 +560,10 @@ canvas.proof{width:100%;height:74px;display:block;background:var(--paper);border
    * the label unshrinkable -- a run of text with no break opportunity is its own min-content
    * -- which is what wrapped the row in the first place. */
   .pressbar .grow{display:none}
+  /* The pager, not the label: growing the label here would pull the two arrows to the far ends
+   * of a wide bar, which is how they stopped looking like the label's arrows. The label itself
+   * is shrinkable wherever it sits, which is a rule of its own further up this sheet. */
   .pager{flex:1 1 0;min-width:0}
-  /* Shrinkable, not stretchable: `flex:1 1 0` on the label pulls the two arrows to the far
-   * ends of a wide bar, which is how they stopped looking like the label's arrows. A tight
-   * row still shrinks it, because basis `auto` with shrink 1 gives way before a wrap. */
-  .pagelabel{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .actions{position:sticky;bottom:6px;z-index:3}
   .actions .pull{min-height:46px;box-shadow:0 10px 24px -8px #000,0 1px 0 rgba(255,255,255,.35) inset}
   /* The bar moves off the bottom of the bench and on to the bench itself.
@@ -575,7 +607,6 @@ canvas.proof{width:100%;height:74px;display:block;background:var(--paper);border
 @media (max-height:520px){
   .lede{display:none}
   h1{font-size:20px}
-  .pressbar .pagelabel{min-width:0}
   #copy{min-height:96px}
   /* Every one of these buys the sheet a few points of a very short screen. */
   body{padding:8px clamp(10px,2.5vw,26px) 18px}
@@ -612,7 +643,13 @@ footer a{color:var(--brass)}
       </div>
       <span class="grow"></span>
       <button class="ghost" id="fold" type="button" aria-pressed="false" hidden>fold it</button>
-      <button class="ghost" id="flip" type="button" aria-pressed="false">back of sheet</button>
+      <!-- Two words rather than three, because the row above the bed is paid for by the
+           paper and now carries a second verb. The accessible name stays a sentence. -->
+      <button class="ghost" id="flip" type="button" aria-label="back of the sheet" aria-pressed="false">its back</button>
+      <!-- The printer's own look at the press: the forme with the paper off it, mirror
+           reversed, ink and all. See `inkedForme` in sheet.js for why the film on the
+           metal is a different question from the ink on the sheet. -->
+      <button class="ghost" id="lift" type="button" aria-pressed="false">lift the sheet</button>
     </div>
     <!-- The commission this shop is working on. A press with nothing to make is an
          instrument, and an instrument holds a stranger for three slider moves. The slip is
