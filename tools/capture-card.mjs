@@ -39,9 +39,12 @@ const POSES = {
   // 1600 x 800 rather than 1500 x 750: the leaf grew with the commission slip, and at
   // 750 the line under the bed hung below the frame. The frame guard at the foot of this
   // file is what keeps that from happening again.
-  card: { out: 'docs/thumb.png', width: 1600, height: 800, chip: 'Caxton', recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 22, lead: 6 }, bare: true },
-  pale: { out: 'docs/shot-pale.png', width: 1280, height: 800, recipe: { ink: 0.1, pressure: 0.45, damp: 0.2 } },
-  foul: { out: 'docs/shot-foul.png', width: 1280, height: 800, recipe: { ink: 0.95, pressure: 0.9, damp: 0.9 } },
+  card: { out: 'docs/thumb.png', width: 1600, height: 800, strip: true, chip: 'Caxton', recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 22, lead: 6 }, bare: true },
+  // Both of these quote the proof strip in the README -- it is the one place the pale and
+  // fouled ink can be read as letters rather than as a grey wash -- so both are tall enough
+  // to hold it whole, and `strip: true` makes the frame guard check that.
+  pale: { out: 'docs/shot-pale.png', width: 1280, height: 880, strip: true, recipe: { ink: 0.1, pressure: 0.45, damp: 0.2 } },
+  foul: { out: 'docs/shot-foul.png', width: 1280, height: 880, strip: true, recipe: { ink: 0.95, pressure: 0.9, damp: 0.9 } },
   // The two figures for making up a sheet. The first is the thing itself: eight pages of
   // type on one sheet, four of them set upside down because the fold will bring them up.
   // The second is the reason: the same sheet folded, one leaf of a book at a time.
@@ -291,6 +294,27 @@ const straddle = await page.evaluate((h) => {
 if (straddle !== null && straddle > 0) {
   await browser.close();
   throw new Error(`${pose.out}: the line under the bed hangs ${straddle} px below the frame`);
+}
+// The same question about the second subject a press figure can carry: a band of paper cut
+// across the middle of a word at the foot of the frame reads as a mistake rather than as a
+// fold. So a figure either holds the proof strip whole or lays it away, and a pose published
+// to *show* the strip (`strip: true`, because the README says it does) fails the command
+// rather than silently dropping the thing its own caption points at.
+const overhang = await page.evaluate((h) => {
+  const note = document.getElementById('proofNote');
+  if (note === null || getComputedStyle(note).display === 'none') return -1;
+  return Math.round(note.getBoundingClientRect().bottom - h);
+}, pose.height);
+if (overhang > 0 && pose.strip === true) {
+  await browser.close();
+  throw new Error(`${pose.out}: the proof strip and its note hang ${overhang} px below the frame`);
+}
+if (overhang > 0) {
+  await page.evaluate(() => {
+    for (const sel of ['canvas.proof', '.proofnote']) document.querySelector(sel).style.display = 'none';
+    window.dispatchEvent(new Event('resize'));
+  });
+  await page.waitForTimeout(200);
 }
 await page.screenshot({ path: out });
 await browser.close();

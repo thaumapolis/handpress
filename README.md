@@ -18,11 +18,11 @@ A hand press you can work: set type in a stick, lock it up, ink a leather ball, 
 
 ![The same leaf with almost no ink: the thin strokes have broken out of the letters and the words are holes](docs/shot-pale.png)
 
-*The short-ink sheet, photographed with the balls at 0.1 against the same 0.1 on the slate, pressure 0.45, damp 0.2 — the pose is of a press, not of three sliders.* The line under the bed is the app's own — `short ink · only 53% of the inked surface reached the sheet` — and the proof tile on the right is the same evidence closer: of the word "impression", the stems are left and the thin strokes are gone. That figure is `node tools/capture-card.mjs pale` and the card above is `node tools/capture-card.mjs`, so both are the page rather than a drawing of it -- the card puts the compositor's stick, the pull bar, the explanatory sentence and the four gauges away, because the first two are things a hand uses and the last two are lines of micro-text no reader takes in at card scale, and every one of them costs the encoder.*
+*The short-ink sheet, photographed with the balls at 0.1 against the same 0.1 on the slate, pressure 0.45, damp 0.2 — the pose is of a press, not of three sliders.* The line under the bed is the app's own — `short ink · only 53% of the inked surface reached the sheet` — and the proof strip at the foot of the ink column is the same evidence closer: of the four words of the setting it holds, the stems are left and the thin strokes are gone. That figure is `node tools/capture-card.mjs pale` and the card above is `node tools/capture-card.mjs`, so both are the page rather than a drawing of it -- the card puts the compositor's stick, the pull bar, the explanatory sentence and the four gauges away, because the first two are things a hand uses and the last two are lines of micro-text no reader takes in at card scale, and every one of them costs the encoder.*
 
 ![The same leaf fouled: the letters are swollen, the whites inside them closed, the page grey rather than black](docs/shot-foul.png)
 
-*And the same leaf over-inked: ink 0.95, hammer 0.9, sodden 0.9. `foul work · 62% of the counters have closed`. The proof tile on the right is the same word magnified, and the white inside the `o` and the `e` has all but gone. `node tools/capture-card.mjs foul`.*
+*And the same leaf over-inked: ink 0.95, hammer 0.9, sodden 0.9. `foul work · 62% of the counters have closed`. The proof strip at the foot of the ink column is the same four words closer, and the white inside the `o` and the `e` has all but gone. `node tools/capture-card.mjs foul`.*
 
 ## The press keeps its own accounts
 
