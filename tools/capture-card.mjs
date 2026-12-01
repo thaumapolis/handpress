@@ -45,6 +45,15 @@ const POSES = {
   // to hold it whole, and `strip: true` makes the frame guard check that.
   pale: { out: 'docs/shot-pale.png', width: 1280, height: 880, strip: true, recipe: { ink: 0.1, pressure: 0.45, damp: 0.2 } },
   foul: { out: 'docs/shot-foul.png', width: 1280, height: 880, strip: true, recipe: { ink: 0.95, pressure: 0.9, damp: 0.9 } },
+  // The third ink fault, and the one a visitor has to go looking for. Pale needs the
+  // three causes together -- a thin film, a light screw, and paper too dry to take it --
+  // and small type, because a page of broad stems holds its black whatever the balls
+  // carry. Posed at the setting the sweep found, not at a setting chosen to photograph
+  // well: the point of the figure is that the line under the bed says `pale`. The strip
+  // is laid away here on purpose, because a mark one sample wide reads blacker when the
+  // lens gives it three pixels, and a figure about a page that is not black should not
+  // carry a band of it that looks black.
+  weak: { out: 'docs/shot-weak.png', width: 1280, height: 800, recipe: { ink: 0.24, pressure: 0, damp: 0.2, size: 9, lead: 2 } },
   // The two figures for making up a sheet. The first is the thing itself: eight pages of
   // type on one sheet, four of them set upside down because the fold will bring them up.
   // The second is the reason: the same sheet folded, one leaf of a book at a time.

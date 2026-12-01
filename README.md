@@ -24,6 +24,10 @@ A hand press you can work: set type in a stick, lock it up, ink a leather ball, 
 
 *And the same leaf over-inked: ink 0.95, hammer 0.9, sodden 0.9. `foul work · 62% of the counters have closed`. The proof strip at the foot of the ink column is the same four words closer, and the white inside the `o` and the `e` has all but gone. `node tools/capture-card.mjs foul`.*
 
+![The third ink fault, and the rarest: every letter is there and none of it is black -- a page of grey that has to be read with an effort](docs/shot-weak.png)
+
+*Pale, which is not the drain of a day's work but a corner of the press: a thin film under a light screw on paper too dry to take it. This is 9 point with the balls at 0.24, the platen at 0 and the pile at 0.2 -- the setting a sweep of the page turned up, not one chosen to photograph well, because the figure's point is the app's own line: `pale · the marks hold only 4.3:1 on the paper`. The bar is **4.5:1**, and it is a **ratio** between the darkest quarter of the type's own area and the sheet it lies on, which is what let it be a standard rather than a number fitted to this page: [WCAG 2.1's minimum contrast for body text](https://www.w3.org/TR/WCAG21/#contrast-minimum) asks the same question -- will this be read without effort. A ratio matters more than the standard does. Measured against a **level** of blackness, this same starving film read a fault at 12 point and clean at 14, because a bigger face lays the same deposit over more samples and a level cannot see the difference. `node tools/capture-card.mjs weak`.*
+
 ## The press keeps its own accounts
 
 Three dials would make this a filter. A press is not three dials: it is a shop with a state, and the state is what prints. The sliders say what you want; the three rows under them say what the shop **has**, and the sheet is printed from the second, never the first.
