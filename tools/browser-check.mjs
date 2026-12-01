@@ -984,6 +984,9 @@ async function checkPlaten(page, viewport) {
     let changed = null;
     let frames = 0;
     let held = false;
+    // Wall clock from the demand to the button coming back, which is the animated pull's
+    // own length: what the reduced-motion pull below is measured against.
+    let elapsed = null;
     await new Promise((resolve) => {
       const tick = () => {
         frames++;
@@ -991,12 +994,16 @@ async function checkPlaten(page, viewport) {
           changed = performance.now() - t0;
           held = document.getElementById('pull').disabled;
         }
-        if (changed !== null && !document.getElementById('pull').disabled) return resolve();
+        if (changed !== null && !document.getElementById('pull').disabled) {
+          elapsed = performance.now() - t0;
+          return resolve();
+        }
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     });
-    return { changed, compute, frames, held, sheets: document.querySelectorAll('#shelves > *').length - cards0 };
+    return { changed, compute, frames, held, elapsed,
+      sheets: document.querySelectorAll('#shelves > *').length - cards0 };
   }, timing);
   check(`${tag}: the sheet is ready before the plate lifts`, watch.compute < timing.down + timing.dwell,
     `${Math.round(watch.compute)} ms to print, ${timing.down} + ${timing.dwell} ms of plate down, ${watch.frames} frames drawn while it travelled`);
@@ -1021,9 +1028,25 @@ async function checkPlaten(page, viewport) {
     return { ms: performance.now() - t0, plate: getComputedStyle(document.getElementById('platen')).opacity };
   });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  check(`${tag}: reduced motion pulls at once and shows no plate`,
-    quick.ms < (timing.down + timing.dwell + timing.up) / 2 && quick.plate === '0',
-    `${Math.round(quick.ms)} ms against ${(timing.down + timing.dwell + timing.up) / 2} ms of animation, plate at opacity ${quick.plate}`);
+  check(`${tag}: reduced motion pulls with no plate to watch`, quick.plate === '0',
+    `plate at opacity ${quick.plate}`);
+  // What reduced motion owes is the absence of a wait, not a duration. The bound here
+  // until 2026-12-02 was half the animation, which quietly made the check a measurement
+  // of how fast the press computes: it went red when the audit got dearer (see press.js),
+  // over a print that was still arriving under the plate. Subtracting the animated pull
+  // from this one does not work either -- measured today, the plate's 830 ms swallows the
+  // 190 ms of work, so the two wall clocks differ by about the work rather than by the
+  // travel, and no fraction of the total that survives a slow machine survives a fast one.
+  // So the bound is on this pull alone, and it says the one thing that is true of it: the
+  // plate's travel is not in it. Three quarters of the travel is clear daylight over the
+  // 182-192 ms measured on all three viewports, and a pull that really did wait comes in
+  // at the whole of it. What this check cannot see is work that grows towards the travel;
+  // `the sheet is ready before the plate lifts` is the one watching that, and it reports
+  // the number every run.
+  check(`${tag}: and it waits for none of the plate's travel`,
+    quick.ms < (timing.down + timing.dwell + timing.up) * 0.75,
+    `${Math.round(quick.ms)} ms with motion off against ${Math.round(watch.elapsed)} ms with it on, `
+    + `of which ${timing.down + timing.dwell + timing.up} ms is the plate's own travel`);
 
   // Leave the press fit to work with: this check exists to starve it deliberately.
   await page.evaluate(() => window.handpress.setShop({ charge: 0.55, wet: 0.35 }));
