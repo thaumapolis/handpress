@@ -419,7 +419,22 @@ const FOLD = 0.045;
  * put 12 pt type under the size it is worth setting -- so those keep the leaf, as a phone
  * on its side does.
  */
-const spreadRoom = () => window.innerHeight > 620 && (els.bed.clientWidth - 20) / 2 >= 230;
+/**
+ * Whether the bench is wide enough to open the book on two facing pages.
+ *
+ * Asked of the panel, not of the bed. The bed's own box is the width the *current* layout
+ * gave it, and with the lever standing in the wood beside the sheet -- `barmost`, which a
+ * tall single leaf earns -- that box is a hundred and sixteen pixels narrower than the one
+ * a spread would get, because a sheet wide enough for two pages puts the lever back under
+ * itself. Measuring the bed here asked a leaf-shaped question of a spread and answered it
+ * at 1280 x 800: the book stopped opening, while nothing about the bench had narrowed.
+ */
+function spreadRoom() {
+  if (window.innerHeight <= 620) return false;
+  const style = getComputedStyle(els.press);
+  const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+  return (els.press.clientWidth - padX - 20) / 2 >= 230;
+}
 const spreading = () => reading() && spreadRoom();
 
 /**
@@ -715,6 +730,65 @@ function belowPaper() {
   return els.pull.parentElement.getBoundingClientRect().bottom - els.sheetwrap.getBoundingClientRect().bottom;
 }
 
+/**
+ * The scale the paper gets in the layout the press is showing, in a window the lever is
+ * not pinned to.
+ *
+ * A tall window gives the sheet two thirds of itself -- but a sheet generous enough to
+ * take two thirds pushes the lever off the first screen, and the lever is what the whole
+ * loop hangs from. Measured in Chromium at 1280 x 800 with the bare two-thirds rule: the
+ * paper ended at 716 and the bar at 838, so the commonest laptop met a blank sheet with no
+ * visible way to print on it, and had to scroll to find out whether a pull had done
+ * anything at all. Two thirds still decides whenever it is the smaller; this is the ceiling
+ * that keeps the lever and its line on the same screen as the paper, with 8 px of air. The
+ * floor is for a window between 620 px and about 700, where the station genuinely cannot
+ * fit and it is better to scroll a little than to be handed a stamp.
+ *
+ * Both caps are read off the live boxes rather than composed from constants, and that
+ * matters more than it looks: the leaf is a fixed point, not a formula. The compositor sets
+ * type to fill the room it is given, so a wider bed asks for a bigger page, which changes
+ * what the bed is a picture of, which changes the room. A layout cannot be priced from
+ * outside itself, which is why `leverPays` asks this question twice instead of doing
+ * arithmetic about the two answers.
+ */
+function tallScale(box) {
+  const availW = Math.max(180, els.bed.clientWidth - 20);
+  const fits = Math.max(240, window.innerHeight - paperTop() - belowPaper() - 8);
+  const budget = Math.min(Math.max(window.innerHeight * 0.68, 300), 820, fits);
+  return Math.min(1, availW / box.w, budget / box.h);
+}
+
+/**
+ * Whether the lever standing in the wood beside the sheet draws a bigger page than the
+ * lever lying under it.
+ *
+ * Beside is not automatically better. The paper pays for the bar in height and for the
+ * lever in width, and which is the dearer coin depends on the window. Measured, same copy,
+ * 800 px of height: at 1280 wide the middle column is 540 px, the lever takes 127 of them
+ * and the leaf still grows from 331 px to 365; at 1150 the column is 410 px, the same 127
+ * leave a bed of 255, and the leaf falls to 235 -- less paper than a window a third
+ * narrower draws. A rule about a minimum column width gets this wrong at one end or the
+ * other, because the two layouts differ in both directions at once.
+ *
+ * So the decision is the one a printer makes with their eyes on the bench: lay the bed out
+ * both ways and keep the way that draws the bigger sheet. `tallScale` reads the boxes, and
+ * the two distances it needs -- where the paper starts, and what hangs under it to the
+ * bottom of the bar -- are measured between edges that move together with the sheet, so
+ * each reading reports its own layout and not the size the sheet happens to be wearing.
+ * It costs two forced layouts, measured at 0.5 ms a decision against the 1 ms a resize
+ * already takes (headless Firefox, 1280 x 800, median of 20) -- which is what a decision
+ * made from the bench rather than from a constant costs.
+ */
+function leverPays(box) {
+  const was = els.press.classList.contains('barmost');
+  els.press.classList.add('barmost');
+  const aside = tallScale(box);
+  els.press.classList.remove('barmost');
+  const below = tallScale(box);
+  els.press.classList.toggle('barmost', was);
+  return aside > below;
+}
+
 function bedMetrics() {
   const box = bedBox();
   // The bar is the one piece of chrome the paper pays for in height, and a window short
@@ -723,10 +797,15 @@ function bedMetrics() {
   // the bench has room beside it and the lever stands there instead: `.press.barmost` in
   // page.html is the layout this decides. A paper the wide way round (a folio, or the book
   // opened flat across two pages) has no spare width beside it and keeps the bar under it.
-  const barAside = box.h > box.w
-    && getComputedStyle(els.press).getPropertyValue('--bar-below').trim() === '0';
+  // `--bar-below` says what a window *can* do; the aspect says whether this sheet is the
+  // tall way round, where there is wood beside it to use; and `leverPays` says whether
+  // that wood is worth taking. A window short enough to pin the lever to the bottom of the
+  // screen is not asked: the pinned lever costs the paper no height either way, and it has
+  // been the layout on a phone on its side since it was written.
+  const style = getComputedStyle(els.press);
+  const tallWay = box.h > box.w && style.getPropertyValue('--bar-below').trim() === '0';
+  const barAside = tallWay && (window.innerHeight < 620 || leverPays(box));
   els.press.classList.toggle('barmost', barAside);
-  const availW = Math.max(180, els.bed.clientWidth - 20);
   // A tall window gives the sheet two thirds of itself. A short one -- a phone on its
   // side -- keeps the pull at the bottom of the screen, so when the bar is under the sheet
   // the paper gets the strip of window between the top of the bed and the top of that bar:
@@ -741,33 +820,22 @@ function bedMetrics() {
   // the window and 4 px of air, when it lies under the sheet -- or, standing beside it,
   // nothing but the wood under the paper and 8 px of air to the bottom of the screen. Read
   // between two edges rather than written down, for the reason `belowPaper` gives.
-  const pinned = barAside
-    ? els.bed.getBoundingClientRect().bottom - els.sheetwrap.getBoundingClientRect().bottom + 8
-    : els.pull.offsetHeight + 6 + 4;
-  let budget;
+  let scale;
   if (window.innerHeight < 620) {
+    const pinned = barAside
+      ? els.bed.getBoundingClientRect().bottom - els.sheetwrap.getBoundingClientRect().bottom + 8
+      : els.pull.offsetHeight + 6 + 4;
     // The bar is pinned to the bottom of the window and does not move, so the paper is
     // the only thing that can. A floor here used to be 150 px, which quietly overruled
     // the bar: at 844 x 390 with a folio on the bed -- whose pager label is a second line
     // long -- the room left for paper was 127, and the floor drew the sheet 30 px under
     // the pull bar it was supposed to stay clear of. The number that survives is a guard
     // against a window nobody is printing in, not a promise about legibility.
-    budget = Math.max(40, window.innerHeight - pinned - paperTop());
+    scale = Math.min(1, Math.max(180, els.bed.clientWidth - 20) / box.w,
+      Math.max(40, window.innerHeight - pinned - paperTop()) / box.h);
   } else {
-    // Above 620 px of window the bar is in the flow, and a sheet generous enough to take
-    // two thirds of the screen then pushes the bar off the first screen -- and the bar is
-    // what the whole loop hangs from. Measured in Chromium at 1280 x 800 with the bare
-    // two-thirds rule: the paper ended at 716 and the bar at 838, so the commonest laptop
-    // met a blank sheet with no visible way to print on it, and had to scroll to find out
-    // whether a pull had done anything at all. Two thirds still decides whenever it is the
-    // smaller; this is the ceiling that keeps the bar and its line on the same screen as
-    // the paper, with 8 px of air. The floor is for a window between 620 px and about 700,
-    // where the station genuinely cannot fit and it is better to scroll a little than to
-    // be handed a stamp.
-    const fits = Math.max(240, window.innerHeight - paperTop() - belowPaper() - 8);
-    budget = Math.min(Math.max(window.innerHeight * 0.68, 300), 820, fits);
+    scale = tallScale(box);
   }
-  const scale = Math.min(1, availW / box.w, budget / box.h);
   return { cssW: Math.round(box.w * scale), cssH: Math.round(box.h * scale) };
 }
 

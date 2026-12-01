@@ -122,7 +122,45 @@ main{display:grid;gap:14px;align-items:start;grid-template-columns:minmax(0,1fr)
 .panel > p.why{margin:0 0 11px;color:var(--muted);font-size:13px}
 
 /* the press */
-.press{--bar-below:1;background:linear-gradient(158deg,#2a221b,#221b14 52%,#1b1510);border:1px solid var(--hair);border-radius:var(--r);padding:13px;display:flex;flex-direction:column;gap:11px}
+.press{--bar-below:1;--lever-w:190px;background:linear-gradient(158deg,#2a221b,#221b14 52%,#1b1510);border:1px solid var(--hair);border-radius:var(--r);padding:13px;display:flex;flex-direction:column;gap:11px}
+/*
+ * The lever out of the paper's way.
+ *
+ * Every pixel the bar spends under the sheet is a pixel the sheet cannot have, and where
+ * the paper lies the tall way -- a leaf, a quarto, an octavo -- the bed has wood spare
+ * sideways and nothing to spend it on. `bedMetrics` reads `--bar-below` and adds
+ * `barmost` when this sheet has room beside it -- which it decides by laying the bed out
+ * both ways, not by a width guessed here. The grid below is what that class does wherever
+ * the property was set to 0: a phone on its side, and a tall window with a column wide
+ * enough to stand the lever without borrowing the width off the paper.
+ *
+ * The terse line keeps its own row under the bed: it is the one sentence the sheet says
+ * for itself, and on a tall bench it is worth the 27 px it charges. The lever spans both
+ * rows and sits at their foot, so its bottom reads as the bottom of the station rather
+ * than as a button that fell over.
+ */
+.press.barmost{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,var(--lever-w))}
+.press.barmost .pressbar{grid-area:bar}
+.press.barmost .slip{grid-area:slip}
+.press.barmost .bed{grid-area:bed}
+.press.barmost .hint{grid-area:hint}
+.press.barmost .readout{grid-area:foot}
+.press.barmost .actions{grid-area:pull;align-self:end}
+.press.barmost .actions .pull{flex:none;width:100%}
+/* A tall window has room for the lever beside the paper, and the column says whether
+ * this one does: the leaf is what the bench exists for, and every width taken here comes
+ * off it, so `bedMetrics` compares the two layouts and keeps whichever draws the bigger
+ * sheet. A narrow column on a tall window is the case that loses, and it is measured,
+ * not excluded by a width nobody checked. */
+@media (min-height:621px){
+  .press{--bar-below:0;--lever-w:116px}
+  /* The terse line gets its own row here and not on a phone on its side, where it is
+   * hidden -- and an empty named row still costs its gap, which is how a shared template
+   * moved the pinned lever eight pixels down. The areas are therefore per window; the
+   * `grid-area` names above are the same in both, which is safe only because the hint is
+   * `display:none` wherever there is no row named for it. */
+  .press.barmost{grid-template-areas:"bar bar" "slip slip" "bed pull" "hint pull" "foot foot"}
+}
 /* This row is the one piece of chrome that must never wrap: what it costs the column
  * comes straight off the sheet, measured at 49 px on a phone -- a fifth of the leaf in
  * landscape, because the row's intrinsic minimum is two arrows plus a label plus two
@@ -580,17 +618,15 @@ canvas.proof{width:100%;height:74px;display:block;background:var(--paper);border
    * paper height-bound in a column with room to spare, and the bench wider than a slider
    * track ever needs.
    */
-  .press.barmost{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,190px);
-    grid-template-areas:"bar bar" "slip slip" "bed pull" "foot foot"}
-  .press.barmost .pressbar{grid-area:bar}
-  .press.barmost .slip{grid-area:slip}
-  .press.barmost .bed{grid-area:bed}
-  .press.barmost .readout{grid-area:foot}
-  /* `align-self:end` because a stretched grid cell cannot stick: it already fills the row,
-   * so there is nothing for `bottom` to move. The box has to be its own height to be
-   * pushed up off the bottom of the screen. */
-  .press.barmost .actions{grid-area:pull;align-self:end}
-  .press.barmost .actions .pull{flex:none;width:100%}
+  /* The grid itself lives beside the `.press` rule now, because a wide window on a tall
+   * bench wants the lever beside the paper too. This window keeps its own row list: it is
+   * the one where the terse line is hidden, and a named row with nothing in it still
+   * costs its gap. */
+  .press.barmost{grid-template-areas:"bar bar" "slip slip" "bed pull" "foot foot"}
+  /* The grid areas and the plate's own width now live with the rest of the grid. What is
+   * left here is the reason that matters in this window: a stretched grid cell cannot
+   * stick, because it already fills the row and there is nothing for `bottom` to move, so
+   * the box has to be its own height to be pushed up off the bottom of the screen. */
   /* The plate at the foot of the bed carries the glass's readout. Given only a `left` it
    * takes whatever width its sentence wants, and here the bed is 236 px against a sentence
    * of about 230: it ran out over the lever standing beside the sheet. Pinned to both edges
