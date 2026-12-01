@@ -12,7 +12,7 @@
  * (forme.PRINT_Q, two samples per layout pixel), with `s` set to match. At 1:1 a
  * hairline is one sample wide and the whole exercise degenerates into antialiasing.
  */
-import { printModel, printSheet, distanceField, counterMask, audit, depositContrast, paperField, laid01, chain01, LAYED_MM, CHAIN_MM, PX_PER_MM, DEFAULTS, SOIL, relativeLuminance } from '../src/press.js';
+import { printModel, printSheet, distanceField, counterMask, audit, bodyCover, depositContrast, paperField, laid01, chain01, LAYED_MM, CHAIN_MM, PX_PER_MM, DEFAULTS, SOIL, relativeLuminance } from '../src/press.js';
 import { SHOP } from '../src/shop.js';
 import { FAULT } from '../src/grade.js';
 import { dilateMax, drawFurniture } from '../src/forme.js';
@@ -462,6 +462,60 @@ ok('paper far from the type is untouched', mean(good.out.cover, isFarPaper) === 
   ok('the row wakes at between a quarter and three quarters of the fouling that loses a sheet',
     depth(SHOP.WIPE_AT) > FAULT.soiled / 4 && depth(SHOP.WIPE_AT) < (3 / 4) * FAULT.soiled,
     `wakes at ${depth(SHOP.WIPE_AT).toFixed(3)} of black against a fault at ${FAULT.soiled} (crossed at ${dirtAtFault.toFixed(2)} dirt)`);
+}
+
+{
+  // The darkest quarter is *defined* by a sort, and `bodyCover` no longer sorts a JS array
+  // with a comparator because that comparator was the most expensive thing an impression
+  // did (see press.js). So the fast route has to be the slow route -- not close, not
+  // monotone, the same float -- on the shapes where a partial selection or a stale buffer
+  // tail would show up: ties, both sorted orders, and counts that are not multiples of four.
+  const quarterAsSorted = (values, count) => {
+    const landed = [];
+    for (let i = 0; i < count; i++) landed.push(values[i]);
+    if (landed.length === 0) return 0;
+    landed.sort((a, b) => b - a);
+    const keep = Math.max(1, Math.round(landed.length / 4));
+    let sum = 0;
+    for (let i = 0; i < keep; i++) sum += landed[i];
+    return sum / keep;
+  };
+  let seed = 0x2f6e2b1;
+  const rand = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+  let differs = 0, compared = 0;
+  for (const count of [0, 1, 2, 3, 4, 5, 7, 13, 64, 999, 20000]) {
+    for (let trial = 0; trial < 4; trial++) {
+      const values = new Float32Array(Math.max(count, 1));
+      for (let i = 0; i < count; i++) {
+        values[i] = trial === 0 ? rand()
+          : trial === 1 ? (rand() < 0.9 ? 1 : rand() * 0.02)
+          : trial === 2 ? i / Math.max(1, count - 1)
+          : 1 - i / Math.max(1, count - 1);
+      }
+      compared++;
+      if (!Object.is(bodyCover(values, count), quarterAsSorted(values, count))) differs++;
+    }
+  }
+  ok('the darkest quarter is the sorted darkest quarter, computed the quick way', differs === 0,
+    `${compared} populations, bit-for-bit on random, tie-heavy, and both sorted orders`);
+
+  // The populations live in buffers kept between impressions, because a sheet's worth of
+  // them is dead as soon as the two quantiles are read. What that can break is the count:
+  // the tail of the last, bigger sheet is still in memory. `audit` decides by counting, so
+  // ask it about a small sheet and check the answer against the definition.
+  const sW = 40, sH = 30, sN = sW * sH;
+  const sInk = new Uint8Array(sN), sCover = new Float32Array(sN);
+  const sInked = new Float32Array(sN);
+  let sCount = 0;
+  for (let i = 0; i < sN; i++) {
+    sInk[i] = i % 3 === 1 ? 255 : 0;
+    sCover[i] = (i % 17) / 17;
+    if (sInk[i] > 127) sInked[sCount++] = sCover[i];
+  }
+  const small = audit({ cover: sCover, ink8: sInk, counters: null });
+  ok('and a small sheet audited after a big one is measured on its own population',
+    Object.is(small.body, quarterAsSorted(sInked, sCount)) && small.inkArea === sCount,
+    `${sCount} inked samples of ${sN}, body ${small.body.toFixed(6)}`);
 }
 
 console.log(failed === 0 ? 'press: all passed' : `press: ${failed} FAILED`);

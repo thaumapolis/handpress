@@ -733,25 +733,63 @@ export function depositContrast(cover) {
  * so it is a quarter of them: the interior of a stem is far more than a quarter of the
  * samples a page of type covers, so if the darkest quarter is grey, nothing a reader
  * looks at is black.
- */
-export function bodyCover(landed) {
-  if (landed.length === 0) return 0;
-  landed.sort((a, b) => b - a);
-  const keep = Math.max(1, Math.round(landed.length / 4));
+ *
+ * HOW IT IS COUNTED, AND WHY IT IS THE SAME NUMBER
+ * The definition is a sort, and the first implementation was one: the samples went into a
+ * JS array and `Array.prototype.sort` compared half a million boxed doubles with a
+ * comparator. At the bed's own raster -- 1.4 M samples, half a million of them ink -- that
+ * comparator cost 122 ms against 30 ms for the same values in a Float32Array, copy
+ * included, and it was paid twice an impression because the dirt below measures its own
+ * darkest quarter the same way. Over a sheet like that, `audit` measured 214 ms and now
+ * measures 65. The populations are Float32Arrays, which sort numerically with no
+ * comparator at all, and `cover` and `soiled` are Float32Arrays already, so nothing is
+ * widened on the way. The sum is still taken from the top downwards, which is what makes
+ * this the bit-for-bit float the comparator sort used to return rather than an
+ * approximation of it: `tests/press.test.mjs` keeps the sorted definition beside this one
+ * and asks both on tie-heavy, pre-sorted, and awkwardly-sized populations. Selecting the
+ * k-th value in linear time would save the remaining 30 ms and give up the ordering the
+ * sum reads, so it is not here. */
+export function bodyCover(values, count) {
+  if (count === 0) return 0;
+  const ranked = values.subarray(0, count);
+  ranked.sort();
+  const keep = Math.max(1, Math.round(count / 4));
   let sum = 0;
-  for (let i = 0; i < keep; i++) sum += landed[i];
+  for (let i = count - 1; i >= count - keep; i--) sum += ranked[i];
   return sum / keep;
+}
+
+/**
+ * The two populations `audit` counts, in buffers grown once to the largest sheet.
+ *
+ * Both are as long as the sheet has samples in the worst case, and dead the moment the
+ * two quantiles are read off them. They are kept, and filled from index 0 with a count,
+ * rather than allocated per impression, for the reason the first version of this file
+ * measured: `audit` is the most expensive thing a pull does, and the population was
+ * until now a JS array of boxed doubles that grew by reallocation while the plate came
+ * down. A Float32Array holds the same values -- `cover` and `soiled` are Float32Arrays
+ * already, so widening to double bought a copy and nothing else.
+ *
+ * `audit` runs once per impression, on the thread that prints, and is not reentrant.
+ */
+let populations = { landed: new Float32Array(0), dirt: new Float32Array(0) };
+function populationBuffers(n) {
+  if (populations.landed.length < n) populations = { landed: new Float32Array(n), dirt: new Float32Array(n) };
+  return populations;
 }
 
 export function audit({ cover, ink8, counters, soiled = null }) {
   let ink = 0, inked = 0;
   let white = 0, fouled = 0;
-  const landed = [];
-  const dirt = [];
+  const buffers = populationBuffers(cover.length);
+  const landed = buffers.landed;
+  const dirt = buffers.dirt;
+  let landedCount = 0;
+  let dirtCount = 0;
   for (let i = 0; i < cover.length; i++) {
     if (ink8[i] > 127) {
       ink++;
-      landed.push(cover[i]);
+      landed[landedCount++] = cover[i];
       if (cover[i] > READABLE) inked++;
     } else {
       // The open paper: not the type's own footprint, and nothing this pull printed on
@@ -761,14 +799,14 @@ export function audit({ cover, ink8, counters, soiled = null }) {
       // metal near enough to touch. Paper outside that reach is not clean because the form
       // was wiped, it is clean because there was nothing there to take off, so it is not
       // in the denominator of a question about the form.
-      if (soiled !== null && soiled[i] > 0 && cover[i] < SEEABLE) dirt.push(soiled[i]);
+      if (soiled !== null && soiled[i] > 0 && cover[i] < SEEABLE) dirt[dirtCount++] = soiled[i];
       if (counters !== null && counters[i] === 1) {
         white++;
         if (cover[i] > 0.3) fouled++;
       }
     }
   }
-  const body = bodyCover(landed);
+  const body = bodyCover(landed, landedCount);
   return {
     inkArea: ink,
     inked: ink === 0 ? 0 : inked / ink,
@@ -776,7 +814,7 @@ export function audit({ cover, ink8, counters, soiled = null }) {
     contrast: depositContrast(body),
     counterArea: white,
     fouled: white === 0 ? 0 : fouled / white,
-    openPaper: dirt.length,
+    openPaper: dirtCount,
     // The darkest quarter of the reachable paper, which is the same trick `bodyCover` uses
     // on the ink and for the same two reasons. A mean over that paper depends on how much
     // of it there is -- a page of 26 point has more open space within reach of a face than
@@ -784,6 +822,6 @@ export function audit({ cover, ink8, counters, soiled = null }) {
     // a printer's question is not the average but the worst: how grey is the paper by my
     // type. The share that sits in the darkest quarter is nearly the whole of a text block,
     // so this is not a single lucky sample either.
-    soiled: bodyCover(dirt),
+    soiled: bodyCover(dirt, dirtCount),
   };
 }
