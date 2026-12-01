@@ -796,6 +796,12 @@ async function checkDirt(browser, viewport) {
     await page.evaluate(() => window.handpress.pull());
     await page.waitForTimeout(700);
     const out = { stats: await opened.page.evaluate(canvasStats, 'sheet'),
+      // The bar's own box, because a fault line is the one piece of text a sheet can grow
+      // without anybody touching a control, and at 390 px the width of a sentence decides
+      // whether the next sheet is still on the screen.
+      bar: await opened.page.evaluate(() => Math.round(
+        document.getElementById('pull').getBoundingClientRect().bottom)),
+      vh: await opened.page.evaluate(() => window.innerHeight),
       ...(await opened.page.evaluate(layout)) };
     await opened.ctx.close();
     return out;
@@ -826,6 +832,11 @@ async function checkDirt(browser, viewport) {
     + `grey ${(100 * (foul.stats.mid - clean.stats.mid)).toFixed(1)}% up, black only `
     + `${(100 * (foul.stats.dark - clean.stats.dark)).toFixed(1)}% up, ink below 160 `
     + `${(100 * (foul.stats.deep - clean.stats.deep)).toFixed(2)}% up`);
+  // Both frames, but this one is the claim: a clean pull's line is long and was written to
+  // fit, whereas the tint is a new sentence nobody sized, and a two-line version of it took
+  // 15 px off the bottom of the bar.
+  check(`${tag}: and the tint says it in a line the lever can live under`,
+    foul.bar <= foul.vh && clean.bar <= clean.vh, `${foul.bar} against a window ${foul.vh} tall`);
   check(`${tag}: the dirty form left its pages able to draw`, left.length === 0, left.join(' | '));
 }
 

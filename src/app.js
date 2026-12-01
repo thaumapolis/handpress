@@ -961,6 +961,14 @@ function paintBed() {
   // pays, which is what every other line above and below it does. The sentence wraps to the
   // column, not to the sheet, so writing it first cannot make itself wrong.
   hint(bedSummary());
+  // Same reason, one storey up: the docket is *above* the paper, so the height of its note
+  // is part of what the paper pays for -- and a pull writes that note ("a tinted sheet,
+  // which the terms refuse" is a second line) after it has already computed the print. At
+  // 390 x 844 that cost the leaf 23 px it had not budgeted and clipped 15 px off the bottom
+  // of the pull bar. Called here so the chrome over the bed is always current when the bed
+  // measures; the calls after the print stay, because the slip changes on states that do not
+  // repaint the bed at all.
+  paintSlip();
   const m = bedMetrics();
   view.metrics = m;
   const folded = reading();
@@ -1562,7 +1570,12 @@ function summary(item) {
   // same word the order book and the verdict are using. Without this branch the docket said
   // "1 spoilt, a tinted sheet" above a line reading "clean pull, counters open", which is
   // the page arguing with itself where a visitor has to decide which half to believe.
-  if (kind === GRADE.TINT) return [`tinted \u00b7 ${pct(r.soiled)} of the white beside the type has taken ink`, 'bad'];
+  // Shorter than the other fault lines, deliberately: at 390 px this row is the whole
+  // width of the screen and a second line here measures 15 px off the bottom of the pull
+  // bar -- and the bar has no room to give, because the leaf has already paid for the line
+  // (`the tint names itself in one line the lever can live under`). "Beside the type" is
+  // the readout cell's business, and the verdict below says the whole thing.
+  if (kind === GRADE.TINT) return [`tinted \u00b7 ${pct(r.soiled)} of the white has taken ink`, 'bad'];
   if (kind === GRADE.SETOFF) return ['set-off \u00b7 the wet sheet above gave up ink onto this one', 'bad'];
   // The pull itself was clean, and that is the headline. If the sheet below was still
   // wet it has left a ghost on this one, which is not this pull's doing and is still a
