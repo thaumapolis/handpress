@@ -54,12 +54,14 @@ echo "== generated page is fresh =="
 # tree is read-only inside a Nix build, and overwriting the committed page from a check
 # script would be rude even where it is writable.
 tmp="$(mktemp -t handpress-build-XXXXXX.html)"
+fresh=0
 if ! "$NODE_BIN" tools/build.mjs "$tmp" > /dev/null; then
   echo "FAIL: build did not run (esbuild missing? run inside nix develop)"; status=1
 elif [ ! -f index.html ]; then
   echo "FAIL: index.html is not committed; run node tools/build.mjs"; status=1
 elif cmp -s "$tmp" index.html; then
   echo "  ok index.html matches src/"
+  fresh=1
 else
   echo "FAIL: index.html is stale; run node tools/build.mjs"; status=1
 fi
@@ -67,10 +69,17 @@ rm -f "$tmp"
 
 if [ "${1:-}" = "--browser" ]; then
   echo "== browser =="
+  # A stale page is not a page worth driving: the browser layer paints the generated file,
+  # so with `index.html` behind `src/` it reports on source nobody is shipping, and
+  # UPDATE_GOLDEN=1 records baselines from it. Observed the hard way: a CSS experiment was
+  # reverted without a rebuild and three baselines were re-recorded from the reverted
+  # build, caught only because the run was already red from the freshness check above.
+  if [ "$fresh" -ne 1 ]; then
+    echo "FAIL browser layer skipped: the generated page does not match src/"; status=1
   # No skip path: --browser was asked for, and this is the layer that proves the page
   # paints rather than merely parses. run-browser-check.sh resolves the engine and
   # fails loudly when neither the flake's browser nor Playwright's own can be started.
-  if ! bash tools/run-browser-check.sh; then
+  elif ! bash tools/run-browser-check.sh; then
     echo "FAIL browser check (frames in .tmp/shots)"; status=1
   fi
 fi
