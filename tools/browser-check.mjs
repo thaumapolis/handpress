@@ -353,6 +353,14 @@ function layout() {
       y: document.documentElement.scrollHeight - window.innerHeight,
     },
     label: document.getElementById('pageLabel').textContent,
+    // The pager shows the longest of several complete thoughts that the row has room for,
+    // so the sentence the press was asked to say and the words on the paper differ on
+    // purpose. `pager` is the sentence; `labelRoom` is how the words are checked.
+    pager: window.handpress.pager(),
+    labelRoom: (() => {
+      const el = document.getElementById('pageLabel');
+      return { box: el.clientWidth, want: el.scrollWidth };
+    })(),
     verdict: document.getElementById('verdict').textContent,
     hint: document.getElementById('bedHint').textContent,
     cards: document.querySelectorAll('.card').length,
@@ -481,22 +489,16 @@ async function checkFrame(page, viewport) {
   const row = await barRow(page);
   check(`${tag}: the row above the bed stays one line, so the paper pays for none of it`,
     row.h <= 46 && row.spill <= 1, `${row.h} px tall, ${row.spill} px of the row outside it`);
-  // The label is the part of that row allowed to give way. It was giving way mid-word: at
-  // 390 x 844 "page 1 of 2" wanted 74 px and was given 68, so the first sentence a visitor
-  // read about the sheet was "page 1 o...". The row gap -- which a container query had been
-  // trying to set all along, on the one element that can never be its own container -- is
-  // what buys the last six back. Asked only of an upright, narrow window, because that is
-  // where it was broken: in landscape the row has 434 px and never truncated a leaf, and a
-  // copy view's label names every folio in the quire, where truncation remains the design
-  // and the line under the bed says the same thing again.
-  if (viewport.width < 1000 && viewport.height > 620) {
-    const label = await page.evaluate(() => {
-      const el = document.getElementById('pageLabel');
-      return { text: el.textContent.trim(), box: el.clientWidth, want: el.scrollWidth };
-    });
-    check(`${tag}: the page count is whole rather than ellipsized`,
-      label.box >= label.want, `"${label.text}" wants ${label.want} px of ${label.box}`);
-  }
+  /* The label is the part of that row allowed to give way, and it used to give way mid-word:
+   * at 390 x 844 "page 1 of 2" wanted 74 px and was given 68, so the first sentence a
+   * visitor read about the sheet was "page 1 o...". The row gap -- which a container query
+   * had been trying to set all along, on the one element that can never be its own
+   * container -- bought the last six back, and the label now drops to a shorter fact rather
+   * than being cut. Either way the invariant is the same and it is asked of every viewport:
+   * whatever is on the paper has room for all of itself. Nothing may be ellipsized, because
+   * a prefix of a sentence claims something the sentence did not say. */
+  check(`${tag}: the page count is whole rather than cut`,
+    l.labelRoom.box >= l.labelRoom.want, `"${l.label.trim()}" wants ${l.labelRoom.want} px of ${l.labelRoom.box}`);
   const boards = await page.evaluate(() => getComputedStyle(document.querySelector('.bed')).backgroundImage);
   check(`${tag}: the bed is a drawn board, not a flat panel`, boards.startsWith('url("data:image/png'),
     boards.slice(0, 22));
@@ -1359,7 +1361,7 @@ async function checkImpose(page, viewport) {
     q.plan.every((side) => side.filter((x) => x.turn === 180).length === side.length / 2),
     q.plan.map((side) => side.filter((x) => x.turn === 180).length).join('/'));
 
-  const label0 = (await page.evaluate(layout)).label;
+  const label0 = (await page.evaluate(layout)).pager;
   check(`${tag}: the bed says which forme is on the press, and what is on it`,
     /forme 1 of 2 . pages 2, 3, 6, 7/.test(label0), label0);
   const fit0 = await page.evaluate(() => document.getElementById('makeUpNote').textContent);
@@ -1481,8 +1483,8 @@ async function checkImpose(page, viewport) {
   const book = await sheetPlan();
   const open0 = await reader();
   check(`${tag}: folded, the bed reads a book rather than a sheet`,
-    book.folded === true && folded.label === `the copy \u00b7 page 1 of ${book.book} \u00b7 sheet 1 of ${book.sheets}`
-    && book.book > 8, folded.label);
+    book.folded === true && folded.pager === `the copy \u00b7 page 1 of ${book.book} \u00b7 sheet 1 of ${book.sheets}`
+    && book.book > 8, folded.pager);
   // Two pages side by side is a decision about the window, so the window is what answers for
   // it. Nothing else in this file would notice the opening silently switching itself off.
   const spreadWindow = viewport.width >= 1280 && viewport.height > 620;
@@ -1504,9 +1506,10 @@ async function checkImpose(page, viewport) {
     return { w: Math.round(r.width), h: Math.round(r.height) };
   });
   // The same row, in the state that used to break it: the copy's label is three times the
-  // length of a leaf's, and the fold button is a second verb. The check above reads the
-  // label's `textContent`, which stays whole under an ellipsis -- so together the two say
-  // the row is one line *and* the page still says which sheet it is on.
+  // length of a leaf's, and the fold button is a second verb. The check above asks the press
+  // for the whole sentence rather than reading the words off the row, which on a narrow
+  // window is a shorter fact by design -- so the two together still say the row is one line
+  // *and* the page still knows which sheet it is on.
   const rowBook = await barRow(page);
   check(`${tag}: and opening the book does not put that row on to a second line`,
     rowBook.h <= 46 && rowBook.spill <= 1,
@@ -1587,7 +1590,7 @@ async function checkImpose(page, viewport) {
   const lastOpen = await reader();
   check(`${tag}: the copy reads on past the quire, to the last folio the work runs to`,
     lastOpen.pages.includes(pages)
-    && lastLeaf.label.includes(`of ${pages} \u00b7 sheet ${quires} of ${quires}`), lastLeaf.label);
+    && lastLeaf.pager.includes(`of ${pages} \u00b7 sheet ${quires} of ${quires}`), lastLeaf.pager);
   // A work that ends on an even folio ends on the back of a leaf, with nothing to face it.
   // Rounding the last opening down to a recto would hide that page, and only a copy with an
   // even folio can tell you.
@@ -1605,10 +1608,10 @@ async function checkImpose(page, viewport) {
   const blankPixels = await page.evaluate(canvasStats, half);
   check(`${tag}: a folio of a sheet nobody has pulled is paper in the copy, and names the forme it wants`,
     blankOpen.pages.includes(9)
-    && blankFolio.label.includes(`sheet 2 of ${quires} \u00b7 ${blankOpen.pages.length > 1 ? 'one page blank' : 'not printed'}`)
+    && blankFolio.pager.includes(`sheet 2 of ${quires} \u00b7 ${blankOpen.pages.length > 1 ? 'one page blank' : 'not printed'}`)
     && /forme 2 of sheet 2 has never been pulled/.test(blankFolio.hint)
     && blankPixels.dark < 0.01 && blankPixels.mean > 190,
-    `${blankFolio.label} | ${blankFolio.hint.slice(0, 58)} | ${(blankPixels.dark * 100).toFixed(2)}% dark`);
+    `${blankFolio.pager} | ${blankFolio.hint.slice(0, 58)} | ${(blankPixels.dark * 100).toFixed(2)}% dark`);
   check(`${tag}: and a blank folio has nothing to measure, so the four numbers are dashes`,
     blankFolio.readout.landed.trim() === '\u2014', blankFolio.readout.landed);
 
@@ -1626,7 +1629,7 @@ async function checkImpose(page, viewport) {
   // the second gathering is that same arrangement with a sheet's worth of folios added.
   const nextFolios = q.plan[0].map((x) => x.number + 8).sort((a, b) => a - b).join(', ');
   check(`${tag}: one more arrow starts the next quire, carrying the next eight folios`,
-    new RegExp(`sheet 2 of ${quires} . forme 1 of 2 . pages ${nextFolios}`).test(nextQuire.label), nextQuire.label);
+    new RegExp(`sheet 2 of ${quires} . forme 1 of 2 . pages ${nextFolios}`).test(nextQuire.pager), nextQuire.pager);
   const second = moved.plan.map((side) => side.map((x) => x.number).sort((a, b) => a - b).join(','));
   const movedOn = q.plan.map((side) => side.map((x) => x.number + 8).sort((a, b) => a - b).join(','));
   check(`${tag}: the second sheet is the first sheet's fold with every folio moved on by eight`,
@@ -1647,7 +1650,7 @@ async function checkImpose(page, viewport) {
   const rowQuire = await barRow(page);
   check(`${tag}: and the longest label the press can print keeps that row on one line, with every verb on it`,
     rowQuire.h <= 46 && rowQuire.spill <= 1,
-    `${rowQuire.h} px tall, ${rowQuire.spill} px outside it, "${nextQuire.label}"`);
+    `${rowQuire.h} px tall, ${rowQuire.spill} px outside it, "${nextQuire.pager}"`);
 
   // The rack keeps every forme, but the day is told in paper: two formes of one quarter
   // sheet are one sheet, and a line that counted the pulls would overstate what left the
@@ -1668,14 +1671,14 @@ async function checkImpose(page, viewport) {
   await page.click('#nextPage');
   await page.waitForTimeout(150);
   const unprinted = await page.evaluate(() => ({
-    label: document.getElementById('pageLabel').textContent,
+    pager: window.handpress.pager(),
     landed: document.getElementById('rLanded').textContent.trim(),
   }));
   await page.click('#prevPage');
   await page.waitForTimeout(150);
   check(`${tag}: an unprinted forme has nothing to measure, so the readout is dashes`,
-    new RegExp(`sheet 2 of ${quires} . forme 2 of 2`).test(unprinted.label) && unprinted.landed === '\u2014',
-    `${unprinted.label} | ${unprinted.landed}`);
+    new RegExp(`sheet 2 of ${quires} . forme 2 of 2`).test(unprinted.pager) && unprinted.landed === '\u2014',
+    `${unprinted.pager} | ${unprinted.landed}`);
   await page.evaluate(() => window.handpress.pull());
   await page.waitForTimeout(700);
   const quire2 = (await sheetPlan()).printed[0];
@@ -2214,12 +2217,12 @@ async function checkBite(page, viewport) {
 async function checkPages(page, viewport) {
   const tag = viewport.name;
   const first = await page.evaluate(layout);
-  const count = Number((first.label.match(/of (\d+)/) ?? [0, 1])[1]);
-  check(`${tag}: the copy runs to more than one leaf`, count > 1, first.label);
+  const count = Number((first.pager.match(/of (\d+)/) ?? [0, 1])[1]);
+  check(`${tag}: the copy runs to more than one leaf`, count > 1, first.pager);
   await page.click('#nextPage');
   await page.waitForTimeout(300);
   const second = await page.evaluate(layout);
-  check(`${tag}: the folio follows the pager`, second.label === `page ${2} of ${count}`, second.label);
+  check(`${tag}: the folio follows the pager`, second.pager === `page ${2} of ${count}`, second.pager);
   const g = await page.evaluate(canvasStats, 'galley');
   check(`${tag}: the second leaf carries type too`, g.dark > 0.01, `${(g.dark * 100).toFixed(1)}%`);
   await page.click('#prevPage');

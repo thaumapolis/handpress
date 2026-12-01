@@ -700,6 +700,9 @@ function relayout() {
 
   paintGalley();
   paintBed();
+  // Sizing the sheet is what decides how wide the panel is, and the panel is what decides
+  // how much of the sentence the row can show. See `fitPager`.
+  fitPager();
 }
 
 /**
@@ -1098,6 +1101,49 @@ function paintBed() {
  * nothing to say about itself. Deriving it from the sheet is the same information and
  * cannot go missing, because there is no path that paints a sheet without painting this.
  */
+/*
+ * The sentence the pager has just been asked to say, in full, whatever the row let it
+ * show. Checks ask this for the facts -- which forme, which folios, which sheet -- because
+ * those are facts about the press, and the row is a fact about the window.
+ */
+let pagerFull = '';
+/** The same sentence cut to complete thoughts, short to long. See `fitPager`. */
+let pagerTiers = [''];
+
+/**
+ * Show the longest of the pager's sentences that the row has room for.
+ *
+ * `pagerTiers` runs short to long and every entry is a complete thought, so what is left
+ * when the room runs out is a shorter fact rather than a broken one. The alternative -- the
+ * one this replaced -- was one long sentence and an ellipsis, which at 844 x 390 printed
+ * "the copy · page 1 of 1..." over a work of nineteen pages: the cut was not merely ugly, it
+ * asserted that the book had one page in it. A truncation cannot be made honest by cutting
+ * carefully, because any prefix of a sentence is a claim about what the sentence said.
+ *
+ * Measured rather than chosen by width in advance: the room the label gets is whatever the
+ * verbs and the arrows leave, which moves with the font that loaded and the words the copy
+ * has. Falling back to the empty string is intentional -- no label beats a wrong one, and
+ * the line under the bed still says the whole thing.
+ *
+ * It is re-runnable because the row is not final when the press asks for it: the verbs are
+ * hidden by the same pass that paints this, and the panel is only as wide as the sheet the
+ * bed is about to paint. Both of those moved the box after the measurement in the first
+ * version, which is how a tier chosen as fitting came to be ellipsized on screen -- so
+ * `relayout` measures again, once the paper has been sized.
+ */
+function fitPager() {
+  const el = els.pageLabel;
+  el.textContent = pagerFull;
+  if (el.scrollWidth <= el.clientWidth) return;
+  let shown = '';
+  for (const tier of pagerTiers) {
+    el.textContent = tier;
+    if (el.scrollWidth > el.clientWidth) break;
+    shown = tier;
+  }
+  el.textContent = shown;
+}
+
 /**
  * What the two arrows mean, which is one thing on this press: go on to the next thing
  * you are looking at. The next page of a proof; the other side of a made-up sheet, which
@@ -1107,6 +1153,7 @@ function paintPager() {
   const p = plan();
   // The grid gives the book the middle when the copy is open. See `main.reading`.
   els.main.classList.toggle('reading', reading());
+  let tiers = [];
   if (reading()) {
     const faces = copyFaces();
     const at = cursor();
@@ -1117,21 +1164,35 @@ function paintPager() {
     // arrows move both.
     const on = spreading() ? spreadFaces(readSpread()) : [face];
     const first = on[0];
-    const which = on.length === 1 ? `page ${face.number}` : `pages ${first.number}\u2013${on[on.length - 1].number}`;
+    const last = on[on.length - 1];
+    const which = on.length === 1 ? `page ${face.number}` : `pages ${first.number}\u2013${last.number}`;
     const blank = on.filter((f) => f.item === null);
-    els.pageLabel.textContent = `the copy \u00b7 ${which} of ${faces.length} \u00b7 sheet ${face.sheet + 1} of ${book().sheets}`
-      // An opening of two cannot be called "not printed" when one page of it has had its
-      // turn on the bed, so the count says how much of what you can see is still paper.
-      + (blank.length === 0 ? '' : blank.length === on.length ? ' \u00b7 not printed' : ' \u00b7 one page blank');
+    const long = `the copy \u00b7 ${which} of ${faces.length} \u00b7 sheet ${face.sheet + 1} of ${book().sheets}`;
+    tiers = [
+      on.length === 1 ? `${face.number} of ${faces.length}` : `${first.number}\u2013${last.number} of ${faces.length}`,
+      `${which} of ${faces.length}`,
+      `the copy \u00b7 ${which} of ${faces.length}`,
+      long,
+    ];
+    // An opening of two cannot be called "not printed" when one page of it has had its
+    // turn on the bed, so the count says how much of what you can see is still paper.
+    if (blank.length !== 0) tiers.push(`${long} \u00b7 ${blank.length === on.length ? 'not printed' : 'one page blank'}`);
     els.prevPage.disabled = at === 0;
     els.nextPage.disabled = at >= faces.length - 1;
   } else if (madeUp()) {
-    const quire = sheetCount() > 1 ? `sheet ${state.sheet + 1} of ${sheetCount()} \u00b7 ` : '';
-    els.pageLabel.textContent = `${quire}forme ${state.forme + 1} of 2 \u00b7 pages ${p.sides[state.forme].map((x) => x.number).sort((a, b) => a - b).join(', ')}`;
+    const folios = p.sides[state.forme].map((x) => x.number).sort((a, b) => a - b).join(', ');
+    const forme = `forme ${state.forme + 1} of 2`;
+    tiers = [`${state.forme + 1} of 2`, forme, `${forme} \u00b7 pages ${folios}`];
+    // Tiers are dropped from the end, so the sheet clause is the first thing to go, and that
+    // is the right order: which folios are locked up cannot be read off the metal by anybody
+    // who is not a printer, while the sheet count is said twice over -- in the slip above the
+    // bed and in the note under it ("which is 2 sheets: this one carries pages 9 to 14"). A
+    // one-sheet job never says it at all: there is nothing to be one of.
+    if (sheetCount() > 1) tiers.push(`sheet ${state.sheet + 1} of ${sheetCount()} \u00b7 ${forme} \u00b7 pages ${folios}`);
     els.prevPage.disabled = state.sheet === 0 && state.forme === 0;
     els.nextPage.disabled = state.sheet === sheetCount() - 1 && state.forme === 1;
   } else {
-    els.pageLabel.textContent = `page ${state.page + 1} of ${geom.pages.length}`;
+    tiers = [`${state.page + 1} of ${geom.pages.length}`, `page ${state.page + 1} of ${geom.pages.length}`];
     els.prevPage.disabled = state.page === 0;
     els.nextPage.disabled = state.page >= geom.pages.length - 1;
   }
@@ -1155,6 +1216,12 @@ function paintPager() {
   els.fold.disabled = !foldable();
   els.fold.setAttribute('aria-pressed', String(reading()));
   els.fold.textContent = reading() ? 'open it flat' : 'fold it';
+  pagerTiers = tiers;
+  pagerFull = tiers[tiers.length - 1];
+  // The whole sentence lives here, where a pointer can find it, because the words on the
+  // row are now deliberately only part of it.
+  els.pageLabel.title = pagerFull;
+  fitPager();
 }
 
 async function stepPager(delta) {
@@ -2431,6 +2498,9 @@ function init() {
     // The order book: which commission is up, and what it is owed.
     job: () => job,
     model: () => printModel(recipeNow()), recipe: recipeNow,
+    // The whole sentence the pager was asked to say, before the row cut it down to a tier.
+    // The rendered label is a fact about the window; this is the fact about the press.
+    pager: () => pagerFull,
     // The sheet: the plan it is made up to, what has been printed on each side, and what
     // the bed is currently showing. Checks ask this rather than reading pixels, because
     // "which pages are on this forme" is a fact about the press, not about the screen.

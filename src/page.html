@@ -232,9 +232,11 @@ main{display:grid;gap:14px;align-items:start;grid-template-columns:minmax(0,1fr)
 .pager button,.ghost{background:var(--panel-2);color:var(--cream);border:1px solid var(--hair);border-radius:7px;
   min-width:40px;min-height:40px;font:14px var(--ui);cursor:pointer;flex:none;white-space:nowrap}
 .pager button:active,.ghost:active{transform:translateY(1px)}
-/* The label is the part of the row that gives way, at every width. Truncation is a rendering
- * choice only: `textContent` keeps the whole sentence, so the tooltip, a screen reader and the
- * checks all still read it.
+/* The label is the part of the row that gives way, at every width -- but it gives way by
+ * saying less, not by being cut. `fitPager` in app.js measures the row and shows the longest
+ * of several complete sentences, and the whole one goes in the `title` for a pointer. The
+ * ellipsis here is a backstop for a state no tier covers, which the browser check forbids;
+ * it is not the design.
  *
  * `min-width:0` is the mechanism, and the floor that used to be here -- `min-width:8ch` -- was
  * the bug twice over. A nowrap run of text is its own min-content, and a flex item will not
