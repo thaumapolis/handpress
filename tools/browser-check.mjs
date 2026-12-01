@@ -481,6 +481,22 @@ async function checkFrame(page, viewport) {
   const row = await barRow(page);
   check(`${tag}: the row above the bed stays one line, so the paper pays for none of it`,
     row.h <= 46 && row.spill <= 1, `${row.h} px tall, ${row.spill} px of the row outside it`);
+  // The label is the part of that row allowed to give way. It was giving way mid-word: at
+  // 390 x 844 "page 1 of 2" wanted 74 px and was given 68, so the first sentence a visitor
+  // read about the sheet was "page 1 o...". The row gap -- which a container query had been
+  // trying to set all along, on the one element that can never be its own container -- is
+  // what buys the last six back. Asked only of an upright, narrow window, because that is
+  // where it was broken: in landscape the row has 434 px and never truncated a leaf, and a
+  // copy view's label names every folio in the quire, where truncation remains the design
+  // and the line under the bed says the same thing again.
+  if (viewport.width < 1000 && viewport.height > 620) {
+    const label = await page.evaluate(() => {
+      const el = document.getElementById('pageLabel');
+      return { text: el.textContent.trim(), box: el.clientWidth, want: el.scrollWidth };
+    });
+    check(`${tag}: the page count is whole rather than ellipsized`,
+      label.box >= label.want, `"${label.text}" wants ${label.want} px of ${label.box}`);
+  }
   const boards = await page.evaluate(() => getComputedStyle(document.querySelector('.bed')).backgroundImage);
   check(`${tag}: the bed is a drawn board, not a flat panel`, boards.startsWith('url("data:image/png'),
     boards.slice(0, 22));

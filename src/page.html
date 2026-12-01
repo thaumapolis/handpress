@@ -170,10 +170,33 @@ main{display:grid;gap:14px;align-items:start;grid-template-columns:minmax(0,1fr)
  *
  * A container query rather than a media query, because the width that decides the wrap is
  * the column's, not the window's: a phone on its side is 844 px wide and gives the press
- * 320 px of it. */
-.pressbar{display:flex;align-items:center;gap:9px;container-type:inline-size}
+ * 320 px of it.
+ *
+ * The container is therefore the column and NOT the row this block tightens, and the
+ * distinction is not pedantry: an element is never its own query container. While
+ * `container-type` sat on `.pressbar`, the one declaration in the block that named
+ * `.pressbar` itself was dead at every width -- computed style kept reporting a 9 px gap
+ * where the query said 7 -- while the four rules aimed at descendants applied normally.
+ * That is how this survived: the row really did change, so the row looked fixed.
+ *
+ * The threshold is now 430 px of *column*, which is the row plus the panel's 26 px of
+ * padding. The band that moves is a window of roughly 450-480 CSS px, where the tight row
+ * starts 26 px earlier than it used to; measured at 450, 470 and 480 px, those columns have
+ * slack in the row and nothing wraps either way. */
+.press{container-type:inline-size}
+.pressbar{display:flex;align-items:center;gap:9px}
 @container (max-width:430px){
-  .pressbar{gap:7px}
+  /* Five, not nine, and four inside the pager. At 390 x 844 the row has 342 px: two prose
+   * verbs at their narrow 12.5 px take 170 of it, the arrows 88, and the page count wants
+   * 73 -- which left the label 68, so the first sentence anyone read about the sheet was
+   * "page 1 o...". The verbs keep their words, because the words are the lesson, so the air
+   * between the items is what pays; the label goes down to the verbs' own 12.5 px with it,
+   * so the row is one size rather than a quiet word beside a shouty one. Measured at
+   * devicePixelRatio 1, which is what the baselines are painted at and the tighter of the
+   * two: 12.5 px text rounds up about 2 px wider per verb there than on a phone with real
+   * pixels, where the same row has 9 px to spare. */
+  .pressbar{gap:5px}
+  .pager .pagelabel{font-size:12.5px}
   .pressbar .ghost{padding:0 8px;font-size:12.5px}
   /* Basis 0 so the pager is what eats the slack once the spacer is gone: the verbs keep the
    * right-hand end of the row instead of drifting along after the label.
@@ -184,6 +207,11 @@ main{display:grid;gap:14px;align-items:start;grid-template-columns:minmax(0,1fr)
    * minimum said -- and the label could not be given a smaller minimum, because of the floor
    * further down this sheet. */
   .pager{flex:1 1 0;min-width:0}
+  /* `.pressbar .pager`, not `.pager`: the base rule for this element is further down the
+   * sheet, and an equal-specificity override placed before it loses whatever the cascade
+   * chart says you meant. The label's room is the whole point of the two numbers above, so
+   * the one that buys four of them has to outrank the rule it overrides. */
+  .pressbar .pager{gap:4px}
   .pressbar .grow{display:none}
   /* And the width the pager wins is spent on the label's ellipsis rather than on the distance
    * between the arrows. */
