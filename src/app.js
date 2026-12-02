@@ -190,6 +190,27 @@ let lastPrint = null;
 let run = [];
 /** Counts sheets of paper laid on the bed, so the day's account cannot count one pull twice. */
 let lastPaper = 0;
+/**
+ * The day's own ledger: every piece of paper this press has laid, against the foulest side
+ * any of it earned. Deliberately not read off `run` -- `run` is the rack, and the rack is a
+ * shelf of RUN_LIMIT pictures, so counting the day from it told a sixty-pull day it had
+ * pulled twelve sheets, and the colophon printed the same understatement as its headline.
+ * `grade()` is a function of the impression alone -- the measured report, and whether
+ * set-off marked it -- so a paper's foulest side can be settled at the pull and never
+ * revised, which is what lets the ledger be an increment rather than a second list.
+ */
+const dayLedger = new Map();
+let dayPulls = 0;
+
+/** Settle one impression into the day's account: a paper is judged by its foulest side. */
+function keepDay(item) {
+  const g = grade(item);
+  const paper = item.paper ?? item.id;
+  const worst = dayLedger.get(paper);
+  dayLedger.set(paper, worst === undefined ? g
+    : WORST.indexOf(g) < WORST.indexOf(worst) ? g : worst);
+  dayPulls += 1;
+}
 /** The slip's remark about the last pull, and how it is coloured. Not saved: see paintSlip. */
 let slipNote = '';
 let slipKind = '';
@@ -644,6 +665,8 @@ function save() {
     localStorage.setItem(STORE_KEY, JSON.stringify({
       state: { ...state }, shop: { ...shop },
       run: run.slice(0, RUN_LIMIT).map((i) => ({ ...i, wetUntil: 0 })), job: { ...job },
+      // The ledger travels; the pictures on the shelf are only a window onto it.
+      day: { pulls: dayPulls, sheets: [...dayLedger] },
     }));
   } catch { /* nowhere to keep it; carry on */ }
 }
@@ -678,6 +701,21 @@ function load() {
     // laid on the bed would be given a number the rack has already used and the day's
     // account would quietly count two pieces of paper as one.
     for (const item of run) lastPaper = Math.max(lastPaper, item.paper ?? 0);
+  }
+  // The day comes back with the rack. A save written before the ledger existed carries the
+  // cards and nothing else, and a returning visitor's day must not restart at zero, so the
+  // account is rebuilt from whatever the rack came back with -- which is what the line
+  // above the rack said for that session anyway, short by exactly the sheets its own shelf
+  // had already dropped, and short no further.
+  const kept = Number.isInteger(data.day?.pulls) && Array.isArray(data.day?.sheets)
+    ? data.day : null;
+  if (kept === null) {
+    for (const item of run) keepDay(item);
+  } else {
+    dayPulls = Math.max(0, kept.pulls);
+    for (const [paper, g] of kept.sheets) {
+      if (Number.isInteger(paper) && WORST.includes(g)) dayLedger.set(paper, g);
+    }
   }
 }
 
@@ -1724,6 +1762,8 @@ async function pullImpression() {
   };
   run.unshift(item);
   if (run.length > RUN_LIMIT) run.length = RUN_LIMIT;
+  // The day keeps what the shelf has to drop.
+  keepDay(item);
 
   // The sheet is printed, so now it pays. Ink is conserved -- what is on paper is off
   // the balls -- and the pile is one sheet thinner and a little drier. The order is the
@@ -2072,24 +2112,22 @@ function paintDay() {
  *
  * A printer's day is told in sheets of paper, not in pulls: a quarter sheet is two formes
  * and one leaf, and saying "4 sheets" over two of them is the kind of number a press
- * should be least able to invent. So the tally groups the run by the sheet each impression
+ * should be least able to invent. So the tally groups the day by the sheet each impression
  * was pulled on, and a sheet is only as good as its foulest forme.
+ *
+ * It reads the day's ledger rather than `run`, because `run` is the rack and the rack is a
+ * window onto the last RUN_LIMIT formes. Counting the day off the rack was a quiet one: it
+ * agreed with itself, it agreed with the pictures, and after the shelf filled it stopped
+ * agreeing with the day -- sixty pulls reported as twelve sheets of paper.
  *
  * This is the one place that arithmetic lives. The docket says it every pull and the
  * colophon prints it once, and the two of them disagreeing about the paper would be the
  * worst kind of bug in a shop whose whole subject is counting paper.
  */
 function dayTally() {
-  const bySheet = new Map();
-  for (const item of run) {
-    const key = item.paper ?? item.id;
-    const g = grade(item);
-    const seen = bySheet.get(key);
-    bySheet.set(key, seen === undefined ? g : WORST.indexOf(g) < WORST.indexOf(seen) ? g : seen);
-  }
   const tally = new Map();
-  for (const g of bySheet.values()) tally.set(g, (tally.get(g) ?? 0) + 1);
-  return { sheets: bySheet.size, formes: run.length, grades: tally };
+  for (const g of dayLedger.values()) tally.set(g, (tally.get(g) ?? 0) + 1);
+  return { sheets: dayLedger.size, formes: dayPulls, grades: tally };
 }
 
 const WORDS = {
@@ -2748,6 +2786,10 @@ function init() {
     // ledger is being measured against, so a check that drives the whole book can ask which
     // make-up is wanted instead of restating the list and drifting from it.
     job: () => job,
+    // The day's account, with the press's own numbering of its paper beside it. Two counts
+    // of the same fact from different machinery: the ledger's keys are the papers it was
+    // told about, and `paper` is the tally the bed keeps. They can only disagree by a bug.
+    day: () => ({ ...dayTally(), paper: lastPaper }),
     order: () => orderOf(job),
     model: () => printModel(recipeNow()), recipe: recipeNow,
     // The picture on the bed at the press's own resolution: what `save the sheet` writes,

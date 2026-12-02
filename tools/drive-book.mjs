@@ -56,6 +56,11 @@ const settle = async () => {
   await page.waitForTimeout(60);
 };
 
+// The shop pulls its own proof before anybody arrives, so the day does not start at zero and
+// neither can this arithmetic: whatever the account already holds is the baseline, and the
+// claim is about the pulls this run made.
+const boot = await ask(() => window.handpress.day());
+
 let pulls = 0;
 let recasts = 0;
 let spoiltSeen = 0;
@@ -151,6 +156,7 @@ const end = await ask(() => ({
   dayline: document.getElementById('dayline').textContent,
   slips: document.getElementById('slip').textContent.replace(/\s+/g, ' ').trim(),
   rack: window.handpress.run().length,
+  day: window.handpress.day(),
 }));
 console.log(`\nbook: ${end.tally} | ${end.dayline}`);
 console.log(`slip says: ${end.slips}`);
@@ -166,6 +172,16 @@ const failed = problems.slice();
 if (end.order !== null) failed.push(`the book stopped on ${end.order.client}`);
 if (!/Here ends the book/.test(colophon)) failed.push('the printed account does not end the book');
 if (served.length !== 6) failed.push(`served ${served.length} of 6 commissions`);
+// The day's line is the arithmetic the colophon is made of, so it has to count the run that
+// happened rather than the pictures still hanging on the rack. `day.paper` is the press's
+// own numbering of every sheet it laid, a second count from different machinery, so this
+// cannot be satisfied by the tally agreeing with itself.
+if (end.day.formes !== boot.formes + pulls) {
+  failed.push(`the day advanced ${end.day.formes - boot.formes} formes over ${pulls} pulls`);
+}
+if (end.day.sheets !== end.day.paper) {
+  failed.push(`the day counts ${end.day.sheets} sheets against ${end.day.paper} papers laid`);
+}
 await browser.close();
 if (failed.length > 0) throw new Error(failed.join('; '));
 console.log('the book is walkable: every commission served, and the shop says so');
