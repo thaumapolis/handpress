@@ -33,7 +33,7 @@
  */
 import { coverageOf, paperRaster, pull, raster } from './forme.js';
 import { FAULT } from './grade.js';
-import { FILM_REACH_MM, INK, PX_PER_MM, clamp01, hash2, printModel } from './press.js';
+import { FILM_REACH_MM, INK, PX_PER_MM, SOIL, clamp01, hash2, printModel } from './press.js';
 import { signature } from './impose.js';
 
 const canvases = new Map();
@@ -290,7 +290,10 @@ export function inkedForme({ geom, makeUp, placements, recipe }) {
  *   SHOULDER  the low metal round every face: the shoulders of the sorts, the spacebands,
  *             the leads between the lines. It is *below* type height, which is why it does
  *             not print, and the ball still rolls ink over it, which is why it wears dirty
- *             and why a form has to be wiped. This band is `FILM_REACH_MM` wide, and it is
+ *             and why a form has to be wiped. Two reaches belong to it and they are not one:
+ *             the ball's film stands `FILM_REACH_MM` off a face, while the metal itself,
+ *             and the dirt on it, reach as far as the pressed sheet met them --
+ *             `SOIL.BAND_MM`, the same band the print dirties the paper over. It is
  *             what makes a page of type read as a dark block from across a room instead of
  *             as a smudge too faint to see.
  *   FURNITURE the wood and metal that fill the rest of the chase, out of reach of the balls
@@ -318,7 +321,9 @@ export function inkedForme({ geom, makeUp, placements, recipe }) {
  * `observed` 2026-12-01: at 0.34 the lifted sheet reads as dark faces in a grey page block,
  * with the reversal legible at the glass's own magnification. It is not the whole story of
  * what stands on the low metal -- see `dirtness` below, which is what a day of printing does
- * to a form that has not been wiped.
+ * to a form that has not been wiped. Superseded as a picture of the plate by `met` in
+ * `chaseCell`: this was read with the filth spread over `FILM_REACH_MM` rather than over
+ * the band the sheet met, which is the difference between needing a glass and not.
  */
 const GRIME = 0.34;
 
@@ -331,6 +336,12 @@ const GRIME = 0.34;
  * Dirt does not *add* film beyond a full one -- the shoulders hold a film and then they are
  * fouled, which is what the saturating drift in `shop.js` already says -- so the line
  * cannot pass the face, and the face is where the print's own darkness comes from.
+ *
+ * `chaseCell` spends the two ends of this line separately, because they are two things
+ * wearing one number: the glancing third is the ball's film and dies with it, and
+ * `dirtness(soil) - GRIME` is the day's deposit, which `press.js` weights by the platen
+ * alone. Read as a single term it inherited the ball's dependency *and* the ball's reach,
+ * so a filthy form went pale on the afternoon its filth was the whole story.
  */
 const dirtness = (soil) => GRIME + (1 - GRIME) * Math.max(0, Math.min(1, soil));
 
@@ -359,17 +370,42 @@ function chaseCell(w, h, one, at) {
 
   const { ink8, inkFilm, dist, s, model } = one;
   const reachPx = FILM_REACH_MM * PX_PER_MM * s;
-  const low = dirtness(one.soil);
+  // How far the pressed sheet met the metal -- and this is not a new number. `press.js`
+  // lays a fouled form's dirt on the paper within `SOIL.BAND_MM` of the type, three
+  // millimetres and six times the ball's reach, because the sheet is driven into the
+  // recesses and touches low metal a long way from any printing face. The form has been
+  // drawing its filth over the ball's half millimetre, which makes the symptom spread six
+  // times further than the cause it comes off: a reader could see the grey sheet and could
+  // not see anything on the iron to account for it. `met` is the print's band, so the two
+  // views of one cause agree, and it also says what the surface *is* -- metal the paper
+  // pressed against, rather than packing -- which the ball's reach got wrong between the
+  // words of every line, since a word space is three millimetres of spaceband.
+  const meetPx = SOIL.BAND_MM * PX_PER_MM * s;
+  // `dirtness` says how black the low metal stands, from the ball's glancing third on a
+  // wiped form up to as black as the faces on a fouled one. Split here because the two
+  // halves obey different laws: the glancing third is the ball's film and falls off with
+  // it, and the rest is what the day left behind, which `press.js` weights by the platen
+  // alone. One quantity, two reaches, two dependencies.
+  const carrying = dirtness(one.soil) - GRIME;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
       const oo = i * 4;
       const here = ink8[i] / 255;
       const near = clamp01(1 - dist[i] * 0.1 / reachPx);
+      const met = clamp01(1 - dist[i] * 0.1 / meetPx);
       // The ball's film read as optical density rather than as a thickness: lamp black is
       // nearly opaque well before it is a film you could measure.
       const stain = 1 - Math.exp(-3 * model.uptake * inkFilm[i]);
-      const dirt = Math.max(here * stain, (1 - here) * near * low * stain);
+      // Two deposits again, and now each one borrows the other view's law rather than a
+      // guess: what the ball laid is the film, glancing on the shoulders (`GRIME`) and
+      // falling off over `FILM_REACH_MM`, and it is nothing where the ball has nothing to
+      // give; what the form carries is `soil`, spread over the band the paper met, and
+      // `press.js` multiplies *that* by the platen alone -- never by the ink -- which is
+      // why a sheet can come out clean off a starving press and grey just the same. The
+      // old single term multiplied the day's dirt by the ball's film, so the cause faded
+      // out in exactly the state whose symptom it explains.
+      const dirt = clamp01(here * stain + (1 - here) * (near * GRIME * stain + met * carrying));
       // The tooth is two scales wide and both are far below the downscale the bed applies,
       // so they arrive as a surface rather than as the crawl of a bitmap.
       const tooth = 0.94 + 0.07 * hash2(x >> 1, y >> 1) + 0.05 * hash2(x, y);
@@ -382,9 +418,12 @@ function chaseCell(w, h, one, at) {
       // either way). With the blend the way the three surfaces are named, the type stands
       // 34 to 41 grey points out of the field around it against 18 to 22 before, which is
       // what `the reversed type stands out of the metal it is locked in` now holds.
-      const wr = FURNITURE.r + (SHOULDER.r - FURNITURE.r) * near;
-      const wg = FURNITURE.g + (SHOULDER.g - FURNITURE.g) * near;
-      const wb = FURNITURE.b + (SHOULDER.b - FURNITURE.b) * near;
+      // Low metal where the sheet pressed it, packing beyond. `met`, not `near`: a word
+      // space is three millimetres of spaceband, and keyed on the ball's half millimetre
+      // the middle of every line was painted as wood.
+      const wr = FURNITURE.r + (SHOULDER.r - FURNITURE.r) * met;
+      const wg = FURNITURE.g + (SHOULDER.g - FURNITURE.g) * met;
+      const wb = FURNITURE.b + (SHOULDER.b - FURNITURE.b) * met;
       const mr = wr + (FACE.r - wr) * here;
       const mg = wg + (FACE.g - wg) * here;
       const mb = wb + (FACE.b - wb) * here;
