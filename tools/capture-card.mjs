@@ -140,7 +140,7 @@ const POSES = {
   // 18 point, so this figure is a ledger a reader could hold: every number on the paper is a
   // fact about the run the command has just performed, and the tool prints the sentence so
   // the caption can be checked against it rather than copied off a screenshot. It waits a
-  // sheet's drying time before the last pull -- see the `settle` step below -- because the
+  // sheet's drying time before *every* pull -- see the `settle` step below -- because the
   // first cut of this figure had the account lying on a wet sheet and came back with a
   // mirrored ghost over the lower two thirds of the page.
   day: { out: 'docs/shot-day.jpg', width: 900, height: 1280, account: 3, settle: 45000, chip: 'This day', solo: true, recipe: { ink: 0.6, pressure: 0.55, damp: 0.2 } },
@@ -269,7 +269,17 @@ for (let side = 0; side < (pose.again ?? 0); side++) {
 // figure pulls somebody else's copy first -- an account of the shop's own proof is not a
 // visitor's day -- and only then takes the chip, prints what it wrote, and photographs that.
 if (pose.account !== undefined) {
+  // Every sheet in this figure is pulled over a dry one, with the app's own drying time
+  // between them. Pulling leaves back to back marks the next one across the white -- a
+  // fault the grade counts from 2026-12-02 -- and the first attempt at this dodged the
+  // wait by thinning the film, which sits within a few points of the send-back line on a
+  // dense page and left the ledger reporting set-off. The settle below is the app's number
+  // (`DRY_MS`) applied to the whole figure rather than to its last sheet, and it makes the
+  // picture independent of the ink: three minutes of waiting buys a claim with no constant
+  // in it. The wait goes *before* every pull, including the first, because every pose has
+  // already put one sheet down above -- that is the pull that lays ink on the bed.
   for (let i = 0; i < pose.account; i++) {
+    if (pose.settle !== undefined) await page.waitForTimeout(pose.settle);
     await page.evaluate(() => window.handpress.pull());
     await page.waitForTimeout(700);
   }
@@ -284,6 +294,14 @@ if (pose.account !== undefined) {
   if (pose.settle !== undefined) await page.waitForTimeout(pose.settle);
   await page.evaluate(() => window.handpress.pull());
   await page.waitForTimeout(700);
+  // The caption of this figure says the day was clean, and a caption can launder a defect:
+  // an account that reports a fault is a different picture, and the tool should say so
+  // rather than write the sentence and let somebody else notice.
+  const dayLine = await page.evaluate(() => document.getElementById('dayline').textContent);
+  const faults = dayLine.match(/\d+ (short ink|set-off|tinted|foul work|pale)/g) ?? [];
+  if (faults.length > 0) {
+    throw new Error(`the account figure was asked for a clean day and printed ${faults.join(', ')}: ${dayLine}`);
+  }
 }
 if (pose.flip) {
   await page.click('#flip');

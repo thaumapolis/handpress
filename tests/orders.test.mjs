@@ -75,7 +75,7 @@ function pull(shop, leaves) {
   const report = audit({ cover: out.cover, ink8: forme, counters, soiled: out.soiled });
   const paid = afterPull(shop, LEAF * leaves);
   return {
-    grade: grade({ report, ghosted: false }), charge: shop.charge,
+    grade: grade({ report, ghostPeak: 0, ghostPaper: 0 }), charge: shop.charge,
     shop: { ...paid, wear: Math.min(1, paid.wear + WEAR_PER_PULL + WEAR_PER_BITE * model.bite) },
   };
 }
@@ -160,7 +160,8 @@ const untended = (o) => cleanRun(day(o, { tend: false, n: 14 }));
   const order = COMMISSIONS[0];
   const good = (over = {}) => ({
     recipe: {}, makeUp: 'leaf',
-    report: { inked: 1, body: 0.95, contrast: 12, fouled: 0, soiled: 0 }, ghosted: false, ...over,
+    report: { inked: 1, body: 0.95, contrast: 12, fouled: 0, soiled: 0 },
+    ghostPeak: 0, ghostPaper: 0, ...over,
   });
   const foul = { inked: 0.4, body: 0.9, contrast: 12, fouled: 0, soiled: 0 };
 

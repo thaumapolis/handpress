@@ -27,6 +27,15 @@ const width = Number(process.argv[3] ?? 1280);
 const height = Number(process.argv[4] ?? 800);
 const PULL_CAP = 400;
 const STALL_CAP = 40;
+// A leaf run is the quick one -- no chase to change between sheets, so the rhythm is pull,
+// hand it over, pull again -- and pulling that fast lays every sheet onto one that is still
+// wet. Measured (tests/press.test.mjs, and `isSetOff` in grade.js): at the shop's own 0.55 a
+// second sheet inside the drying time takes 0.20 of black onto its open paper, which the
+// docket counts as a fault. A thin film keeps the ghost at 0.08 and the sheet clean, which
+// is what the app's own advice amounts to; the only other cure is forty-five seconds a sheet.
+// A made-up sheet meets the tympan's packing between its formes rather than the next sheet,
+// so it gets the full film back.
+const LEAF_INK = 0.35;
 
 const entry = process.env.PLAYWRIGHT_ENTRY;
 const specifier = entry ? (entry.startsWith('/') ? pathToFileURL(entry).href : entry) : 'playwright';
@@ -60,6 +69,7 @@ const settle = async () => {
 // neither can this arithmetic: whatever the account already holds is the baseline, and the
 // claim is about the pulls this run made.
 const boot = await ask(() => window.handpress.day());
+const shopInk = await ask(() => window.handpress.state.ink);
 
 let pulls = 0;
 let recasts = 0;
@@ -84,6 +94,10 @@ while (pulls < PULL_CAP) {
     }
     current = up;
     commissionPulls = 0;
+    // Thin the film for a leaf run, fat again for a chase. Beating moves the slate's charge
+    // 85% of the way to the aim each time (SHOP.TAKE), so this costs two verbs and no
+    // waiting -- the difference between a careful shop and a patient one.
+    await ask((ink) => window.handpress.set({ ink }), up.makeUp === 'leaf' ? LEAF_INK : shopInk);
     await click(`#makeUp button[data-makeup="${up.makeUp}"]`);
     await page.waitForTimeout(250);
     console.log(`  ${up.client} wants ${up.need} ${up.makeUp}: ${new Date().toISOString().slice(11, 19)}`);

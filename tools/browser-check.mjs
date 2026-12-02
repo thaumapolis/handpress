@@ -130,6 +130,30 @@ async function rig(page, recipe) {
   }, recipe);
 }
 
+/**
+ * Throw one sheet nobody is measuring, so the sheet a check *is* measuring comes out clean.
+ *
+ * Set-off is a fault rather than a fact since 2026-12-02 (`grade.js` `isSetOff`): a leaf
+ * laid on the one below it inside the drying time takes 0.157 of black onto its open paper
+ * at the shop's own 0.55, against a send-back line of 0.10 (measured in the page, not the
+ * model -- `handpress.run()[0].ghostPaper`). Checks about anything else therefore need a
+ * bed that is not wet, and there are two ways to get one: forty-five seconds, or a thin
+ * predecessor. `tools/sweep-setoff.mjs` measures the ghost off a 0.35 sheet at 0.084 --
+ * under the line, and still over SEEABLE, so there is something to see -- and a sheet
+ * pulled at 0.35 is clean on the other three counts. So the check pays one extra pull
+ * rather than three quarters of a minute, and says out loud which claim it is protecting.
+ */
+const THIN = 0.35;
+async function thinAhead(page) {
+  await page.evaluate((ink) => {
+    window.handpress.set({ ink });
+    window.handpress.setShop({ charge: ink });
+  }, THIN);
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForFunction(() => !window.handpress.busy());
+  await page.waitForTimeout(60);
+}
+
 async function openPage(browser, viewport) {
   const ctx = await browser.newContext({
     viewport: { width: viewport.width, height: viewport.height },
@@ -743,12 +767,15 @@ async function checkShop(page, viewport) {
   await page.click('#wetPile');
   const wet = await page.evaluate(layout);
   // The warning a printer would actually want: a sheet that came out well off a press
-  // that is on its way down, said before the next sheet rather than after it. Asked at
-  // a charge high enough to print clean -- 0.72 of an 0.85 slate, which spends itself
-  // to 0.62 -- so the fault line and the warning line cannot be confused for each
-  // other, and the earlier pull at 0.12 above is the same claim the other way round.
+  // that is on its way down, said before the next sheet rather than after it. The line
+  // under the bed says one thing at a time -- a fault, then a wet sheet below, then the
+  // shop's drift -- so this claim is only evidence when the first two are false: the
+  // sheet rides at the thin film (THIN), which prints clean and leaves the next one
+  // unmarked, on a slate of 0.85 it cannot reach. The earlier pull at 0.12 above is the
+  // same claim the other way round.
+  await thinAhead(page);
   await rig(page, { ink: 0.85, pressure: 0.5, damp: 0.35 });
-  await page.evaluate(() => window.handpress.setShop({ charge: 0.72 }));
+  await page.evaluate((ink) => window.handpress.setShop({ charge: ink }), THIN);
   await page.evaluate(() => window.handpress.pull());
   await page.waitForTimeout(350);
   const warned = await page.evaluate(layout);
@@ -761,12 +788,13 @@ async function checkShop(page, viewport) {
     `${warned.hint.slice(0, 56)} | ${warned.shop.said}`);
 
   // The other way the shop drifts while you are not looking: the pile drying out under
-  // the cloth you dressed it to. The leaf is set to a different size first, which is the
-  // honest way to ask this -- transfer only jumps to a leaf the same size as the wet one
-  // below it, and a sheet marked by that sheet is graded set-off rather than clean, which
-  // is the one state this warning is allowed to speak in.
-  await page.evaluate(() => window.handpress.set({ size: 20 }));
-  await rig(page, { ink: 0.8, pressure: 0.55, damp: 0.35 });
+  // the cloth you dressed it to. Same discipline: thin film, so the sheet is clean and
+  // the only thing out of true is the water. The first cut of this check changed the body
+  // size instead, on the belief that transfer only jumps between leaves of the same size;
+  // that belief was wrong -- the raster belongs to the page and not to the fount, so a
+  // sheet set at 20 point lands on a wet sheet all the same, and this check spent its
+  // time reporting set-off instead of the pile.
+  await rig(page, { ink: THIN, pressure: 0.55, damp: 0.35 });
   await page.evaluate(() => window.handpress.setShop({ wet: 0.05 }));
   await page.evaluate(() => window.handpress.pull());
   await page.waitForTimeout(350);
@@ -775,7 +803,6 @@ async function checkShop(page, viewport) {
     /damp the paper/.test(parched.hint) && /clean pull/.test(parched.verdict)
     && !/well wetted|sodden/.test(parched.shop.pileSaid),
     `${parched.hint.slice(0, 56)} | ${parched.shop.pileSaid}`);
-  await page.evaluate(() => window.handpress.set({ size: 12 }));
 
   check(`${tag}: the cloth brings the pile back to what it was dressed to`,
     wet.shop.wet > 0.05 + (wet.shop.dressed - 0.05) * 0.8 && wet.shop.wet <= wet.shop.dressed + 1e-12,
@@ -1251,24 +1278,42 @@ async function checkPull(page, viewport) {
     termsAfter.tall <= 34, `"${termsAfter.note.slice(0, 40)}" at ${termsAfter.tall} px`);
 
 
+  // Before the next sheet goes down: the press knows the one under it is still wet, and
+  // says how long it has left. This is the only place that claim can live -- by the time
+  // the ghost is on the paper the sheet is already spoiled -- and it is the advice a
+  // printer would give, which is to wait. The seconds are the press's own clock.
+  check(`${tag}: the line warns that the sheet below is wet, in seconds it can count down`,
+    /the sheet below is wet \u2014 about \d+ s, or it marks this one/.test(l1.hint), l1.hint.slice(-70));
+
   // A second sheet on top of a wet one takes ink off it, always has. Two bars answer two
-  // different questions: READABLE is a fault, where the ghost reads as type; SEEABLE is a
-  // fact, where the ghost is as deep as the paper's own texture and the eye has therefore
-  // already found it. The press used to call every pull after the first a fault, then --
-  // after that was fixed -- went green over the shop's own settings while darkening the
-  // sheet by about eleven points of luma. Both halves are claimed: the pull stays clean,
-  // the line names the ghost, and the ghost is measurably on the paper.
+  // different questions and either one sends the sheet back: READABLE, where the ghost
+  // reads as type, and FAULT.soiled, where the white has simply stopped being white.
+  // Counting only the first -- which is what the grade did until 2026-12-02 -- let the
+  // shop's own settings mirror a whole page across the margin (0.157 of black on open
+  // paper, peaking at 0.168 under READABLE), darken the sheet by about eleven points of
+  // luma, and still call the pull clean while the line under the bed described the ghost.
   const ghostBefore = after;
   await page.evaluate(() => window.handpress.pull());
   await page.waitForTimeout(350);
   const twice = await page.evaluate(layout);
   const ghostAfter = await page.evaluate(canvasStats, 'sheet');
-  check(`${tag}: a ghost you can see is named on the line, and the pull is still called clean`,
-    /clean pull|work them/.test(twice.hint) && /set-off from the wet sheet below/.test(twice.hint),
-    twice.hint.slice(0, 84));
+  check(`${tag}: a ghost across the white is a fault, and both places say so`,
+    /^set-off \u00b7/.test(twice.hint) && /Set-off\./.test(twice.verdict),
+    `${twice.hint.slice(0, 50)} | ${twice.verdict.slice(0, 24)}`);
   check(`${tag}: and the ghost the line names is on the sheet as well`,
     ghostAfter.p25 < ghostBefore.p25 - 3,
     `the quarter-dark point went from ${ghostBefore.p25.toFixed(1)} to ${ghostAfter.p25.toFixed(1)}`);
+  // The way out, measured: a thin predecessor still leaves a ghost past SEEABLE, so the
+  // eye finds something and the line says what it is in brass, but under the send-back
+  // line, so the sheet goes into the order. A fault with no cure is a lecture.
+  await thinAhead(page);
+  await rig(page, { ink: 0.55, pressure: 0.5, damp: 0.35 });
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForTimeout(350);
+  const cured = await page.evaluate(layout);
+  check(`${tag}: a thin film leaves a ghost the line names without sending the sheet back`,
+    /clean pull/.test(cured.hint) && /set-off from the wet sheet below/.test(cured.hint),
+    cured.hint.slice(0, 100));
   // Heavy ink, only lightly dressed paper, and a body big enough that the film has
   // nowhere near enough travel to shut the counters: otherwise the sheet is fouled, and
   // a fouled sheet is reported as fouled -- correctly, and ahead of set-off in the
@@ -2016,7 +2061,10 @@ async function checkGlass(page, viewport) {
     action === 'pan-y', action);
 
   // A tap is a different gesture, and it still prints: the sweep's suppression must not
-  // outlive the sweep that earned it.
+  // outlive the sweep that earned it. Thin film first -- the claim is that the pull
+  // happens and the docket goes back to its standing lines, and a sheet the terms refuse
+  // puts its own sentence in the docket instead, which is the other check's business.
+  await thinAhead(page);
   await gesture(page, [['pointerdown', 0.5, 0.86], ['pointerup', 0.5, 0.86]]);
   await page.evaluate(() => document.getElementById('sheet').dispatchEvent(new MouseEvent('click', { bubbles: true })));
   await page.waitForFunction(() => !window.handpress.busy());
@@ -2254,6 +2302,13 @@ async function checkForme(page, viewport) {
  */
 async function checkOrders(page, viewport) {
   const tag = viewport.name;
+  // Every pull here has to be a sheet the terms accept, and the walk pulls leaves back to
+  // back at the speed a player does it -- which is exactly when a leaf marks the next one.
+  // The thin film is the shop's own answer (it is what the line under the bed amounts to),
+  // and it keeps the whole order clean without asking the runner to wait forty-five seconds
+  // between sheets. Nothing in this function is about the film; the claims are about the
+  // ledger, and the ledger only counts clean sheets.
+  await rig(page, { ink: THIN, pressure: 0.5, damp: 0.35 });
   const slip = () => page.evaluate(() => {
     const t = (id) => document.getElementById(id).textContent.replace(/\s+/g, ' ').trim();
     const s = document.getElementById('slip');
@@ -2898,6 +2953,11 @@ await checkColophon(browser);
  */
 async function checkImpressions(browser) {
   const { ctx, page } = await openPage(browser, { width: 1280, height: 800 });
+  // Part B hands sixteen leaf sheets to the ledger, one after another, so it is the same
+  // problem as the order walk: at the shop's own film the second sheet onwards are set-off
+  // and nothing is owed for them, which is correct and not what is being claimed. Thin
+  // film, and the paper keeps counting.
+  await rig(page, { ink: THIN, pressure: 0.5, damp: 0.35 });
 
   const ledger = () => page.evaluate(() => ({
     papers: new Set(window.handpress.run().map((i) => i.paper ?? i.id)).size,
