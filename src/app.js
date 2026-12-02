@@ -757,8 +757,19 @@ function belowPaper() {
 function tallScale(box) {
   const availW = Math.max(180, els.bed.clientWidth - 20);
   const fits = Math.max(240, window.innerHeight - paperTop() - belowPaper() - 8);
-  const budget = Math.min(Math.max(window.innerHeight * 0.68, 300), 820, fits);
-  return Math.min(1, availW / box.w, budget / box.h);
+  // Two thirds of the window is the paper's share while the lever lies under it: beyond
+  // that the bar is pushed off the first screen, which is a sheet with no visible way to
+  // print on it. Standing in the wood beside the sheet that reason no longer applies, and
+  // `fits` is the ceiling that still does the protecting -- it is read from the layout
+  // being priced, so it already knows the lever is beside the paper, air included.
+  //
+  // Measured at 1920 x 1080 before this distinction existed: the share capped the leaf at
+  // 734 px of a 751 px room while the bed kept 195 px of empty wood beside it and the pull
+  // ran 760 px wide underneath -- so the rule written to keep the press on one screen was
+  // spending paper on a layout that had already solved that problem a different way.
+  const share = els.press.classList.contains('barmost') ? 1 : 0.68;
+  const budget = Math.min(Math.max(window.innerHeight * share, 300), 820, fits);
+  return Math.min(sheetMax(), availW / box.w, budget / box.h);
 }
 
 /**
@@ -834,7 +845,7 @@ function bedMetrics() {
     // long -- the room left for paper was 127, and the floor drew the sheet 30 px under
     // the pull bar it was supposed to stay clear of. The number that survives is a guard
     // against a window nobody is printing in, not a promise about legibility.
-    scale = Math.min(1, Math.max(180, els.bed.clientWidth - 20) / box.w,
+    scale = Math.min(sheetMax(), Math.max(180, els.bed.clientWidth - 20) / box.w,
       Math.max(40, window.innerHeight - pinned - paperTop()) / box.h);
   } else {
     scale = tallScale(box);
@@ -860,6 +871,27 @@ function bedMetrics() {
  */
 const deviceScale = () => Math.min(3, window.devicePixelRatio || 1);
 const sampleScale = (cssW, srcW) => Math.max(1, Math.min(deviceScale(), srcW / cssW));
+
+/**
+ * How much larger than its own print unit the bed may draw a sheet.
+ *
+ * This was `1` since the first version, and `1` is wrong in the one window that has the
+ * room to notice: the press's raster is `PRINT_Q` samples per print unit, so a desktop at
+ * devicePixelRatio 1 could be shown two print samples for every screen pixel and was shown
+ * one. Measured at 1920 x 1080 with a proof leaf on the bed: the sheet stopped at exactly
+ * its own unit -- 491 x 698 -- while the bench kept 193 px of bare wood beside it. The cap
+ * was not hiding sampling there; it was refusing resolution the page already had.
+ *
+ * The bound is the same one `blit` keeps, read from the other side: it caps the canvas at
+ * one sample per print sample (`sampleScale`), so the screen runs out of print samples when
+ * cssW * deviceScale passes srcW, which is scale = PRINT_Q / deviceScale. Above that the
+ * sheet would be drawn from pixels that do not exist, which is what the cap exists for.
+ *
+ * The floor of 1 is the phone's case rather than a convenience: at devicePixelRatio 3 the
+ * compositor resamples whatever size the sheet is drawn at, so honouring 2/3 there would
+ * buy no sharpness and cost a legible page.
+ */
+const sheetMax = () => Math.max(1, PRINT_Q / deviceScale());
 
 let blitScratch = null;
 /**

@@ -204,6 +204,73 @@ async function checkSharpness(browser) {
   await ctx.close();
 }
 
+/**
+ * What a tall desktop window spends on paper, and the resolution it may spend it at.
+ *
+ * Two ceilings meet on the sheet and either one can be the binding one by accident, so
+ * both ends are asserted in the window where they are loosest -- and neither is visible
+ * from the three viewports that carry a baseline, which are all bound by width.
+ *
+ * The lower end is the paper's share of the bench. A tall window has wood beside the
+ * sheet, which the lever stands in; the leaf used to stop at its own print unit anyway,
+ * and at 1920 x 1080 that left 491 px of paper between 195 px of bare board while the pull
+ * ran 760 px wide underneath. The upper end is why there was a ceiling at all: the sheet is
+ * a blit of the press's raster, and past the print's own samples the bed would be showing
+ * pixels it interpolated and calling them a print.
+ */
+async function checkPaperRoom(browser) {
+  const { ctx, page, problems } = await openPage(browser, { width: 1920, height: 1080 });
+  const room = await page.evaluate(() => {
+    const r2 = (sel) => document.querySelector(sel).getBoundingClientRect();
+    const box = (sel) => {
+      const r = r2(sel);
+      return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom, w: r.width, h: r.height };
+    };
+    return {
+      leaf: box('.sheetwrap'), lever: box('.pull'),
+      board: document.querySelector('.bed').clientWidth,
+      // The two rooms the app prices the sheet against, measured the way it measures them:
+      // between edges, so a stylesheet change moves the test along with the layout.
+      paperTop: r2('.sheetwrap').top + scrollY,
+      belowPaper: r2('.actions').bottom - r2('.sheetwrap').bottom,
+      // The samples the blit actually read for this sheet, off the glass's own numbers.
+      srcW: window.handpress.glass().source?.w ?? 0,
+      dpr: window.devicePixelRatio,
+      aside: document.querySelector('.press').classList.contains('barmost'),
+      innerH: innerHeight,
+    };
+  });
+  // The paper has two rooms -- the board beside it and the window under it -- and it is
+  // sized by whichever is dearer. Either way it should be up against that room. A sheet
+  // that fills neither is capped by a third ceiling nobody priced, which is what this
+  // window did: 491 px of paper between 195 px of bare board, 698 tall of a 734 ceiling.
+  const roomW = room.board - 20, roomH = room.innerH - room.paperTop - room.belowPaper - 8;
+  check('desktop-wide: the paper is up against its room, in width or in height',
+    room.leaf.w >= roomW - 2 || room.leaf.h >= roomH - 2,
+    `leaf ${Math.round(room.leaf.w)} x ${Math.round(room.leaf.h)} of ${roomW} px board`
+      + ` and ${Math.round(roomH)} px of height`);
+  // And never past the print's own samples, which is the reason a ceiling was written: the
+  // bed is a blit of the press's raster, and above this the page would show pixels it
+  // interpolated and call them a print.
+  check('desktop-wide: and never past the print\'s own samples',
+    room.srcW >= room.leaf.w * room.dpr - 1,
+    `${room.srcW} print samples for ${Math.round(room.leaf.w * room.dpr)} screen px`);
+  check('desktop-wide: the lever stands in the wood beside the sheet', room.aside,
+    `beside=${room.aside}, pull ${Math.round(room.lever.y0)}-${Math.round(room.lever.y1)} of ${room.innerH}`);
+  // The paper's share of a tall window is unlimited only because the lever moved out of
+  // the way; these two are what that trade has to keep paying for.
+  check('desktop-wide: the whole sheet and the pull are on the first screen',
+    room.leaf.y0 >= 0 && room.leaf.y1 <= room.innerH && room.lever.y0 >= 0 && room.lever.y1 <= room.innerH,
+    `paper ${Math.round(room.leaf.y0)}-${Math.round(room.leaf.y1)}, pull to`
+      + ` ${Math.round(room.lever.y1)} of ${room.innerH} px`);
+  check('desktop-wide: the lever does not lie across the sheet', !overlaps(room.lever, room.leaf),
+    `pull ${Math.round(room.lever.x0)}-${Math.round(room.lever.x1)} x`
+      + ` ${Math.round(room.lever.y0)}-${Math.round(room.lever.y1)}, paper to`
+      + ` ${Math.round(room.leaf.x1)} x ${Math.round(room.leaf.y1)}`);
+  check('desktop-wide: the page runs clean at 1920', problems.length === 0, problems.join(' | '));
+  await ctx.close();
+}
+
 /** Read one canvas back as ink statistics, the way a visitor reads it: dark or not. */
 /**
  * The row above the bed, measured two ways, because one of the two is not enough.
@@ -2600,6 +2667,7 @@ for (const viewport of VIEWPORTS) {
 }
 
 await checkSharpness(browser);
+await checkPaperRoom(browser);
 
 await browser.close();
 
