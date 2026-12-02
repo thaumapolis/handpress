@@ -373,9 +373,18 @@ function chaseCell(w, h, one, at) {
       // The tooth is two scales wide and both are far below the downscale the bed applies,
       // so they arrive as a surface rather than as the crawl of a bitmap.
       const tooth = 0.94 + 0.07 * hash2(x >> 1, y >> 1) + 0.05 * hash2(x, y);
-      const wr = SHOULDER.r + (FURNITURE.r - SHOULDER.r) * near;
-      const wg = SHOULDER.g + (FURNITURE.g - SHOULDER.g) * near;
-      const wb = SHOULDER.b + (FURNITURE.b - SHOULDER.b) * near;
+      // `near` is 1 on a face and 0 out beyond the reach of the balls, so the low metal
+      // beside a face is SHOULDER and the ground beyond it is FURNITURE. This ran the other
+      // way for as long as the surface has existed: a halo of packing-tan stencilled round
+      // every letter, and shoulder grey filling the margins. That inversion is the whole of
+      // the plate's mud -- the reversal could not be read without the glass, and the suite
+      // could not see it because the only assertion on the plate is a range (mean 136 of 255
+      // either way). With the blend the way the three surfaces are named, the type stands
+      // 34 to 41 grey points out of the field around it against 18 to 22 before, which is
+      // what `the reversed type stands out of the metal it is locked in` now holds.
+      const wr = FURNITURE.r + (SHOULDER.r - FURNITURE.r) * near;
+      const wg = FURNITURE.g + (SHOULDER.g - FURNITURE.g) * near;
+      const wb = FURNITURE.b + (SHOULDER.b - FURNITURE.b) * near;
       const mr = wr + (FACE.r - wr) * here;
       const mg = wg + (FACE.g - wg) * here;
       const mb = wb + (FACE.b - wb) * here;

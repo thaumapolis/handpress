@@ -271,6 +271,35 @@ async function checkPaperRoom(browser) {
   await ctx.close();
 }
 
+/**
+ * The lifted forme's own contrast, read inside the chase.
+ *
+ * "Metal, not paper" is a range, and a range cannot see a swap. The surface blend that
+ * painted the packing's tan round every letter and the shoulder's grey out in the margins
+ * left the plate's mean inside its band the whole time it was wrong, and the reversal was
+ * unreadable for weeks. What a printer looks for when the paper comes off is the type
+ * standing out of the metal it stands in, so this measures the plate within the bevel and
+ * asks how far the dark of the type sits below the field around it -- an ordering, which a
+ * swap cannot survive. Measured on the shipped plate in Chromium at 1280 x 800: 38 of 255
+ * with the surfaces the way they are named, 16 with the blend reversed; the bound sits
+ * between the two, nearer the failure so the margin is on the side that has to hold.
+ */
+const plateContrast = (page) => page.evaluate(() => {
+  const cv = document.getElementById('sheet');
+  const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+  const inset = Math.max(2, Math.round(0.03 * Math.min(cv.width, cv.height)));
+  const lum = [];
+  for (let y = inset; y < cv.height - inset; y += 2) {
+    for (let x = inset; x < cv.width - inset; x += 2) {
+      const o = (y * cv.width + x) * 4;
+      lum.push(0.2126 * d[o] + 0.7152 * d[o + 1] + 0.0722 * d[o + 2]);
+    }
+  }
+  lum.sort((a, b) => a - b);
+  const q = (share) => Math.round(lum[Math.floor(share * (lum.length - 1))]);
+  return { dark: q(0.1), median: q(0.5) };
+});
+
 /** Read one canvas back as ink statistics, the way a visitor reads it: dark or not. */
 /**
  * The row above the bed, measured two ways, because one of the two is not enough.
@@ -2116,6 +2145,10 @@ async function checkForme(page, viewport) {
     `rack ${sheets} sheets, ${pulls} pulls`);
   check(`${tag}: the plate is metal, not paper`, plate.mean > 60 && plate.mean < 200,
     `mean ${plate.mean.toFixed(0)} of 255`);
+  const relief = await plateContrast(page);
+  check(`${tag}: the reversed type stands out of the metal it is locked in`,
+    relief.median - relief.dark >= 28,
+    `the plate's darkest tenth sits ${relief.median - relief.dark} of 255 below its own field`);
   check(`${tag}: and the bed tells a screen reader it is no longer showing a sheet`,
     /forme/.test(said.role), said.role.slice(0, 44));
   check(`${tag}: lifting costs the row above the bed no second line`,
