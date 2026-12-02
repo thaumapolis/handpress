@@ -44,6 +44,9 @@ if "$NODE_BIN" tests/orders.test.mjs | sed 's/^/  /'; then :; else status=1; fi
 echo "== making up =="
 if "$NODE_BIN" tests/impose.test.mjs | sed 's/^/  /'; then :; else status=1; fi
 
+echo "== the colophon =="
+if "$NODE_BIN" tests/colophon.test.mjs | sed 's/^/  /'; then :; else status=1; fi
+
 echo "== the copy =="
 if "$NODE_BIN" tests/book.test.mjs | sed 's/^/  /'; then :; else status=1; fi
 

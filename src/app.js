@@ -29,7 +29,8 @@ import { cropLeaf, inkedForme, printForme, sheetOf } from './sheet.js';
 import { bookPlan, bindCopy, collate } from './book.js';
 import { bedSurface } from './bench.js';
 import { GRADE, WORST, grade } from './grade.js';
-import { COMMISSIONS, OUTCOME, credit, newJob, nextJob, orderOf, reason } from './orders.js';
+import { COMMISSIONS, OUTCOME, credit, newJob, nextJob, orderOf, reason, servedAll } from './orders.js';
+import { colophon } from './colophon.js';
 import { drawGlass, glassAt } from './glass.js';
 
 // v3: a report saved by an older press has no `contrast` in it, and a sheet whose
@@ -1752,7 +1753,8 @@ async function pullImpression() {
     const onward = orderOf(nextJob(job));
     job = nextJob(job);
     slipNote = [`${servedOrder.client} takes all ${servedOrder.need} sheets.`,
-      onward === null ? 'That is the book served: what comes off the press now is your own work.'
+      onward === null
+        ? 'That is the book served: what comes off the press now is your own work, and the stick offers \u201cthis day, in type\u201d to account for it.'
         : `Next on the book: ${onward.ask} for ${onward.client.toLowerCase()}.`].join(' ');
     slipKind = 'good';
   } else {
@@ -2021,10 +2023,28 @@ function paintSlip() {
 
 function paintDay() {
   if (run.length === 0) { els.dayline.hidden = true; return; }
-  // A printer's day is told in sheets of paper, not in pulls: a quarter sheet is two
-  // formes and one leaf, and saying "4 sheets" over two of them is the kind of number a
-  // press should be least able to invent. So the tally groups the run by the sheet each
-  // impression was pulled on, and a sheet is only as good as its foulest forme.
+  const day = dayTally();
+  const parts = [...day.grades].map(([kind, n]) => `<b>${n}</b> ${kind}`);
+  // A leaf is one pull, so the formes only need naming when there are more of them than
+  // there was paper; on a day of single leaves this says exactly what it said before.
+  const formes = day.formes > day.sheets ? `, ${day.formes} formes` : '';
+  els.dayline.innerHTML = `Today: ${day.sheets} sheet${day.sheets === 1 ? '' : 's'}${formes} &mdash; ${parts.join(', ')}.`;
+  els.dayline.hidden = false;
+}
+
+/**
+ * The day as the shop counts it: paper, pulls, and the grade of each piece of paper.
+ *
+ * A printer's day is told in sheets of paper, not in pulls: a quarter sheet is two formes
+ * and one leaf, and saying "4 sheets" over two of them is the kind of number a press
+ * should be least able to invent. So the tally groups the run by the sheet each impression
+ * was pulled on, and a sheet is only as good as its foulest forme.
+ *
+ * This is the one place that arithmetic lives. The docket says it every pull and the
+ * colophon prints it once, and the two of them disagreeing about the paper would be the
+ * worst kind of bug in a shop whose whole subject is counting paper.
+ */
+function dayTally() {
   const bySheet = new Map();
   for (const item of run) {
     const key = item.paper ?? item.id;
@@ -2034,13 +2054,7 @@ function paintDay() {
   }
   const tally = new Map();
   for (const g of bySheet.values()) tally.set(g, (tally.get(g) ?? 0) + 1);
-  const parts = [...tally].map(([kind, n]) => `<b>${n}</b> ${kind}`);
-  const sheets = bySheet.size;
-  // A leaf is one pull, so the formes only need naming when there are more of them than
-  // there was paper; on a day of single leaves this says exactly what it said before.
-  const formes = run.length > sheets ? `, ${run.length} formes` : '';
-  els.dayline.innerHTML = `Today: ${sheets} sheet${sheets === 1 ? '' : 's'}${formes} &mdash; ${parts.join(', ')}.`;
-  els.dayline.hidden = false;
+  return { sheets: bySheet.size, formes: run.length, grades: tally };
 }
 
 const WORDS = {
@@ -2366,6 +2380,23 @@ function refreshWet() {
 
 /* ------------------------------------------------------------------ plumbing -- */
 
+/**
+ * A colophon is a display text. Set at the copy's 12 point the account of a day is about
+ * 3 px of type on a phone lying on its side, which is not a thing anybody could read off
+ * the printed sheet either; at 18 it is a page with a few lines on it, which is what a
+ * colophon is. The measure stays wherever the visitor left it, because that is theirs.
+ */
+const COLOPHON = { size: 18, lead: 3 };
+
+/** Today, in the shop's words, out of the rack and the shop and the stick. See colophon.js. */
+function dayColophon() {
+  return colophon({
+    ...dayTally(), wear: shop.wear, ink: shop.charge, aimInk: state.ink,
+    damp: shop.wet, aimDamp: state.damp, size: COLOPHON.size, measure: state.measure,
+    finished: servedAll(job), date: new Date(),
+  });
+}
+
 function buildPresets() {
   els.presets.innerHTML = '';
   for (const p of PRESETS) {
@@ -2382,6 +2413,29 @@ function buildPresets() {
     });
     els.presets.append(b);
   }
+  /* The shop's own text. Everything else in this row is a work somebody set two or five
+   * hundred years ago; this one is the day the visitor is standing in, and it is the only
+   * text here that cannot be got back once the rack has moved on. Taking it recomputes the
+   * account as it goes, so pressing it twice in a day prints the day twice over rather than
+   * the first hour of it twice over. */
+  const day = document.createElement('button');
+  day.type = 'button';
+  day.id = 'dayPreset';
+  day.textContent = 'This day, in type';
+  day.title = 'Your own day in the shop\u2019s words, set at 18 point as a colophon';
+  day.setAttribute('aria-pressed', String(state.preset === 'day'));
+  day.addEventListener('click', () => {
+    const words = dayColophon();
+    state.text = words; state.preset = 'day'; state.page = 0;
+    state.size = COLOPHON.size; state.lead = COLOPHON.lead;
+    for (const c of els.presets.children) c.setAttribute('aria-pressed', 'false');
+    day.setAttribute('aria-pressed', 'true');
+    // The stick moved, so the stick's own sliders have to say so: they are the readout of
+    // the setting the bed is about to be painted from.
+    syncControls();
+    relayout(); paintOutputs(); paintProof(); save();
+  });
+  els.presets.append(day);
 }
 
 function bind(el, key, after) {

@@ -73,7 +73,7 @@ A press with nothing to make is an instrument, and an instrument holds a strange
 - **Counted in sheets of paper, judged by their foulest side.** An order buys paper, so one side of a made-up sheet owes the other before anything is counted -- the slip says *half a sheet: the other side of this paper is still wanted* -- and a clean face on a silted back is a spoilt sheet: the tally goes to `1 spoilt` in rust and the remark names the fault.
 - **Refused work says why.** Print a quarto when the clerk wants leaves and the slip says *not this order: this paper is made up as a quarto, and the commission is a leaf*. Each commission fixes the make-up (the head) and the standard (the hands); none of them fixes the words, which are the printer's own.
 - **The proof is not your work.** The sheet you arrive at was pulled off a press you had not taken up, so it serves nothing. It is the only thing on the page that keeps a score, which is why `tools/browser-check.mjs` works the book end to end against the real press rather than trusting the module.
-- **Nothing is a gate.** The press prints whatever you ask of it, order book or not. Serving the university closes the book -- *That is the book served: what comes off the press now is your own work* -- and every setting on the bench is still yours to move.
+- **Nothing is a gate.** The press prints whatever you ask of it, order book or not. Serving the university closes the book -- *That is the book served: what comes off the press now is your own work, and the stick offers "this day, in type" to account for it* -- and every setting on the bench is still yours to move.
 
 The mechanism is `src/orders.js`, and it invents no law: it is bookkeeping over `grade()`, which counts the rendered sheet, and `shop.js`, which spends ink and damp and wear whether anybody is watching or not.
 
@@ -217,6 +217,7 @@ Everything shaded on this page is shaded from one place: the upper left. That is
 
 | Control | What it does |
 | --- | --- |
+| **this day, in type** | The stick's last chip is not a period text: it writes **your own day** as a colophon -- paper, formes, which sheets came clean, the state of face, ink and pile, the date -- and sets it at **18 point**, because a colophon is a display text. Print it and the next account counts it. Asserted as `the docket and the colophon tell one story about the same paper`, and in Node as `every figure in it is a figure the day had`. |
 | **Genesis, Chaucer, Caxton's colophon, All the letters** | Four settings to start from, in period spelling. The last is a set of pangrams spelled the old way -- `i` for `j`, `u` for `v` -- so every letter in the fount prints. |
 | **A printer's notes** | Copy long enough to fill a quarter sheet, written for this page and labelled as that. It is the instruction sheet for the press, set as type. |
 | **The copy box** | Set your own words. Everything below re-measures as you type. |

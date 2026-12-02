@@ -2718,6 +2718,7 @@ for (const viewport of VIEWPORTS) {
  * That last one is what stops the export being a second rendering of a press that merely
  * looks like the one on the bed.
  */
+
 async function checkKept(browser) {
   const { ctx, page, problems } = await openPage(browser, { width: 1280, height: 800 });
   await page.evaluate(() => window.handpress.set({ ink: 0.6, pressure: 0.55, damp: 0.4 }));
@@ -2787,6 +2788,95 @@ async function checkKept(browser) {
 await checkSharpness(browser);
 await checkPaperRoom(browser);
 await checkKept(browser);
+/*
+ * The shop's own account, taken and printed.
+ *
+ * The colophon is the one text in this app that a visitor may carry out of the shop as a
+ * printed page, and it is the one text the press writes about itself -- so the check is not
+ * that the words are on the page but that they are the *right* words about the day. They are
+ * read back twice, from the docket and from the copy, and compared, because the two are
+ * separate consumers of one tally and the failure worth catching is one of them drifting.
+ * The paper count comes from the rack itself, which is the fact behind both.
+ */
+async function checkColophon(browser) {
+  const { ctx, page, problems } = await openPage(browser, { width: 1280, height: 800 });
+  const chip = '#dayPreset';
+  const present = await page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    const row = document.getElementById('presets');
+    return el !== null && row !== null && row.contains(el);
+  }, chip);
+  check('the stick offers the day itself as copy', present, '#dayPreset beside the period texts');
+
+  // Two sheets first, because an account of nothing is an account of the shop's own proof,
+  // and one sheet, because the plural is where a counted sentence goes wrong.
+  await page.evaluate(() => window.handpress.set({ ink: 0.6, pressure: 0.55, damp: 0.4 }));
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForFunction(() => !window.handpress.busy());
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForFunction(() => !window.handpress.busy());
+
+  await page.click(chip);
+  await page.waitForTimeout(300);
+  const taken = await page.evaluate(() => ({
+    words: document.getElementById('copy').value,
+    size: window.handpress.state.size,
+    sizeSlider: Number(document.getElementById('size').value),
+    dayline: document.getElementById('dayline').textContent,
+    sheets: new Set(window.handpress.run().map((i) => i.paper ?? i.id)).size,
+    pulls: window.handpress.run().length,
+    pressed: document.getElementById('dayPreset').getAttribute('aria-pressed'),
+  }));
+  check('taking the day writes it into the stick, and says which chip is set',
+    /This day.s work, set and pulled in this shop/.test(taken.words) && taken.pressed === 'true',
+    `${taken.words.slice(0, 60)} | pressed ${taken.pressed}`);
+  check('and the account is the day the rack holds',
+    taken.words.includes(`${taken.sheets} sheets of paper`),
+    `${taken.dayline} | ${taken.sheets} sheets in the rack`);
+  // The two consumers of one tally: every figure the docket printed has to be in the
+  // sentence too, or the shop is telling two stories about the same paper.
+  const docket = [...taken.dayline.matchAll(/(\d+)\s+(sheet[s]?|formes|[^,.;]+)/g)]
+    .map((m) => [Number(m[1]), m[2].replace(/\.$/, '')]);
+  const drift = docket.filter(([n, kind]) => {
+    const paper = kind.startsWith('sheet') ? `${n} sheet${n === 1 ? '' : 's'} of paper` : `${n} ${kind}`;
+    return !taken.words.includes(paper);
+  });
+  check('the docket and the colophon tell one story about the same paper', drift.length === 0,
+    `${taken.dayline} against ${taken.words.slice(0, 76)}`);
+  check('a colophon is set as a display text, and the stick says so',
+    taken.size === 18 && taken.sizeSlider === 18 && taken.words.includes('Set in 18 point'),
+    `state ${taken.size}, slider ${taken.sizeSlider}`);
+  check('and the book is not said to be ended until it is served',
+    !/Here ends the book/.test(taken.words), taken.words.slice(0, 40));
+
+  // Print the account. It is copy like any other, so the press owes it the same ink, the
+  // same wear and the same reckoning -- and the next account has to include it.
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForFunction(() => !window.handpress.busy());
+  const printed = await page.evaluate(async () => {
+    const d = document.getElementById('sheet').getContext('2d').getImageData(0, 0,
+      document.getElementById('sheet').width, document.getElementById('sheet').height).data;
+    let dark = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] < 120) dark += 1;
+    return { dark: dark / (d.length / 4), sheets: new Set(window.handpress.run().map((i) => i.paper ?? i.id)).size };
+  });
+  check('the account of the day comes off the press like any other sheet', printed.dark > 0.002,
+    `${(printed.dark * 100).toFixed(2)}% of it is mark`);
+  await page.click(chip);
+  await page.waitForTimeout(200);
+  const again = await page.evaluate(() => ({
+    words: document.getElementById('copy').value,
+    sheets: new Set(window.handpress.run().map((i) => i.paper ?? i.id)).size,
+  }));
+  check('and printing the account puts it in the account',
+    again.words.includes(`${again.sheets} sheets of paper`) && again.sheets === printed.sheets,
+    `${again.sheets} sheets | ${again.words.slice(0, 60)}`);
+  check('the shop kept its own books while it wrote about itself', problems.length === 0, problems.join(' | '));
+  await ctx.close();
+}
+
+
+await checkColophon(browser);
 
 await browser.close();
 
