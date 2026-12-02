@@ -273,6 +273,10 @@ function foldable() {
 
 /** Is the bed showing a folded book rather than a flat sheet? */
 const reading = () => state.folded && foldable();
+/** Whether the standing chase carries ink on both sides. Not "is the paper finished" -- a
+ * worked forme keeps both sides on the bed long after the paper under it has changed -- but
+ * the two places that decide whether the arrow has somewhere to go ask exactly this. */
+const chaseInked = () => view.forms[0] !== null && view.forms[1] !== null;
 
 /* ------------------------------------------------------------------- the copy -- */
 /*
@@ -1298,7 +1302,12 @@ function paintPager() {
     // one-sheet job never says it at all: there is nothing to be one of.
     if (sheetCount() > 1) tiers.push(`sheet ${state.sheet + 1} of ${sheetCount()} \u00b7 ${forme} \u00b7 pages ${folios}`);
     els.prevPage.disabled = state.sheet === 0 && state.forme === 0;
-    els.nextPage.disabled = state.sheet === sheetCount() - 1 && state.forme === 1;
+    // At the last forme of the last sheet the arrows used to stop, which quietly meant that a
+    // printer who set a book of one sheet could print exactly one copy of it. The chase is
+    // still standing and the paper under it is finished, so the arrow's next stop is the
+    // first forme again with fresh paper — the next sheet of the edition. It is offered only
+    // once both sides exist, because otherwise the arrow would walk off a half-made sheet.
+    els.nextPage.disabled = state.sheet === sheetCount() - 1 && state.forme === 1 && !chaseInked();
   } else {
     tiers = [`${state.page + 1} of ${geom.pages.length}`, `page ${state.page + 1} of ${geom.pages.length}`];
     els.prevPage.disabled = state.page === 0;
@@ -1363,7 +1372,13 @@ async function stepPager(delta) {
     // next sheet and a different chase. Stepping across that boundary is not turning the
     // same paper over -- it is a new quire, with nothing printed on it yet -- so what was
     // printed is put away and the bed goes back to blank paper.
-    const at = Math.max(0, Math.min(sheetCount() * 2 - 1, (state.sheet * 2 + state.forme) + delta));
+    const last = sheetCount() * 2 - 1;
+    const wanted = state.sheet * 2 + state.forme + delta;
+    // Wrapping is the edition, not a loop: it happens in one place only, off the end of the
+    // last forme of the last sheet, and only when that paper is finished. Anywhere else the
+    // arrows stop where the book stops.
+    const wrapped = wanted > last && chaseInked();
+    const at = wrapped ? 0 : Math.max(0, Math.min(last, wanted));
     const sheet = Math.floor(at / 2);
     if (sheet !== state.sheet) {
       state.sheet = sheet;
@@ -1452,14 +1467,24 @@ function bedSummary() {
     // A made-up sheet is not finished until both sides have had their turn on the bed,
     // and that is worth saying: it is the one thing about a press a reader of the
     // finished book never has to think about.
-    const other = 1 - state.forme;
     if (view.forms[state.forme] === null) {
       return ['this side of the sheet is still blank \u2014 pull, and it takes the ink', ''];
     }
-    if (view.forms[other] === null) {
+    // What the press wants next is a question about the paper, not about the chase. Once a
+    // forme is being worked the two come apart: the metal keeps both sides inked forever,
+    // while the sheet under it is new on every pull. Asking the metal is what made the line
+    // go straight to "both formes are printed" on a fresh sheet, which is the one state where
+    // a printer most needs telling to turn it over.
+    const onPaper = sidesOnPaper(lastPaper);
+    if (!onPaper.has(state.forme)) {
+      return ['a fresh sheet is on the chase \u2014 pull, and it takes this side', ''];
+    }
+    if (!onPaper.has(1 - state.forme)) {
       return ['this forme is printed \u2014 turn the sheet with the arrows, and pull again for its other side', ''];
     }
-    return ['both formes are printed \u2014 fold it, and the sheet is a book', ''];
+    // Both gestures are open from here, and the line names both, because the one that is
+    // easy to miss — print it again — is the reason a forme exists at all.
+    return ['both formes are printed \u2014 pull again for the next sheet, or fold it and this one is a book', ''];
   }
   return said;
 }
@@ -1668,11 +1693,17 @@ async function pullImpression() {
     }
   }
 
-  // Which piece of paper is on the bed. A made-up sheet is pulled twice and the second
-  // forme goes on the same leaf turned over, so a new sheet begins exactly where the press
-  // lays a fresh one down: on a bed with nothing printed on it yet. The day's account
-  // counts these, and nothing else gives it a right to.
-  const paper = made && (view.forms[0] !== null || view.forms[1] !== null) ? lastPaper : ++lastPaper;
+  // Which piece of paper is on the bed. A forme is locked up and worked: a printer pulls a
+  // sheet, takes it off, and lays another on the same chase — that is what a forme is *for*,
+  // and it is how one composition ever becomes an edition. So a second impression is a
+  // second piece of paper whenever the side about to be pulled is already inked on the one
+  // under the chase. The bed is not the question: for a book of one sheet the chase never
+  // comes off, so a press that asked the bed would put every impression of the day on one
+  // leaf and go on paying the order for all of them. The day's account counts these papers,
+  // and nothing else gives it a right to.
+  const inked = made ? sidesOnPaper(lastPaper) : new Set();
+  const pairs = made && !inked.has(state.forme) && inked.has(1 - state.forme);
+  const paper = pairs ? lastPaper : ++lastPaper;
   const res = made
     ? printForme({ geom, makeUp: state.makeUp, placements: plan().sides[state.forme], recipe })
     : pull({ geom, pageIndex: state.page, recipe, ghost });
@@ -1732,14 +1763,18 @@ async function pullImpression() {
   state.side = 'recto';
   els.flip.setAttribute('aria-pressed', 'false');
 
-  // The commission. A made-up sheet is two pulls and one piece of paper, so nothing is
-  // owed until the pair is on the bed, and the pair is judged by its fouler side -- the
-  // same rule the day's tally counts with. `foldable()` is asked rather than a private
-  // bookkeeping of forme flags, because it is already the press's own answer to "are both
-  // sides of this paper printed, and still the sheet the plan would make".
-  const completes = !made || foldable();
-  const other = completes && made ? view.forms[1 - state.forme] : null;
-  const sides = other === undefined || other === null ? [item] : [item, { report: other.report, ghosted: false }];
+  // The commission. A made-up sheet is two pulls and one piece of paper, so nothing is owed
+  // until both sides of *this* paper are on the bed, and the pair is judged by its fouler
+  // side — the same rule the day's tally counts with. It used to ask `foldable()`, which
+  // answers "are both sides printed somewhere on this chase" and so stayed true for every
+  // impression after the first: the order was paid a fresh sheet for each pull, and a book of
+  // sixty pulls served itself in forty-one. The pair now is the pair the paper was named by,
+  // which is the only pairing that cannot disagree with the day's own tally.
+  const completes = !made || pairs;
+  const mate = completes && made
+    ? run.find((i) => i !== item && i.paper === paper && (i.formSide ?? 0) === 1 - state.forme)
+    : null;
+  const sides = mate === undefined || mate === null ? [item] : [item, mate];
   // The shop's own proof is not the visitor's work: it was pulled off a press they had
   // not taken up, and giving it to them would hand out the first sheet of the first
   // commission before they had read what it asks. Nothing is owed and nothing is earned.
@@ -2388,6 +2423,25 @@ function refreshWet() {
  */
 const COLOPHON = { size: 18, lead: 3 };
 
+/**
+ * Which sides of the chase are already inked on one piece of paper.
+ *
+ * `run` is newest first and every entry carries the paper it was pulled on, so this reads
+ * the day rather than keeping a second bookkeeping of it: a forme worked twice has two
+ * entries sharing a number, and a paper waiting for its other side has one. Restricted to
+ * the make-up and the sheet in hand, because a forme's paper belongs to that chase — change
+ * the make-up and the new one is locked up over fresh paper.
+ */
+function sidesOnPaper(n) {
+  const seen = new Set();
+  for (const i of run) {
+    if (i.paper === n && i.makeUp === state.makeUp && (i.sheet ?? 0) === state.sheet) {
+      seen.add(i.formSide ?? 0);
+    }
+  }
+  return seen;
+}
+
 /** Today, in the shop's words, out of the rack and the shop and the stick. See colophon.js. */
 function dayColophon() {
   return colophon({
@@ -2690,8 +2744,11 @@ function init() {
   // the page really prints the ink the balls carry rather than the ink the slider does.
   window.handpress = {
     state, counters, geom: () => geom, run: () => run, shop: () => shop,
-    // The order book: which commission is up, and what it is owed.
+    // The order book: which commission is up, and what it is owed. `order` is the terms the
+    // ledger is being measured against, so a check that drives the whole book can ask which
+    // make-up is wanted instead of restating the list and drifting from it.
     job: () => job,
+    order: () => orderOf(job),
     model: () => printModel(recipeNow()), recipe: recipeNow,
     // The picture on the bed at the press's own resolution: what `save the sheet` writes,
     // without the download attached to it. See `sheetPng`.

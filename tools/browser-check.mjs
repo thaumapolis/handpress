@@ -2878,6 +2878,159 @@ async function checkColophon(browser) {
 
 await checkColophon(browser);
 
+/*
+ * A forme stays locked up; the paper does not.
+ *
+ * This is the arithmetic the order book is built on. A printer pulls a forme, takes the
+ * sheet off, and lays another one on the same chase -- that is what a forme is *for*, and
+ * it is why a commission that buys eight sheets costs sixteen pulls rather than eight. The
+ * press used to answer "is this a new piece of paper" by asking whether the bed still held
+ * a forme, which is a question whose answer never changes once a chase is standing: so the
+ * second, third and eighth impression of a forme all landed on one paper, the ledger took
+ * each of them as a whole sheet, and a book of sixty pulls finished in forty-one while the
+ * day's own line claimed three sheets of paper for it.
+ *
+ * The rule these checks hold is the physical one: a fresh sheet begins when the side about
+ * to be pulled is already inked on the paper under the chase. Part A says that about the
+ * paper; part B says it about the money, and needs an order whose terms match the make-up,
+ * which means serving the two leaf commissions first. That is sixteen pulls, and they are
+ * the price of testing the thing the game actually rests on.
+ */
+async function checkImpressions(browser) {
+  const { ctx, page } = await openPage(browser, { width: 1280, height: 800 });
+
+  const ledger = () => page.evaluate(() => ({
+    papers: new Set(window.handpress.run().map((i) => i.paper ?? i.id)).size,
+    forms: window.handpress.run().length,
+    sides: window.handpress.run().slice(0, 6).map((i) => i.formSide),
+    paper: [...new Set(window.handpress.run().slice(0, 6).map((i) => i.paper))],
+    dayline: document.getElementById('dayline').textContent,
+    job: window.handpress.job(),
+  }));
+  const pull = async () => {
+    await page.evaluate(() => window.handpress.pull());
+    await page.waitForFunction(() => !window.handpress.busy());
+    await page.waitForTimeout(60);
+    return ledger();
+  };
+  // The press says "turn the sheet with the arrows", plural, and which of the two is live
+  // depends on which side you are standing on: at the last forme of a sheet the way on is
+  // back to the first one. Take whichever arrow is offered, as a pair of hands would.
+  const turn = async () => {
+    const picked = await page.evaluate(() => {
+      for (const id of ['nextPage', 'prevPage']) {
+        const b = document.getElementById(id);
+        if (!b.disabled) { b.click(); return id; }
+      }
+      return null;
+    });
+    await page.waitForTimeout(90);
+    return picked;
+  };
+  const hint = () => page.evaluate(() => document.getElementById('bedHint').textContent);
+  // The bench tended before every pull, so that nothing in part B can be blamed on the
+  // shop drifting out of true rather than on the paper being miscounted.
+  const tended = async () => {
+    await page.evaluate(() => {
+      const s = window.handpress.shop(); const st = window.handpress.state;
+      const tap = (id) => {
+        const b = document.getElementById(id);
+        if (!b.disabled) b.click();
+      };
+      // The same policy tools/drive-book.mjs runs: beat, dress a pile that has fallen
+      // short, and wipe once the form crosses the point its own row wakes at. Skipping the
+      // cloth is how the first cut of this walk lost eight sheets to a tint.
+      if (s.charge < st.ink * 0.9) tap('beatInk');
+      if (s.wet < st.damp - 0.02) tap('wetPile');
+      if (s.grime > 0.25) tap('wipeForm');
+    });
+    await page.waitForTimeout(40);
+    return pull();
+  };
+
+  const proof = await ledger();
+  check('the shop\u2019s own proof is one piece of paper on the day',
+    proof.papers === 1 && proof.forms === 1, `${proof.papers} papers over ${proof.forms} pulls`);
+
+  await page.evaluate(() => window.handpress.set({ makeUp: 'quarto' }));
+  await page.waitForTimeout(150);
+  const first = await pull();
+  check('the first side of a quarto is half of a new paper',
+    first.papers === 2 && first.sides[0] === 0 && first.job.done === 0,
+    `${first.papers} papers, side ${first.sides[0]}, ${JSON.stringify(first.job)}`);
+
+  await turn();
+  const second = await pull();
+  check('and turning it over finishes that same paper, not a second one',
+    second.papers === 2 && second.sides[0] === 1 && second.paper[0] === first.paper[0],
+    `${second.papers} papers; ${second.paper[0]} against ${first.paper[0]}`);
+
+  // Here is the whole bug in one gesture: the chase is still standing, so the press has to
+  // understand that a third pull is fresh paper rather than the same leaf printed twice.
+  await turn();
+  const third = await pull();
+  check('a forme keeps its chase, but a second impression is a new piece of paper',
+    third.papers === 3 && third.sides[0] === 0 && third.paper[0] !== second.paper[0],
+    `${third.papers} papers over ${third.forms} pulls; ${JSON.stringify(third.paper)}`);
+
+  // The sentence under the bed is the press telling anybody what it wants next, and once a
+  // forme is being worked that is a question about the paper: the metal keeps both sides
+  // inked for good, so a line keyed to the metal says "both formes are printed" above a sheet
+  // nothing has been printed on at all. Both halves of the distinction are pinned here, on
+  // the two pulls where the chase and the paper disagree.
+  check('the line under the sheet speaks about the paper, not the metal, mid-impression',
+    /this forme is printed/.test(await hint()), await hint());
+  await turn();
+  check('and it knows a fresh sheet on a worked chase from a finished one',
+    /a fresh sheet is on the chase/.test(await hint()), await hint());
+  const fourth = await pull();
+  check('the day counts the paper the press made, not the pulls it did',
+    fourth.papers === 3 && fourth.forms === 5 && /3 sheets/.test(fourth.dayline),
+    `${fourth.dayline} | ${fourth.forms} pulls`);
+  check('and the bed still reads as a folded sheet, chase and all',
+    await page.evaluate(() => window.handpress.sheet().foldable), 'sheet().foldable false');
+
+  // Part B: the ledger, against an order whose terms the make-up actually matches. That
+  // means walking past the two commissions that buy leaves, which is what a player does
+  // first anyway; the make-up goes back to leaf to do it, because every pull above is a
+  // quarto and a quarto pays nothing toward either of them.
+  await page.evaluate(() => window.handpress.set({ makeUp: 'leaf' }));
+  await page.waitForTimeout(150);
+  for (let i = 0; i < 16; i++) await tended();
+  const toFolio = await page.evaluate(() => {
+    // forme 0 because the walk above ended wherever the quarto left it, and the sequence
+    // below is stated as first side, second side, third pull, fourth.
+    window.handpress.set({ makeUp: 'folio', forme: 0 });
+    return window.handpress.job();
+  });
+  await page.waitForTimeout(150);
+  check('the two leaf commissions are served and a folio order is up',
+    toFolio.at === 2, JSON.stringify(toFolio));
+
+  const f1 = await pull();
+  check('a folio\u2019s first side owes its second before the order is owed anything',
+    f1.job.done === 0, `${f1.job.done} of ${JSON.stringify(f1.job)}`);
+  await turn();
+  const f2 = await pull();
+  check('and the pair, together, is one sheet',
+    f2.job.done === 1, `${f2.job.done} of ${JSON.stringify(f2.job)}`);
+  // The failing case, stated as the order's own claim: impressions are paid for, sheets are
+  // not. Three pulls on a standing chase have made one finished sheet and one half of
+  // another, so nothing is owed for the third.
+  await turn();
+  const f3 = await pull();
+  check('a third impression is not a second finished sheet',
+    f3.job.done === 1, `${f3.job.done} of ${JSON.stringify(f3.job)}`);
+  await turn();
+  const f4 = await pull();
+  check('and the fourth one is',
+    f4.job.done === 2, `${f4.job.done} of ${JSON.stringify(f4.job)}`);
+
+  await ctx.close();
+}
+
+await checkImpressions(browser);
+
 await browser.close();
 
 if (failures.length > 0) {
