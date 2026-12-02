@@ -2,7 +2,8 @@
 # The acceptance checklist, in one command.
 #
 #   tools/check.sh            syntax, the four model suites, generated-page freshness
-#   tools/check.sh --browser  also drive the built page in a headless browser
+#   tools/check.sh --browser  also drive the built page in a headless browser, then serve
+#                             the whole order book from first commission to colophon
 #
 # Nothing here reaches the network. Node comes from PATH; esbuild from NODE_PATH,
 # which the flake sets. A layer whose library is genuinely missing fails rather than
@@ -84,6 +85,13 @@ if [ "${1:-}" = "--browser" ]; then
   # fails loudly when neither the flake's browser nor Playwright's own can be started.
   elif ! bash tools/run-browser-check.sh; then
     echo "FAIL browser check (frames in .tmp/shots)"; status=1
+  # Whether the game can be *finished* is the claim every check above sits on, and until
+  # now the sentence that ends it had only ever been pinned in Node, by handing
+  # colophon.js a tally it was told to trust. Sixty pulls, so this is minutes rather than
+  # seconds -- which is why it is its own process and not another section of
+  # browser-check.mjs. A failure there names the commission and the pull it stopped at.
+  elif ! "$NODE_BIN" tools/drive-book.mjs 2>&1 | sed 's/^/  /'; then
+    echo "FAIL the order book was not served end to end (tools/drive-book.mjs)"; status=1
   fi
 fi
 

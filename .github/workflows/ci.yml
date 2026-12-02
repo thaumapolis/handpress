@@ -61,7 +61,9 @@ jobs:
       # touch target, on a phone the ink is nearer the sheet than the stick is, and a
       # resize settles instead of thrashing the paint. Not a `nix flake check`: Chromium
       # needs --no-sandbox and a writable directory for frames, which no build sandbox
-      # promises.
+      # promises. The same command then serves the whole order book -- sixty pulls, all
+      # six commissions, the colophon -- because "this can actually be finished" is the
+      # claim every frame above rests on and no frame makes.
       - name: Paint the page
         run: nix develop --command bash tools/check.sh --browser
 
