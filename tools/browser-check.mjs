@@ -1797,6 +1797,75 @@ async function checkImpose(page, viewport) {
  * -- which is the failure `and the ghost the line names is on the sheet as well` exists to
  * catch, raised against a fixture rather than against the press.
  */
+/**
+ * The ask on the lever, and what answers it.
+ *
+ * A first visit has one thing to notice, and the page says so with a brass ring on the pull
+ * rather than with another sentence: the words are already on the button, and a line of
+ * coaching above the bed is a line off the paper. These checks ask the compositor, not the
+ * pixels, because a baseline of a breathing ring would be a baseline with a phase -- the
+ * screenshotter paints an infinite animation's first frame, which is the invisible one.
+ *
+ * Its own page: it pulls, and the ask only exists on a day nobody has pulled on.
+ */
+async function checkInvitation(browser, viewport) {
+  const tag = viewport.name;
+  const { ctx, page, problems } = await openPage(browser, viewport);
+  const ring = () => page.evaluate(() => {
+    const b = document.getElementById('pull');
+    const a = getComputedStyle(b, '::after');
+    return { said: window.handpress.invited(), on: b.classList.contains('invite'),
+      // `content` is the direct answer to "is there a ring at all": with no pseudo-element
+      // matching, Chromium says `none` and every other property reads its default, which is
+      // how an assertion on opacity alone would have been fooled into seeing one.
+      content: a.content, animation: a.animationName, opacity: Number(a.opacity) };
+  });
+  const asked = await ring();
+  check(`${tag}: the lever asks a first visitor to pull, with a ring rather than a new line`,
+    asked.said === true && asked.on === true && asked.content !== 'none' && asked.opacity > 0.4
+    && asked.animation === 'none',
+    JSON.stringify(asked));
+  // The ask is painted by the compositor, so it may not move the paper -- the one claim
+  // about it that could otherwise be quietly untrue at some width nobody posed.
+  const boxes = await page.evaluate(() => {
+    const size = () => {
+      const r = document.getElementById('sheet').getBoundingClientRect();
+      return `${Math.round(r.width)}x${Math.round(r.height)}`;
+    };
+    const withRing = size();
+    document.getElementById('pull').classList.remove('invite');
+    const without = size();
+    document.getElementById('pull').classList.add('invite');
+    return { withRing, without };
+  });
+  check(`${tag}: and the ask costs the paper nothing`, boxes.withRing === boxes.without, JSON.stringify(boxes));
+  // Nothing about the ask is allowed to lean on motion, so switching motion off must change
+  // the picture not at all. This is the check that keeps it that way: a pulse would satisfy
+  // every other line here and would put a phase into the baselines.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const still = await ring();
+  check(`${tag}: and the ask is the same picture with motion off, because it never used any`,
+    still.said === asked.said && still.opacity === asked.opacity && still.animation === asked.animation,
+    `${JSON.stringify(still)} against ${JSON.stringify(asked)}`);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  // The opening proof is a pull the page did itself, and the browser test's hook is a pull
+  // with no hand on it. Neither is an answer to an ask addressed to a person.
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForFunction(() => !window.handpress.busy());
+  await page.waitForTimeout(450);
+  const machine = await ring();
+  check(`${tag}: a sheet pulled by nobody in particular is not yet an answer`,
+    machine.said === true && machine.on === true && machine.opacity > 0.4, JSON.stringify(machine));
+  await page.click('#pull');
+  await page.waitForFunction(() => !window.handpress.busy());
+  await page.waitForTimeout(450);
+  const answered = await ring();
+  check(`${tag}: and one pull by hand is the whole answer, given once`,
+    answered.said === false && answered.on === false && answered.content === 'none', JSON.stringify(answered));
+  await ctx.close();
+  check(`${tag}: the invitation left its page able to draw`, problems.length === 0, problems.join(' | '));
+}
+
 async function checkGlass(page, viewport) {
   const tag = viewport.name;
   await page.evaluate(() => window.handpress.pull());
@@ -2491,6 +2560,9 @@ for (const viewport of VIEWPORTS) {
   // Its own pages, three of them: it runs a press into the dirt and photographs the same
   // pull off a clean form and a fouled one, which cannot be done on paper already used.
   await checkDirt(browser, viewport);
+
+  // Its own page: it answers the lever, and the ask only lives on a day nobody has pulled on.
+  await checkInvitation(browser, viewport);
 
   // Its own page too: it works a whole commission, and a press that has served an order is
   // a state no other check expects to find.

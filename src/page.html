@@ -490,6 +490,24 @@ button.pull{flex:1 1 190px;min-height:52px;border-radius:9px;border:1px solid #7
   box-shadow:0 6px 16px -8px #000,0 1px 0 rgba(255,255,255,.35) inset}
 button.pull:active{transform:translateY(2px);box-shadow:0 2px 6px -4px #000}
 button.pull[disabled]{filter:grayscale(.6) brightness(.7);cursor:progress}
+/* The press asks once. Until a hand has answered the lever it wears a brass ring, and the
+ * ring comes off for good the first time it is answered. It is a ring rather than a sentence
+ * because the sentence is already on the button: repeating words is noise, while lighting an
+ * edge is a gesture.
+ *
+ * A pseudo-element rather than `outline` or `box-shadow`, for two reasons: the focus ring
+ * belongs to the keyboard and must not be overwritten, and the two shadows on this button are
+ * already spoken for -- one by its resting state, one by the sticky bar a phone on its side
+ * gives it.
+ *
+ * It does not breathe, and that is a measurement rather than a preference. A pulsing ring put
+ * the pull button into five baselines at whatever phase the shutter caught: Playwright's
+ * `animations: disabled` is supposed to still an infinite animation, and on Chromium 153 it
+ * left this one running, so the first-look pictures stopped being repeatable. An ask has to
+ * be there or not be there; a screenshot of it has to agree with a visitor about which. */
+button.pull{position:relative}
+button.pull.invite::after{content:"";position:absolute;inset:-3px;border-radius:12px;
+  border:2px solid var(--brass);opacity:.5;pointer-events:none}
 
 .readout{display:grid;gap:7px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));
   background:var(--panel-2);border:1px solid var(--hair);border-radius:8px;padding:11px}

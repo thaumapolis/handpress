@@ -1476,6 +1476,32 @@ function setPlate(phase) {
 /** Wait until `ms` after `started`, however long the press itself took. */
 const until = (started, ms) => new Promise((r) => setTimeout(r, Math.max(0, ms - (performance.now() - started))));
 
+/**
+ * Whether the press is still asking for its first pull, and the two lines that say it.
+ *
+ * The page pulls a proof before anybody touches it, so "has a pull happened" is not the
+ * question. The question is whether a hand has answered the lever, and only a hand counts --
+ * which is why the browser tests' own `pull()` hook is not one of these paths, and why the
+ * opening proof is not either.
+ *
+ * It is said once per visit and then never again. The app's other standing invitation, the
+ * one for the glass, is retired by using the glass; an ask that had to be repeated would be
+ * a complaint about the first one. Nothing about it costs the paper a line: it is a ring on
+ * the lever, painted by the compositor, and it moves no box on the page.
+ */
+let pullInvite = true;
+const paintPullInvite = () => els.pull.classList.toggle('invite', pullInvite);
+
+/** The lever, answered. Retires the ask before the impression starts, so the ring is gone
+ *  by the time the plate has anything to say. */
+function pullByHand() {
+  if (pullInvite) {
+    pullInvite = false;
+    paintPullInvite();
+  }
+  return pullImpression();
+}
+
 async function pullImpression() {
   if (pulling) return;
   counters.pull++;
@@ -2284,7 +2310,7 @@ function init() {
     relayout(); paintProof(); save();
   });
 
-  els.pull.addEventListener('click', pullImpression);
+  els.pull.addEventListener('click', pullByHand);
   // The arrows sit at the head of the bed and the leaf is under your hand, so on a touch
   // screen a leaf also turns with a swipe across it. A swipe is not a tap: the click that
   // follows a finger lifted after a horizontal drag must not put another sheet on the
@@ -2338,10 +2364,10 @@ function init() {
       stepPager(e.clientX - box.left < box.width * 0.45 ? -1 : 1);
       return;
     }
-    pullImpression();
+    pullByHand();
   });
   els.sheet.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pullImpression(); return; }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pullByHand(); return; }
     // The glass is an instrument you point at a letter, and a pointer is not the only way
     // to do that: the arrows bring it up over the middle of the paper and walk it about,
     // and Escape lays it down. Without this the closest look at a fault is available to
@@ -2439,7 +2465,7 @@ function init() {
   });
 
   document.addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); pullImpression(); }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); pullByHand(); }
     const t = e.target;
     if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT')) return;
     if (e.key === 'ArrowLeft') els.prevPage.click();
@@ -2451,7 +2477,7 @@ function init() {
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { relayout(); paintProof(); });
 
   els.bed.style.backgroundImage = `url("${bedSurface()}")`;
-  paintOutputs(); paintGauge(); paintShop(); paintSlip(); relayout(); paintProof();
+  paintOutputs(); paintGauge(); paintShop(); paintSlip(); paintPullInvite(); relayout(); paintProof();
 
   if (run.length > 0) {
     els.rackEmpty.style.display = 'none';
@@ -2550,6 +2576,10 @@ function init() {
     // check asks rather than sleeps, because the pull is the slowest thing here and a
     // fixed pause would be either too long for a laptop or a race on a runner.
     busy: () => opening || pulling,
+    // Whether the lever is still asking to be pulled. `pull()` is a machine and a machine
+    // does not answer an ask addressed to a hand; a check that wants to see the answer uses
+    // a click. See `pullInvite`.
+    invited: () => pullInvite,
     async pull() { await pullImpression(); },
     audit: () => view.item ? view.item.report : null,
     // The lifted sheet: whether the bed is showing the metal rather than a print. The
