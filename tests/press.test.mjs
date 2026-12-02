@@ -12,9 +12,9 @@
  * (forme.PRINT_Q, two samples per layout pixel), with `s` set to match. At 1:1 a
  * hairline is one sample wide and the whole exercise degenerates into antialiasing.
  */
-import { printModel, printSheet, distanceField, counterMask, audit, bodyCover, depositContrast, paperField, laid01, chain01, LAYED_MM, CHAIN_MM, PX_PER_MM, DEFAULTS, SOIL, relativeLuminance } from '../src/press.js';
+import { printModel, printSheet, distanceField, counterMask, audit, ghostAudit, bodyCover, depositContrast, paperField, laid01, chain01, LAYED_MM, CHAIN_MM, PX_PER_MM, DEFAULTS, READABLE, SEEABLE, SOIL, relativeLuminance } from '../src/press.js';
 import { SHOP } from '../src/shop.js';
-import { FAULT } from '../src/grade.js';
+import { FAULT, isSetOff } from '../src/grade.js';
 import { dilateMax, drawFurniture } from '../src/forme.js';
 
 let failed = 0;
@@ -221,6 +221,43 @@ ok('paper far from the type is untouched', mean(good.out.cover, isFarPaper) === 
   ok('without a wet neighbour that paper stays clean', mean(good.out.cover, isFarPaper) === 0);
   ok('set-off is worst wet and heavy',
     printModel({ ...DEFAULTS, ink: 1, damp: 1 }).setOff > printModel({ ...DEFAULTS, ink: 0.5, damp: 0.1 }).setOff);
+}
+
+{
+  // A ghost is a fault when it marks the sheet, which is not the same question as whether
+  // it is legible as type. Counting only the peak let the shop's own defaults print a
+  // mirror image of the page across the white and grade the result clean while the line
+  // under the bed described the ghost -- `observed` 2026-12-02, `grade.js` `isSetOff`.
+  // Second sheet of a quick pair, on the forme this file already prints.
+  const quickPair = (ink, damp) => {
+    const model = printModel({ ink, pressure: 0.5, damp, wear: 0 });
+    const first = printSheet({ dist: good.dist, s: S, w: W, h: H, model });
+    const prev = Uint8Array.from(first.cover, (v) => Math.round(v * 255));
+    const ghost = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      ghost[y * W + x] = (prev[y * W + (W - 1 - x)] / 255) * model.setOff;
+    }
+    const second = printSheet({ dist: good.dist, s: S, w: W, h: H, model, ghost });
+    return ghostAudit({ ghost, cover: second.cover, own: second.own, ink8: forme, density: model.density });
+  };
+
+  const shopDefault = quickPair(DEFAULTS.ink, DEFAULTS.damp);
+  const thinFilm = quickPair(0.3, DEFAULTS.damp);
+
+  ok('at the shop\u2019s own settings a quick second sheet greys the open paper past the send-back line',
+    shopDefault.paper > FAULT.soiled && !(shopDefault.peak > READABLE),
+    `paper ${shopDefault.paper.toFixed(3)} against ${FAULT.soiled}, peaking ${shopDefault.peak.toFixed(3)} against ${READABLE}`);
+  ok('so the sheet is a fault even though the peak never reaches READABLE',
+    isSetOff({ ghostPeak: shopDefault.peak, ghostPaper: shopDefault.paper }),
+    `peak ${shopDefault.peak.toFixed(3)}, paper ${shopDefault.paper.toFixed(3)}`);
+  ok('a thin film keeps the ghost on the sheet without greying the paper back',
+    thinFilm.paper <= FAULT.soiled, `paper ${thinFilm.paper.toFixed(3)}`);
+  ok('and that sheet is not a fault, which is the band the line under the bed speaks for',
+    !isSetOff({ ghostPeak: thinFilm.peak, ghostPaper: thinFilm.paper }),
+    `peak ${thinFilm.peak.toFixed(3)} (said above ${SEEABLE}), paper ${thinFilm.paper.toFixed(3)}`);
+  ok('a pull with no wet sheet under it carries no ghost at all',
+    ghostAudit({ ghost: null, cover: good.out.cover, own: good.out.cover, ink8: forme,
+      density: good.model.density }).paper === 0);
 }
 
 {

@@ -22,13 +22,13 @@
  */
 
 import { layout, pull, raster, typeField, paintSetting, dilateMax, coverageOf, FACE, PRINT_Q, PAPER_HEX } from './forme.js';
-import { DEFAULTS, READABLE, SEEABLE, printModel, printSheet, distanceField } from './press.js';
+import { DEFAULTS, SEEABLE, printModel, printSheet, distanceField } from './press.js';
 import { IN_TRUE, OUT, WORTH_A_WORD, afterPull, dampPile, needsWork, openShop, outOfTrue, wantsWiping, wipeForm, workBalls } from './shop.js';
 import { MAKE_UP, impose, signature } from './impose.js';
 import { cropLeaf, inkedForme, printForme, sheetOf } from './sheet.js';
 import { bookPlan, bindCopy, collate } from './book.js';
 import { bedSurface } from './bench.js';
-import { GRADE, WORST, grade } from './grade.js';
+import { FAULT, GRADE, WORST, grade, isSetOff } from './grade.js';
 import { COMMISSIONS, OUTCOME, credit, newJob, nextJob, orderOf, reason, servedAll } from './orders.js';
 import { colophon } from './colophon.js';
 import { drawGlass, glassAt } from './glass.js';
@@ -649,7 +649,10 @@ function shown() {
     // to be the press's last: a forme holds eight pages and each of them took its own
     // ink, so a reader turned to page 6 is entitled to the six's own numbers.
     if (r?.forme !== null && r?.forme !== undefined && r.report !== null) {
-      return { ...r.face.item, report: r.report, ghosted: false, ghostShows: false };
+      // A page read out of a bound leaf is measured for its ink, and set-off is a fact
+      // about a piece of paper rather than about a page -- so this view says nothing,
+      // which is the same answer a forme gives.
+      return { ...r.face.item, report: r.report, ghostPeak: 0, ghostPaper: 0, ghostShows: false };
     }
     return null;
   }
@@ -1443,7 +1446,47 @@ function clearReadout() {
   verdict('Nothing on the bed', 'Print a forme and these four numbers are measured off the ink that landed, not read back off the dials.');
 }
 
+/**
+ * Would laying a sheet on the bed now take ink off the one that is still drying there?
+ *
+ * The conditions are the pull's own, minus the drawing: the same leaf size, inside the
+ * drying time, and a sheet below holding enough film to matter. That last one is the
+ * *sheet below's* `setOff`, not the dials now on the shop, because the ink comes off the
+ * paper and not off the balls -- and the two come apart in both directions.
+ * `observed` 2026-12-02, an 81-pair sweep of the sheet before and the sheet after over
+ * ink 0.2 to 1.0 (`tools/sweep-setoff.mjs`): read off the dials, this line mispredicts 35
+ * of 81 pulls -- 18 warnings over a thin sheet below that gives nothing back, 17 silences
+ * over a heavy one that does. Read off the sheet below, it mispredicts one, the pair at
+ * 0.4 below and 0.2 above where the coefficient says 0.118 and the paper takes 0.096,
+ * which is the boundary itself rather than a claim about the mechanism.
+ *
+ * A warning is worth having only while it means what it says, since the cure it offers is
+ * forty-five seconds of waiting; `grade.js` still has the last word, off pixels, after.
+ */
+function wouldSetOff() {
+  if (madeUp() || lastPrint === null) return false;
+  if (DRY_MS - (performance.now() - lastPrint.t) <= 0) return false;
+  const r = raster(geom);
+  if (lastPrint.w !== r.w || lastPrint.h !== r.h) return false;
+  return lastPrint.setOff > FAULT.soiled;
+}
+
+/**
+ * The seconds this line is counting down, or `null` when it is not counting anything.
+ *
+ * The warning quotes a duration, and a duration written on a screen goes wrong by itself:
+ * the bed is repainted when the press does something, and waiting is the one thing a
+ * visitor does without touching it. So the tick that puts the wet ring away on the cards
+ * also repaints the bed -- line and leaf together, because the leaf is sized against the
+ * line -- and the flag is how it knows the line is the kind that ages. Same shape as
+ * `pagerFull`: a fact recorded while the sentence is being made.
+ */
+let wetCountdown = null;
+
 function bedSummary() {
+  // Cleared on every route out of here, and set by exactly one of them: a flag that says
+  // "this line ages" has to mean that, or the tick repaints a bed that never said it.
+  wetCountdown = null;
   // The one sentence the bed cannot do without while the paper is off it: this is not a
   // print, and the numbers under it are not measurements of this picture.
   if (state.lifted) {
@@ -1488,6 +1531,25 @@ function bedSummary() {
   // What nothing else says is the opposite of a fault: a sheet that came out well off a
   // press that is on its way down. That is the one warning a printer would want, and the
   // only place it can live is here, under the sheet, where the eye already is.
+  // The other thing worth knowing before the pull rather than after it: a sheet laid on
+  // one that is still wet takes its image off it, and nothing but time puts that right.
+  // Brass, not rust -- the press is asking for a hand, not throwing a sheet away.
+  //
+  // It outranks the shop's drift below, and the ranking is the argument: both are advice
+  // about the next sheet, but the wet one costs paper *and* expires, while a slate the
+  // balls have not caught up with waits for you and is said by its own row the whole time.
+  // A visitor who waits forty seconds then sees the drift line; the reverse order would
+  // hide a spoilt sheet behind a thing that is merely worth mending.
+  if (wouldSetOff()) {
+    // In quarters of a minute, on purpose. The advice is "wait, or spend the sheet", and
+    // nobody times that; a number precise to the second is noise that also goes stale
+    // between repaints. Rounding *up* to 15 keeps the first seven seconds of a sheet's
+    // life saying "about 45 s", which is what a figure of the printed bed needs to be able
+    // to say the same thing twice.
+    const left = DRY_MS - (performance.now() - lastPrint.t);
+    wetCountdown = Math.max(15, 15 * Math.ceil(left / 15000));
+    return [`${said[0]}; the sheet below is wet \u2014 about ${wetCountdown} s, or it marks this one`, 'warn'];
+  }
   const shortBalls = state.ink - shop.charge > WORTH_A_WORD;
   const dryPile = state.damp - shop.wet > WORTH_A_WORD;
   if (shortBalls || dryPile) {
@@ -1713,13 +1775,12 @@ async function pullImpression() {
   // A sheet laid on one that is still wet takes ink off it: a mirrored ghost of the
   // earlier image. Only when the leaf is the same size, which is the usual case.
   //
-  // `ghostPeak` is the darkest pixel that transfer leaves, and it decides whether the
-  // sheet is called set-off at all. It has to: the coefficient is never quite nought, so
-  // asking only "was there a wet sheet underneath" meant that every pull after the first
-  // was reported as marked by it -- including at the shop default, where the ghost peaks
-  // at about a fifth of a mark and nobody has ever seen it on a sheet.
+  // The transfer is drawn here and measured where it lands (`press.js` `ghostAudit`), and
+  // asking whether it happened was never the question: the coefficient is never quite
+  // nought, so every pull after the first has a ghost on it. What decides a fault is two
+  // bars, not one -- legible as type, or grey across the white -- and the arithmetic lives
+  // in `grade.js` `isSetOff` rather than anywhere near this loop.
   let ghost = null;
-  let ghostPeak = 0;
   // Set-off is left where it is modelled: leaf onto leaf. Between the two formes of a
   // made-up sheet the wet face meets the packing of the tympan rather than the next
   // sheet, and nothing here has a name for that cloth -- so a forme says nothing about
@@ -1745,18 +1806,16 @@ async function pullImpression() {
   const res = made
     ? printForme({ geom, makeUp: state.makeUp, placements: plan().sides[state.forme], recipe })
     : pull({ geom, pageIndex: state.page, recipe, ghost });
-  if (ghost !== null) {
-    // The film that arrives also gets density, so it is measured as it lands rather than
-    // as it left: this is the same quantity the audit compares pixels against.
-    for (let i = 0; i < ghost.length; i++) if (ghost[i] * res.model.density > ghostPeak) ghostPeak = ghost[i] * res.model.density;
-  }
   const item = {
     id: Date.now() + Math.round(performance.now()), t: Date.now(), recipe,
     report: res.report, bite: model.bite, setOff: model.setOff,
-    w: res.w, h: res.h, ghosted: made ? false : ghostPeak > READABLE,
-    // A ghost below READABLE is not a fault -- but it is on the sheet, and the sheet is
-    // what the reader is looking at, so it gets said. See SEEABLE in press.js.
-    ghostShows: made ? false : ghostPeak > SEEABLE, ghostPeak,
+    w: res.w, h: res.h,
+    // The ghost's own two numbers, taken where it was drawn (press.js `ghostAudit`): how
+    // dark it ever gets, and how grey it leaves the paper it lay on. Whether either is a
+    // fault is grade.js's question. What is left here is the *lower* bound, the one that
+    // is not about fault at all: a ghost below it is nothing to send back, but it is on
+    // the sheet, and the sheet is what the reader is looking at, so it gets said.
+    ghostShows: res.ghostPeak > SEEABLE, ghostPeak: res.ghostPeak, ghostPaper: res.ghostPaper,
     wetUntil: Date.now() + DRY_MS,
     makeUp: state.makeUp, sheet: state.sheet, formSide: made ? state.forme : null, paper,
   };
@@ -1886,6 +1945,16 @@ async function pullProof() {
   // is not that -- so the proof is laid aside to dry, which is exactly what the instructions
   // under the bed tell anybody handling a wet sheet to do.
   lastPrint = null;
+  // Laying the proof aside has to reach the line under the bed as well: that line was
+  // written while the sheet was still under the last one, and it is the one sentence on
+  // the page that claims a wet sheet is there. Nothing else repaints it, because nothing
+  // else happened.
+  wetCountdown = null;
+  // `paintBed` rather than `hint`: the bed sized the leaf against the sentence it had
+  // just said, and a sentence that gets shorter has to give the room back. Measured --
+  // the first frame recorded after the warning landed put the whole sheet two pixels
+  // high and cost the `firstlook` baseline 18,000 pixels of glyph, none of it colour.
+  paintBed();
   const item = view.item;
   if (item === null) return;
   const landed = Math.round(item.report.inked * 100);
@@ -1926,7 +1995,7 @@ function summary(item) {
   // (`the tint names itself in one line the lever can live under`). "Beside the type" is
   // the readout cell's business, and the verdict below says the whole thing.
   if (kind === GRADE.TINT) return [`tinted \u00b7 ${pct(r.soiled)} of the white has taken ink`, 'bad'];
-  if (kind === GRADE.SETOFF) return ['set-off \u00b7 the wet sheet above gave up ink onto this one', 'bad'];
+  if (kind === GRADE.SETOFF) return ['set-off \u00b7 the sheet below was still wet and marked this one', 'bad'];
   // The pull itself was clean, and that is the headline. If the sheet below was still
   // wet it has left a ghost on this one, which is not this pull's doing and is still a
   // thing the eye has already found: naming it in brass keeps the line truthful about
@@ -1972,7 +2041,7 @@ function readout(item) {
     verdict('Pale', `The ink landed (${pct(r.inked)}) but it does not read black: the darkest part of the deposit holds <b>${r.contrast.toFixed(1)}:1</b> against the paper, and type wants 4.5:1 to be read without effort.${why}`, '');
   } else if (kind === GRADE.TINT) {
     verdict('Tinted', `The type has printed properly, but the paper round it has taken <b>${(100 * r.soiled).toFixed(1)}%</b> of the ink's own blackness off the low metal: a form that has not been wiped in a while, and an impression hard enough to press the sheet down onto the shoulders. Lift the sheet and look at the iron -- then wipe the form.`, 'bad');
-  } else if (item.ghosted) {
+  } else if (isSetOff(item)) {
     verdict('Set-off', `A good sheet -- but the one before it was still wet, so it has marked this one with a ghost of its own image. Let a sheet dry before pulling the next.`, 'bad');
   } else {
     const ghostNote = item.ghostShows
@@ -2310,7 +2379,7 @@ function cardFor(item) {
   const dot = document.createElement('span');
   dot.className = 'wet';
   card.append(dot);
-  card.title = `Impression pulled ${new Date(item.t).toLocaleTimeString()} \u00b7 ink ${item.recipe.ink.toFixed(2)}, pressure ${item.recipe.pressure.toFixed(2)}, damp ${item.recipe.damp.toFixed(2)}${item.ghosted ? ' \u00b7 marked by set-off' : ''}`;
+  card.title = `Impression pulled ${new Date(item.t).toLocaleTimeString()} \u00b7 ink ${item.recipe.ink.toFixed(2)}, pressure ${item.recipe.pressure.toFixed(2)}, damp ${item.recipe.damp.toFixed(2)}${isSetOff(item) ? ' \u00b7 marked by set-off' : ''}`;
   card.addEventListener('click', () => inspect(item, card));
   renderThumb(cv, item, cssW, cssH);
   return card;
@@ -2448,6 +2517,13 @@ function refreshWet() {
   for (const [i, card] of [...els.shelves.children].entries()) {
     const item = run[i];
     if (item) card.classList.toggle('wet', item.wetUntil > now);
+  }
+  // The set-off warning carries a countdown, so the tick restates it -- and when the
+  // seconds run out this is what turns the line back into the plain grade, which is the
+  // other half of the claim: a warning that outlives the wet sheet is a lie by inertia.
+  if (wetCountdown !== null) {
+    wetCountdown = null;
+    paintBed();
   }
 }
 

@@ -808,6 +808,44 @@ export function bodyCover(values, count) {
 }
 
 /**
+ * What a set-off leaves on a sheet, measured the way a reader meets it.
+ *
+ * WHY THIS IS NOT INSIDE `audit`
+ * `audit` answers for *this* forme: it is handed `own`, the deposit the paper took from
+ * the metal, precisely so that a press starved of ink still reads as starved when the
+ * sheet underneath happens to give some back. A set-off is the other sheet's work, so it
+ * gets its own number and its own fault, and neither one is allowed to launder the other.
+ *
+ * TWO QUESTIONS, BECAUSE A GHOST FAILES A SHEET TWO WAYS
+ * `peak` is the darkest it ever gets -- the bound for "legible as type", which is what
+ * READABLE was always about. `paper` is the darkest quarter of the *open* paper it
+ * touched, counted exactly the way a tint is counted, because to a reader a mirrored
+ * page and a grubby page are the same complaint about the same white. `observed`
+ * 2026-12-02: at the shop's own defaults a second leaf pulled inside the drying time
+ * peaks at 0.21 and lays 0.20 on the open paper across a sixth of the sheet, so the peak
+ * alone called a mirror image of the whole page a clean pull while the line under the
+ * bed was busy describing it.
+ */
+export function ghostAudit({ ghost, cover, own, ink8, density }) {
+  if (ghost === null) return { peak: 0, paper: 0 };
+  let peak = 0;
+  const buffers = populationBuffers(ghost.length);
+  const touched = buffers.dirt;
+  let count = 0;
+  for (let i = 0; i < ghost.length; i++) {
+    const laid = ghost[i] * density;
+    if (laid > peak) peak = laid;
+    // Open paper only, and only what this pull added: the type's own deposit is the
+    // forme's business, and `own` is kept out of the subtraction for that reason.
+    if (ink8[i] <= 127) {
+      const added = cover[i] - own[i];
+      if (added > 0) touched[count++] = added;
+    }
+  }
+  return { peak, paper: bodyCover(touched, count) };
+}
+
+/**
  * The two populations `audit` counts, in buffers grown once to the largest sheet.
  *
  * Both are as long as the sheet has samples in the worst case, and dead the moment the

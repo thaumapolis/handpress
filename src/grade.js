@@ -50,6 +50,8 @@
  * model's corner, and `docs/shot-weak.png` is a sheet that really was graded pale.
  */
 
+import { READABLE } from './press.js';
+
 export const GRADE = { SHORT: 'short ink', FOUL: 'foul', PALE: 'pale', TINT: 'tinted', SETOFF: 'set-off', CLEAN: 'clean' };
 
 /**
@@ -69,6 +71,26 @@ export const GRADE = { SHORT: 'short ink', FOUL: 'foul', PALE: 'pale', TINT: 'ti
 export const FAULT = { inked: 0.7, fouled: 0.2, contrast: 4.5, soiled: 0.1 };
 
 /**
+ * Whether the ghost on a sheet is a *fault*, which is not the same question as whether a
+ * ghost is on the sheet at all.
+ *
+ * Two ways to fail it, because a ghost spoils a sheet in two ways. It can be legible as
+ * type: `ghostPeak` past READABLE, the same bound the audit uses to say a pixel took the
+ * film. Or it can grey the paper past the line a tint is sent back at: `ghostPaper` past
+ * FAULT.soiled, counted over the open paper it touched rather than at its darkest sample,
+ * because a mirrored page lies across the white rather than inside one letter.
+ *
+ * The second test is the whole reason this is a function and not the peak on its own.
+ * `observed` 2026-12-02, measured off the model at the shop's own defaults: a second leaf
+ * pulled inside the drying time peaks at 0.21 -- under READABLE -- while laying 0.20 of
+ * black across a sixth of the sheet's open paper. The docket called that a clean pull, and
+ * the line under the bed spent the same sentence describing the ghost on it.
+ */
+export function isSetOff(item) {
+  return item.ghostPeak > READABLE || item.ghostPaper > FAULT.soiled;
+}
+
+/**
  * The shop's order of regret, worst first: a sheet that has lost its thin strokes is
  * worse than one whose whites are dirty, and both are worse than a sheet that is merely
  * grey. A tint follows: it lies over the whole page rather than inside one letter, but it
@@ -83,7 +105,7 @@ export function grade(item) {
   if (r.fouled > FAULT.fouled) return GRADE.FOUL;
   if (r.contrast < FAULT.contrast) return GRADE.PALE;
   if (r.soiled > FAULT.soiled) return GRADE.TINT;
-  if (item.ghosted) return GRADE.SETOFF;
+  if (isSetOff(item)) return GRADE.SETOFF;
   return GRADE.CLEAN;
 }
 

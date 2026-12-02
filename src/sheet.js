@@ -122,6 +122,11 @@ export function printForme({ geom, makeUp, placements, recipe }) {
     // is why this number and the one `pull` reports are the same measurement.
     coverage: printed.reduce((n, x) => n + x.coverage, 0),
     cellsFilled: covered,
+    // Zero, not "unknown": a made-up sheet meets the tympan's packing between its formes,
+    // not the next wet sheet, and nothing here has a name for that cloth (see the head of
+    // this file). Saying so with the same two numbers a leaf carries is what keeps the
+    // grade from having to guess which absence is which.
+    ghostPeak: 0, ghostPaper: 0,
   };
 }
 

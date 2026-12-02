@@ -16,7 +16,7 @@
 
 import { pointsToPx, picasToPx, leadingPx } from './units.js';
 import { composeLines, layoutLines, wordPositions } from './compose.js';
-import { printModel, printSheet, audit, counterMask, distanceField, PAPER } from './press.js';
+import { printModel, printSheet, audit, ghostAudit, counterMask, distanceField, PAPER } from './press.js';
 
 /** The same sheet the model paints, for the parts the interface paints itself. */
 const hex = (c) => `#${[c.r, c.g, c.b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
@@ -271,7 +271,12 @@ export function pull({ geom, pageIndex, recipe, ghost = null, wantFilm = false }
   // Measured off this forme's film (`own`), which is the same thing the platen did,
   // rather than off the sheet as it now looks, which may include ink the last sheet
   // gave up. `cover` is what goes on the bed; `own` is what the report is answerable to.
+  // The ghost is measured here rather than by whoever laid it, so that the arithmetic
+  // behind "is this sheet marked" lives in one place next to the drawing of it.
+  const setOff = ghostAudit({ ghost, cover: sheet.cover, own: sheet.own, ink8: f.ink8,
+    density: model.density });
   return { model, ...f, ...sheet,
+    ghostPeak: setOff.peak, ghostPaper: setOff.paper,
     report: audit({ cover: sheet.own, ink8: f.ink8, counters: f.mask, soiled: sheet.soiled }) };
 }
 
