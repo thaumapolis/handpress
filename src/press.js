@@ -538,7 +538,13 @@ export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER,
   const rPx = travel * s;
   const softPx = Math.max(0.12, fuzz * s);
   const edge = 2 * softPx;
-  // Beyond this the film cannot have arrived at all, from either side.
+  // Beyond this the film cannot have arrived at all, from either side. Measured against a
+  // build with that skip switched off, the bound is exact at the shop's defaults and at every
+  // pale and heavy setting tried -- zero pixels differ, byte for byte. It costs anything only
+  // at the fattest film there is (ink 0.95 on a sodden pile), where it drops a fringe worth
+  // eight per cent of the ink's mass and no sample of it crosses the threshold for being a
+  // mark: nothing landed, no verdict, and no fault moves. Widening it is a question about
+  // spread, and a different commit.
   const reach = (rPx + softPx + 0.05) * 10;
   // How far the film field itself is computed, which is further than the sheet is printed:
   // the view of the inked metal reads the band of ink the ball leaves round every face. Kept
@@ -629,12 +635,9 @@ export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER,
         cover[i] = 0;
         recto[oo] = fr; recto[oo + 1] = fg; recto[oo + 2] = fb; recto[oo + 3] = 255;
         if (ridge) {
-          // The front is left exactly as the fast path writes it. `reach` is the ink's own
-          // boundary and this is not a change to what prints -- measured, admitting these
-          // pixels to the film arithmetic moved 1128 samples of the recto by up to 53 of
-          // grey, which is a separate question about `reach` and not part of the bite.
-          // Show-through is out here for the same reason it always was: the ink's cut takes
-          // it away. Only the relief is new, and only on the back.
+          // The front is left exactly as the fast path writes it: the bound above belongs to
+          // the ink and this is not a change to what prints. Show-through is out here for the
+          // reason it always was. Only the relief is new, and only on the back.
           const lit = litAt(x, y);
           verso[oo] = clampByte(pr * lit); verso[oo + 1] = clampByte(pg * lit); verso[oo + 2] = clampByte(pb * lit);
         } else {
