@@ -14,6 +14,7 @@
   node tools/capture-card.mjs forme      # docs/shot-forme.jpg -- the chase with the paper lifted
   node tools/capture-card.mjs tint       # docs/shot-tint.jpg -- a fouled form's tint on the paper
   node tools/capture-card.mjs iron       # docs/shot-iron.jpg -- the same form, lifted and filthy
+  node tools/capture-card.mjs day        # docs/shot-day.jpg -- the shop's account of the day, printed
  *
  * Every state goes in through the app's own hook, in the same numbers the browser check
  * uses, so a picture is a fact about the code and not about when somebody pressed a
@@ -135,6 +136,14 @@ const POSES = {
   // margins of the page still bright because nothing low stands out there to be touched.
   // Same chase, same ball, same linen tester as `forme`, so the two read as one pair.
   iron: { out: 'docs/shot-iron.jpg', width: 1280, height: 800, chip: 'A printer', makeUp: 'quarto', formes: 2, ball: true, lift: true, grime: 0.85, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 }, glass: [0.62, 0.3] },
+  // The shop's own words, printed. The account of the day is written by the chip and set at
+  // 18 point, so this figure is a ledger a reader could hold: every number on the paper is a
+  // fact about the run the command has just performed, and the tool prints the sentence so
+  // the caption can be checked against it rather than copied off a screenshot. It waits a
+  // sheet's drying time before the last pull -- see the `settle` step below -- because the
+  // first cut of this figure had the account lying on a wet sheet and came back with a
+  // mirrored ghost over the lower two thirds of the page.
+  day: { out: 'docs/shot-day.jpg', width: 900, height: 1280, account: 3, settle: 45000, chip: 'This day', solo: true, recipe: { ink: 0.6, pressure: 0.55, damp: 0.2 } },
   quires: { out: 'docs/shot-quires.jpg', width: 1280, height: 800, chip: 'A printer', copy: 2, makeUp: 'quarto', formes: 2, step: 1, again: 1, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
 };
 
@@ -195,7 +204,7 @@ await page.goto(pathToFileURL(path.resolve(root, 'index.html')).href);
 await page.waitForFunction(() => window.handpress !== undefined && !window.handpress.busy());
 await page.waitForTimeout(200);
 
-if (pose.chip) {
+if (pose.chip && pose.account === undefined) {
   // The setting comes from the app's own chip rather than from pasting text in, so the
   // card cannot disagree with what the button does.
   await page.evaluate((label) => {
@@ -253,6 +262,26 @@ for (let side = 0; side < (pose.again ?? 0); side++) {
     await page.click('#nextPage');
     await page.waitForTimeout(250);
   }
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForTimeout(700);
+}
+// A day, and then its account. The account has to be about a day that happened, so the
+// figure pulls somebody else's copy first -- an account of the shop's own proof is not a
+// visitor's day -- and only then takes the chip, prints what it wrote, and photographs that.
+if (pose.account !== undefined) {
+  for (let i = 0; i < pose.account; i++) {
+    await page.evaluate(() => window.handpress.pull());
+    await page.waitForTimeout(700);
+  }
+  await page.evaluate((label) => {
+    [...document.querySelectorAll('#presets button')].find((b) => b.textContent.includes(label)).click();
+  }, pose.chip);
+  await page.waitForTimeout(250);
+  // The sheet underneath has to be dry, or it gives ink back to the account and the figure
+  // is a page of ghost instead of a ledger. The press tells its reader to let a sheet dry,
+  // and `src/app.js` times that at `DRY_MS = 45_000`, so the figure waits the app's own
+  // number rather than a new one invented here to make the picture clean.
+  if (pose.settle !== undefined) await page.waitForTimeout(pose.settle);
   await page.evaluate(() => window.handpress.pull());
   await page.waitForTimeout(700);
 }
@@ -373,6 +402,9 @@ const saidPlate = await page.evaluate(() => document.getElementById('bednote').t
 // that copies a sentence off a screenshot goes stale the week the copy changes length,
 // which is the week the fount changes; this costs one line and makes the caption check.
 const saidChase = await page.evaluate(() => document.getElementById('makeUpNote').textContent);
+// The words on the paper, for a figure whose subject is a sentence the press wrote.
+const saidPaper = pose.account === undefined ? ''
+  : await page.evaluate(() => document.getElementById('copy').value.trim());
 const out = path.join(root, pose.out);
 mkdirSync(path.dirname(out), { recursive: true });
 // A frame guard, because a published picture is a claim and nobody re-opens the app to
@@ -418,3 +450,4 @@ if (problems.length > 0) throw new Error(`the page did not run clean: ${problems
 console.log(`wrote ${pose.out} ${pose.width}x${pose.height} on ${engineName}: ${saidLine}`);
 if (pose.glass !== undefined) console.log(`  the plate says: ${saidPlate}`);
 if (pose.makeUp !== undefined) console.log(`  the stick says: ${saidChase}`);
+if (pose.account !== undefined) console.log(`  the paper says: ${saidPaper}`);
