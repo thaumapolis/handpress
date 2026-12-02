@@ -552,13 +552,48 @@ export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER,
   // How far past a printed edge the sheet is still stretched: the deformation is not a
   // line, and a slope spread over nothing is a scratch rather than a ridge.
   const skirt = 10 * Math.max(3, 3 * rPx);
-  const relief = 0.5;
+  // The skip below has to be made against the widest thing either face asks about. The
+  // ridge reaches `skirt` past a printed edge and is read one sample to either side, which
+  // is wider than the ink's own `reach`; skipping on the ink's bound cut the shoulder about
+  // one sample out, and a shoulder cut to one sample is a step, not a slope. That step is
+  // why the bite used to look like an outline drawn round the type. The margin is the
+  // stencil: two samples, in the tenths `dist` is kept in.
+  const versoReach = Math.max(reach, skirt + 20);
+  // How hard the shop's one light falls on that slope, and how much of it the sheet can give
+  // back. It is a gain on a gradient, so the paper sets the ceiling rather than taste: laid
+  // paper sits near 250 of 255, which leaves two per cent above it and a hundred times that
+  // below. Ask the lit side for more than it has and it clips, and a clipped shoulder is a
+  // white line round every letter -- the one thing this drawing exists not to be. So the
+  // highlight is compressed into `HEADROOM` (order preserved, nothing reversed) while the
+  // shadow keeps the whole range under it, which is where the headroom actually is. At
+  // thirty-five hundredths a full platen moves the shadowed shoulder about 47 points of grey
+  // against a paper texture that moves 3.4, lights the other about 4, and lays no sample at
+  // white -- the numbers `tests/press.test.mjs` prints. That is a ridge you read with the
+  // glass on it; from across the shop the shoulder is under a screen pixel wide, and a
+  // hammered leaf simply looks marked, which is the truth at that distance.
+  const relief = 0.35;
+  const HEADROOM = 0.02;
   const clampByte = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
 
   // How much of a full film is standing at one point of the forme: the ball's own
   // unevenness, and the way a thin film gathers into drops and leaves iron between them.
   const availAt = (x, y) => clamp01(1 - film * (2 * sample(fil, x, y) - 1))
     * (1 - mottle * (1 - sample(mot, x, y)));
+
+  // The ridge, and the one light it is drawn under. Both are pure functions of `dist`, so
+  // they live outside the loop: the shading is asked for at two places -- the ordinary path
+  // and the shoulder out beyond the ink's reach -- and must not differ between them.
+  const hump = (hx, hy) => {
+    const cx = hx < 0 ? 0 : hx >= w ? w - 1 : hx;
+    const cy = hy < 0 ? 0 : hy >= h - 1 ? h - 1 : hy;
+    return bite * (1 - Math.min(1, dist[cy * w + (w - 1 - cx)] / skirt));
+  };
+  // Light from the upper left: two edges of every stem catch it and two are in shadow, which
+  // is what a ridge looks like under a window.
+  const litAt = (hx, hy) => {
+    const slope = relief * (hump(hx + 1, hy) - hump(hx - 1, hy) + hump(hx, hy + 1) - hump(hx, hy - 1));
+    return 1 + (slope > 0 ? slope / (1 + slope / HEADROOM) : slope);
+  };
 
   let o = 0;
   for (let y = 0, i = 0; y < h; y++, o += w * 4) {
@@ -586,9 +621,26 @@ export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER,
       // sheet's back went blank out at its own margins.
       if (inkFilm !== null && dist[i] <= filmReach) inkFilm[i] = availAt(x, y);
       if (dist[i] > reach && dist[gi] > reach && (ghost === null || ghost[i] < 1e-4)) {
+        // Nothing prints here, on either face, by the ink's own reckoning -- and that is the
+        // bound the front is judged by, unchanged. The back is the wider question: the ridge
+        // reaches `skirt` past a printed edge, so where the mirrored pixel lies within that
+        // the shoulder is still drawn, and the pixel is dropped outright only beyond it.
+        const ridge = dist[gi] <= versoReach;
         cover[i] = 0;
         recto[oo] = fr; recto[oo + 1] = fg; recto[oo + 2] = fb; recto[oo + 3] = 255;
-        verso[oo] = pr; verso[oo + 1] = pg; verso[oo + 2] = pb; verso[oo + 3] = 255;
+        if (ridge) {
+          // The front is left exactly as the fast path writes it. `reach` is the ink's own
+          // boundary and this is not a change to what prints -- measured, admitting these
+          // pixels to the film arithmetic moved 1128 samples of the recto by up to 53 of
+          // grey, which is a separate question about `reach` and not part of the bite.
+          // Show-through is out here for the same reason it always was: the ink's cut takes
+          // it away. Only the relief is new, and only on the back.
+          const lit = litAt(x, y);
+          verso[oo] = clampByte(pr * lit); verso[oo + 1] = clampByte(pg * lit); verso[oo + 2] = clampByte(pb * lit);
+        } else {
+          verso[oo] = pr; verso[oo + 1] = pg; verso[oo + 2] = pb;
+        }
+        verso[oo + 3] = 255;
         continue;
       }
 
@@ -635,14 +687,7 @@ export function printSheet({ dist, supply = null, s, w, h, model, paper = PAPER,
       // ridge and not as a mark. Shading that slope under one fixed light is the same
       // fact the readout puts a word on, seen rather than counted: the deeper the platen
       // went, the steeper the ring and the brighter the side of it turned to the light.
-      const hump = (hx, hy) => {
-        const cx = hx < 0 ? 0 : hx >= w ? w - 1 : hx;
-        const cy = hy < 0 ? 0 : hy >= h - 1 ? h - 1 : hy;
-        return bite * (1 - Math.min(1, dist[cy * w + (w - 1 - cx)] / skirt));
-      };
-      // Light from the upper left: two edges of every stem catch it and two are in
-      // shadow, which is what a ridge looks like under a window.
-      const lit = 1 + relief * (hump(x + 1, y) - hump(x - 1, y) + hump(x, y + 1) - hump(x, y - 1));
+      const lit = litAt(x, y);
       verso[oo] = clampByte(pr * lit * (1 - 0.28 * v));
       verso[oo + 1] = clampByte(pg * lit * (1 - 0.30 * v));
       verso[oo + 2] = clampByte(pb * lit * (1 - 0.32 * v));

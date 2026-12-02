@@ -47,11 +47,13 @@ const inStems = (x) => STEMS.some(([a, b]) => x >= a && x < b);
 const isStem = (x, y) => inStems(x) && y >= 16 && y < 104;
 const isHair = (x, y) => HAIRS.includes(x) && y >= 16 && y < 104;
 const isCounter = (x, y) => x >= 162 && x < 165 && y >= 30 && y < 90;
-// The bite belongs to the verso, and the verso is mirrored: the right edge of the first
-// stem is set at x = 35, so the ridge it leaves is seen from the back at W - 1 - 35 =
-// 444. It is one sample wide, because that is what an outline is, so the window is two
-// columns -- the ridge and the show-through beside it -- rather than a band.
-const isRidge = (x, y) => x >= 444 && x < 446 && y >= 20 && y < 100;
+// The bite belongs to the verso, and the verso is mirrored: the first stem runs x 20..35,
+// so from the back the printed block runs from W - 1 - 35 = 444 to W - 1 - 20 = 459 and
+// the shoulder the type stretched is the three samples of paper outside each edge. Both
+// windows are paper on the *front* too -- 443 mirrors 36 and 460 mirrors 19, and neither
+// is inside a stem -- so the ink in them is identical and only the slope can tell them apart.
+const litShoulder = (x, y) => x >= 441 && x < 444 && y >= 20 && y < 100;
+const shadowShoulder = (x, y) => x >= 460 && x < 463 && y >= 20 && y < 100;
 // Paper whose mirror is paper too: x 339..359 reflects the clean channel between the
 // hairlines and the jaws, so anything found here is show-through and nothing else.
 const isFarPaper = (x, y) => x >= 339 && x < 360 && y >= 15 && y < 105;
@@ -86,22 +88,14 @@ const reads = (cover, xs, width) => {
   }
   return sum / xs.length;
 };
-/**
- * How much the pixels of a region disagree with one another, in units of 0..255.
- *
- * A relief cannot be measured by darkening: under one light the side of a ridge turned
- * to it brightens while the side turned away darkens, and the two cancel in a mean. The
- * bite is the disagreement, not the average -- which is also exactly what makes it legible.
- */
-const spread = (rgba, test) => {
-  const luma = [];
+/** The mean of one channel over a region, in units of 0..255 -- the units a picture is in. */
+const luma = (rgba, test) => {
+  let n = 0, sum = 0;
   for (let i = 0; i < rgba.length; i += 4) {
     const k = i / 4;
-    if (test(k % W, (k / W) | 0)) luma.push(rgba[i]);
+    if (test(k % W, (k / W) | 0)) { n++; sum += rgba[i]; }
   }
-  if (luma.length === 0) return 0;
-  const m = luma.reduce((a, b) => a + b, 0) / luma.length;
-  return luma.reduce((a, b) => a + Math.abs(b - m), 0) / luma.length;
+  return n ? sum / n : 0;
 };
 
 const darkness = (rgba, test) => {
@@ -180,16 +174,41 @@ ok('paper far from the type is untouched', mean(good.out.cover, isFarPaper) === 
 }
 
 {
-  // The bite belongs to the back of the sheet, and only there.
-  const hard = pull({ pressure: 1, damp: 0.5 });
-  const soft = pull({ pressure: 0, damp: 0.5 });
-  ok('a heavy platen leaves a ridge along the printed edge',
-    spread(hard.out.verso, isRidge) > spread(soft.out.verso, isRidge) + 2,
-    `${spread(hard.out.verso, isRidge).toFixed(1)} vs ${spread(soft.out.verso, isRidge).toFixed(1)} of grey`);
-  ok('a light platen leaves almost none', spread(soft.out.verso, isRidge) < 0.4 * spread(hard.out.verso, isRidge),
-    `${spread(soft.out.verso, isRidge).toFixed(1)} against ${spread(hard.out.verso, isRidge).toFixed(1)}`);
+  // The bite belongs to the back of the sheet, and only there -- and the claim the readout
+  // puts a word on ("a ridge to read", "biting through") is a *direction*: one light from
+  // the upper left, so one flank of every letter lightens while the other darkens. Both
+  // shoulders are paper on either face, so this cannot be had from show-through, and it is
+  // not a mean, which the shading conserves by construction.
+  const heavy = pull({ pressure: 1, damp: 0.5 });
+  const bare = pull({ pressure: 0, damp: 0.5 });
+  const mid = pull({ pressure: 0.5, damp: 0.5 });
+  const rise = luma(heavy.out.verso, litShoulder) - luma(bare.out.verso, litShoulder);
+  const fall = luma(heavy.out.verso, shadowShoulder) - luma(bare.out.verso, shadowShoulder);
+  const fallMid = luma(mid.out.verso, shadowShoulder) - luma(bare.out.verso, shadowShoulder);
+  ok('the bite lights the flank turned to the light and shadows the one turned away',
+    rise > 2 && fall < -6,
+    `${rise.toFixed(1)} up on the lit shoulder, ${fall.toFixed(1)} on the shadowed one`);
+  ok('and half a screw lays a quarter of the shadow, which is what a kissed sheet is',
+    fallMid / fall > 0.15 && fallMid / fall < 0.35,
+    `${fallMid.toFixed(1)} against ${fall.toFixed(1)}, so ${(100 * fallMid / fall).toFixed(0)}% at half the screw`);
+  // A ridge is a shoulder and not a rule. The fall has to be spread over the three samples
+  // the model says the sheet is stretched across, because all of it on one sample is an
+  // outline drawn round the type. Measured as the share the steepest sample carries: a
+  // shoulder cut short at one column -- which is what this was while the far-field skip
+  // truncated the skirt at the ink's own reach -- puts the whole fall on one and reads 1.00.
+  const col = (rgba, x) => luma(rgba, (px, y) => px === x && y >= 20 && y < 100);
+  const steps = [460, 461, 462].map((x) => Math.abs(col(heavy.out.verso, x) - col(bare.out.verso, x)));
+  const share = Math.max(...steps) / steps.reduce((a, b) => a + b, 0);
+  ok('and the fall is spread over the shoulder rather than drawn on one sample',
+    share < 0.6, `the steepest sample carries ${(100 * share).toFixed(0)}% of it`);
+  // White is the top of the scale and laid paper starts near it, so a highlight asked for
+  // more than the sheet has left clips -- and a clipped shoulder is the white line this
+  // drawing exists not to be. Zero is the only acceptable answer.
+  let atWhite = 0;
+  for (let i = 0; i < heavy.out.verso.length; i += 4) if (heavy.out.verso[i] >= 255) atWhite++;
+  ok('and no highlight is laid down at flat white', atWhite === 0, `${atWhite} verso samples at 255`);
   ok('and the front of the sheet is the same sheet either way',
-    darkness(hard.out.recto, isFarPaper) === darkness(soft.out.recto, isFarPaper));
+    darkness(heavy.out.recto, isFarPaper) === darkness(bare.out.recto, isFarPaper));
 }
 
 {

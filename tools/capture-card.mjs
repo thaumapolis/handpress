@@ -86,7 +86,7 @@ const POSES = {
   // rack is out of frame at this height: two formes of the first sheet are on it.
   // The back of a hammered leaf. This one is here because the ridge used to be a number
   // and a sentence; the picture is the same fact with the light in it.
-  bite: { out: 'docs/shot-bite.jpg', width: 880, height: 700, recipe: { ink: 0.62, pressure: 0.95, damp: 0.5, size: 24, lead: 6 }, flip: true, solo: true },
+  bite: { out: 'docs/shot-bite.jpg', width: 880, height: 700, recipe: { ink: 0.62, pressure: 0.95, damp: 0.5, size: 24, lead: 6 }, flip: true, solo: true, glass: [0.3, 0.62] },
   // The copy, open at the first leaf of the work while the press stands on the second
   // sheet: the book read across a gathering, which is the thing the shop is for. The leaf
   // is drawn with its gutter shadow and the fore-edge of the sheets under it, and the line
