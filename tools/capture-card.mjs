@@ -92,7 +92,7 @@ const POSES = {
   // cannot be photographed by waiting for it -- the shutter lands wherever it likes, or
   // after the whole thing -- so the figure asks the stylesheet how long the phase is and
   // parks the animation there, which is the same frame every time.
-  plate: { out: 'docs/shot-plate.jpg', width: 1000, height: 760, plate: 0.52, recipe: { ink: 0.62, pressure: 0.7, damp: 0.4, size: 18, lead: 4 } },
+  plate: { out: 'docs/shot-plate.jpg', width: 1000, height: 760, plate: 0.34, recipe: { ink: 0.62, pressure: 0.7, damp: 0.4, size: 18, lead: 4 } },
   // The glass over the sheet it is for. The bed has to average 2.8 print samples into each
   // screen pixel at this size, so out there a page set short of ink looks merely faint;
   // under the lens, where one pixel is one sample, the thin strokes are visibly broken out
