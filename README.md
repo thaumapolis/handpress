@@ -6,9 +6,9 @@
 
 A hand press you can work: set type in a stick, lock it up, ink a leather ball, damp the sheet, pull an impression. The print is not a filter laid over text. It is computed from a field of ink, so the ways it fails are the ways a real sheet fails — **too little ink takes the hairlines off first**, and **too much fattens the letters until the counters silt up and close**.
 
-**▶ [Work it](https://raw.githack.com/thaumapolis/handpress/main/index.html)** — no install, no network, nothing to build.
+**▶ [Work it](https://thaumapolis.github.io/handpress/)** — no install, no network, nothing to build.
 
-*About that link: it is served by [raw.githack.com](https://raw.githack.com), which fetches the committed `index.html` from this repo on GitHub. It needs the network to load; once loaded the page asks for nothing else. Opening [`index.html`](index.html) from disk behaves identically and needs no network at all. Your setting and the sheets you have pulled are kept in `localStorage` where the page has somewhere to keep them, and the press works exactly the same where it does not.*
+*About that link: it is served by GitHub Pages from this repository — the same deploy that builds the [org front page](https://thaumapolis.github.io/) copies the committed `index.html` verbatim, so the link and the artifact are one file. That deploy runs on every push to the front page and once a day, so a commit from the last few hours can still be behind. It needs the network to load; once loaded the page asks for nothing else. Opening [`index.html`](index.html) from disk behaves identically and needs no network at all. Your setting and the sheets you have pulled are kept in `localStorage` where the page has somewhere to keep them, and the press works exactly the same where it does not.*
 
 ![A quarter sheet folded and opened as a book -- pages 2 and 3 of one setting, type facing type across the gutter -- with the shop that printed them down the right: 0.29 on the balls against the 0.60 on the slate, the pile at 0.38 against a dressing of 0.40. The line under the book is the app's own verdict on the right-hand page: clean pull, 100% landed, 96% black, counters open](docs/spread.jpg)
 
