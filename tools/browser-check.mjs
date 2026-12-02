@@ -2699,8 +2699,85 @@ for (const viewport of VIEWPORTS) {
   await checkResize(ctx, page, viewport);
 }
 
+/*
+ * Taking the sheet away.
+ *
+ * The one verb whose object leaves the page, so the check is about the file rather than the
+ * button: that it is a PNG; that it is the bed's own raster rather than the canvas this
+ * window shrank it to; and that the two are the same picture -- mean blackness counted
+ * independently off each bitmap, after decoding the file the way a visitor's viewer would.
+ * That last one is what stops the export being a second rendering of a press that merely
+ * looks like the one on the bed.
+ */
+async function checkKept(browser) {
+  const { ctx, page, problems } = await openPage(browser, { width: 1280, height: 800 });
+  await page.evaluate(() => window.handpress.set({ ink: 0.6, pressure: 0.55, damp: 0.4 }));
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForFunction(() => !window.handpress.busy());
+  const out = await page.evaluate(async () => {
+    const luma = (cv) => {
+      const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+      let t = 0;
+      for (let i = 0; i < d.length; i += 4) t += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+      return t / (d.length / 4);
+    };
+    // Asked as a question rather than a call, so that a build without the verb reports a
+    // failed check instead of throwing partway through the suite.
+    if (typeof window.handpress.png !== 'function') return { missing: 'the press offers no png() to ask for' };
+    const png = await window.handpress.png();
+    if (png === null) return { missing: 'nothing on the bed to save' };
+    const head = Array.from(new Uint8Array(await png.blob.slice(0, 8).arrayBuffer()));
+    const img = new Image();
+    img.src = URL.createObjectURL(png.blob);
+    await new Promise((res, rej) => {
+      img.onload = res;
+      img.onerror = () => rej(new Error('the PNG would not decode'));
+    });
+    const file = document.createElement('canvas');
+    file.width = img.width;
+    file.height = img.height;
+    file.getContext('2d').drawImage(img, 0, 0);
+    const sheet = document.getElementById('sheet');
+    document.getElementById('keep').click();
+    return {
+      head, bytes: png.blob.size, name: png.name,
+      declared: [png.w, png.h], decoded: [img.width, img.height],
+      bed: [sheet.width, sheet.height], bedCss: Math.round(sheet.getBoundingClientRect().width),
+      fileLuma: luma(file), bedLuma: luma(sheet),
+    };
+  });
+  await page.waitForTimeout(400);
+  const said = await page.evaluate(() => document.getElementById('kept')?.textContent.trim() ?? '');
+  // Every measurement is read out with the shape it would have had if nothing came back, so
+  // that a build without the verb fails all five by name instead of throwing on the way to
+  // the first one. An absent feature is a reportable result; a stack trace is not.
+  const head = (out.head ?? []).join(',');
+  const [fileW, fileH] = out.decoded ?? [0, 0];
+  const [bedW, bedH] = out.bed ?? [0, 0];
+  const [askedW] = out.declared ?? [0];
+  const name = out.name ?? '';
+  const lumaGap = Math.abs((out.fileLuma ?? 999) - (out.bedLuma ?? 0));
+  check('the sheet saves as a PNG', head === '137,80,78,71,13,10,26,10',
+    out.missing ?? `head ${head}`);
+  // The file is the press's raster: as wide as the bed's source says, and wider than the
+  // canvas the window drew, which is the whole point of taking it away.
+  check('the saved sheet is the press\u2019s own raster, not the screen\u2019s',
+    fileW === askedW && fileW > bedW,
+    out.missing ?? `file ${fileW} x ${fileH}, bed canvas ${bedW} x ${bedH} at ${out.bedCss} css px`);
+  check('the saved sheet is the sheet on the bed', lumaGap < 4,
+    out.missing ?? `file ${out.fileLuma.toFixed(1)} of 255 against the bed\u2019s ${out.bedLuma.toFixed(1)}`);
+  check('the file is named for the paper it is',
+    /^handpress-leaf-\d{4}-\d{2}-\d{2}-\d{4}\.png$/.test(name), out.missing ?? name);
+  check('the press says what it wrote', said.includes('samples') && said.includes(name),
+    out.missing ?? said.slice(0, 90));
+  check('taking the sheet leaves the page able to draw', problems.length === 0, problems.join(' | '));
+  await ctx.close();
+}
+
+
 await checkSharpness(browser);
 await checkPaperRoom(browser);
+await checkKept(browser);
 
 await browser.close();
 

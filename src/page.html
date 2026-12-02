@@ -532,6 +532,12 @@ button.pull.invite::after{content:"";position:absolute;inset:-3px;border-radius:
 .verdict{grid-column:1/-1;font-size:14px;color:#e5d8c1;border-top:1px solid var(--hair);padding-top:9px}
 .verdict b{color:var(--brass)}
 .verdict.bad b{color:var(--rust)}
+/* Taking the sheet away. The verb is a shop verb like the other four, and the line beside
+ * it is one plain fact about the file: how big it is, and that it is the press's own
+ * samples rather than the screen's. `role=status` on that line so a reader who cannot see
+ * the picture is told what was written. */
+.keeper{grid-column:1/-1;display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:1px}
+.keeper .kept{margin:0;color:var(--muted);font-size:12.5px;min-height:1.3em;flex:1 1 200px}
 .verdict.good b{color:var(--sage)}
 
 /* controls */
@@ -798,6 +804,16 @@ footer a{color:var(--brass)}
       <div><div class="k">Soiled</div><div class="v" id="rSoil">—</div></div>
       <div><div class="k">Bite</div><div class="v" id="rBite">—</div></div>
       <p class="verdict" id="verdict">No impression yet. The sheet is damp and waiting.</p>
+      <!-- The one verb whose object leaves the page. Whatever the bed is showing &mdash; a
+           pulled leaf, the metal with the paper off it, a leaf of the copy &mdash; goes out as
+           a PNG at the resolution the press worked at, which is more than this window ever
+           had. See `sheetPng` in app.js for why it is the bed's own raster and not a second
+           rendering of the press. -->
+      <div class="keeper">
+        <button class="ghost" id="keep" type="button"
+          aria-label="Save a picture of the sheet on the bed, as a PNG at the press's own resolution">save the sheet</button>
+        <p class="kept" id="kept" role="status"></p>
+      </div>
     </div>
   </section>
 
@@ -890,6 +906,7 @@ footer a{color:var(--brass)}
     <li><i>4</i><span><b>Work an order.</b> The slip over the bed is a commission: <b>who</b> is waiting, <b>what</b> they want, and <b>how many</b> sheets are in. An order is served in sheets of paper rather than in pulls &mdash; two formes make one quarto sheet &mdash; and a sheet is judged by its <i>foulest</i> side, counted off the print and not off the dials, so a clean face with a silted back is a spoiled sheet and the slip says so. There are six of them, from three leaves of a proof to eight of an octavo. The first is within reach of a press you never touch again; the rest are not, because every pull takes film off the balls and water out of the pile and leaves dirt on the form, and a long run has to be <i>tended</i> &mdash; which is what <b>work the balls</b>, <b>damp the paper</b> and <b>wipe the form</b> are for. Nothing stops you printing whatever you like: an order is the reason to work, not a gate on the press.</span></li>
     <li><i>5</i><span><b>Make the sheet up, then fold it.</b> At the top of the stick, choose what the sheet is made up as &mdash; <b>a leaf</b>, <b>a folio</b>, <b>a quarto</b> or <b>an octavo</b>. The bed then holds a whole sheet of type: print one <b>forme</b> (that is one side of the paper), turn to the other with the arrows, print that too, and <b>fold it</b>. The bed becomes a book &mdash; one leaf at a time, in reading order &mdash; which is the point: the pages were set out of order on purpose, because the fold puts them right. Copy longer than one sheet prints as several: the arrows carry on to the next quire, whose forme holds the <i>next</i> eight pages in the same cells, and the line under the make-up says which folios this sheet carries.</span></li>
     <li><i>6</i><span><b>Read the copy.</b> A folded sheet is read as the whole work, not as the piece of paper under the platen: page 8, then page 9, on to the last folio the copy runs to. Every page keeps the ink of the <i>pull</i> that made it &mdash; a sheet drawn short of ink stays short in the finished book, because the page took what the balls were carrying at the time and nothing since can put more on it &mdash; and a forme nobody has printed stands in the copy as blank paper, saying which forme it is waiting for. <b>Tap</b> a leaf to turn it, or swipe across it; the arrows do the same, and <b>open it flat</b> takes you back to the press.</span></li>
+    <li><i>7</i><span><b>Keep what you printed.</b> <b>save the sheet</b> writes the picture on the bed out as a PNG &mdash; the leaf you pulled, the metal with the paper off it, the opening of the book you are reading &mdash; at the resolution the press worked at rather than the one your screen has, which is why the file is sharper than anything you could screenshot. On a phone it goes to the share sheet; everywhere else it downloads. The sentence beside the button says what was written and how big it is. Nothing else about the press changes: it costs no paper, no ink and no impression.</span></li>
   </ol>
   <details>
     <summary>What the print is made of — and what this model does not claim</summary>

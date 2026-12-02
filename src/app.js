@@ -142,7 +142,7 @@ const els = {
   main: document.querySelector('main'),
   makeUp: $('makeUp'), oMakeUp: $('oMakeUp'), makeUpNote: $('makeUpNote'),
   rLanded: $('rLanded'), rDensity: $('rDensity'), rSilt: $('rSilt'), rSoil: $('rSoil'),
-  rBite: $('rBite'), verdict: $('verdict'),
+  rBite: $('rBite'), verdict: $('verdict'), keep: $('keep'), kept: $('kept'),
   rowBalls: $('rowBalls'), ballsBar: $('ballsBar'), ballsN: $('ballsN'), beatInk: $('beatInk'),
   rowPile: $('rowPile'), pileBar: $('pileBar'), pileN: $('pileN'), wetPile: $('wetPile'),
   rowForm: $('rowForm'), formBar: $('formBar'), formN: $('formN'), wipeForm: $('wipeForm'),
@@ -1123,6 +1123,81 @@ function paintBed() {
   const src = view.buffers ?? blankSheet(r.w, r.h);
   const side = state.side === 'verso' ? 'verso' : 'recto';
   blit(els.sheet, src[side], src.w ?? r.w, src.h ?? r.h, m.cssW, m.cssH);
+}
+
+/*
+ * Taking the sheet away.
+ *
+ * The page a visitor has just made is the one thing the shop cannot keep for them: there is
+ * nowhere here to keep it, and a screenshot of a browser window is not a printed sheet -- it
+ * carries the window, and it carries the sheet at the size the window could show. So the
+ * export takes `view.bed.source`, which is the raster the press actually worked at and which
+ * `blit` shrinks for the screen a line later. Measured on a proof leaf at 1280 x 800: the
+ * bed is handed **982 x 1,395** samples and paints **347 px** of them, so the file is
+ * sharper than the page -- the only honest reason for it to exist.
+ *
+ * One derivation, not two. `renderThumb` re-computes a sheet from its recipe because a card
+ * has to outlive the pull and the resize; the export is about the sheet under the reader's
+ * eyes, so it reads the pixels that are on the bed and cannot disagree with them.
+ *
+ * A phone with a share sheet gets a file it can put anywhere; everywhere else it is a
+ * download. Neither outcome is observable from inside the page -- a sandboxed frame can
+ * refuse both without saying so -- so the sentence says what was written rather than that it
+ * arrived, and names the way out when the press is a guest in somebody else's window.
+ */
+const pngName = () => {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  // The make-up is the one word that says what the paper is: a leaf, a folio, a quarto.
+  return `handpress-${state.makeUp}-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.png`;
+};
+
+/**
+ * The bed's own raster as a PNG, or null when nothing has been painted yet.
+ *
+ * Checks ask for this rather than for the button's outcome, because the file is the fact;
+ * the click is the same call with a download attached to it.
+ */
+async function sheetPng() {
+  const bed = view.bed;
+  if (bed === undefined || bed === null) return null;
+  const blob = await new Promise((done) => bed.source.toBlob(done, 'image/png'));
+  if (blob === null || blob === undefined) return null;
+  return { blob, name: pngName(), w: bed.srcW, h: bed.srcH };
+}
+
+/** Write the bed out and say so, through the share sheet where there is one. */
+async function keepSheet() {
+  const png = await sheetPng();
+  if (png === null) {
+    els.kept.textContent = 'Nothing on the bed to save yet.';
+    return { ok: false, why: 'nothing on the bed' };
+  }
+  let how = 'download';
+  const file = new File([png.blob], png.name, { type: 'image/png' });
+  if (navigator.canShare?.({ files: [file] }) === true) {
+    try {
+      await navigator.share({ files: [file], title: 'A sheet off the hand press' });
+      how = 'share';
+    } catch (err) {
+      // Taken up and put back is not a fault of the press's, and nothing was written.
+      if (err?.name === 'AbortError') return { ok: false, why: 'put back' };
+    }
+  }
+  if (how === 'download') {
+    const url = URL.createObjectURL(png.blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = png.name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    // The browser needs the object URL only until it has the bytes in hand.
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+  els.kept.textContent = `wrote ${png.name} \u2014 ${png.w} by ${png.h} samples, the press\u2019s own and not the screen\u2019s`
+    + (window.self !== window.top ? '. If nothing came, this frame will not let a file out: open the press in its own tab' : '');
+  return { ok: true, how, name: png.name, bytes: png.blob.size, w: png.w, h: png.h };
 }
 
 /**
@@ -2419,6 +2494,9 @@ function init() {
     }
     if (e.key === 'Escape') setGlassDown();
   });
+  els.keep.addEventListener('click', () => {
+    void keepSheet();
+  });
   els.flip.addEventListener('click', () => {
     if (!view.buffers) return;
     state.side = state.side === 'recto' ? 'verso' : 'recto';
@@ -2561,6 +2639,9 @@ function init() {
     // The order book: which commission is up, and what it is owed.
     job: () => job,
     model: () => printModel(recipeNow()), recipe: recipeNow,
+    // The picture on the bed at the press's own resolution: what `save the sheet` writes,
+    // without the download attached to it. See `sheetPng`.
+    png: () => sheetPng(),
     // The whole sentence the pager was asked to say, before the row cut it down to a tier.
     // The rendered label is a fact about the window; this is the fact about the press.
     pager: () => pagerFull,
