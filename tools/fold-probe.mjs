@@ -20,6 +20,7 @@
  *
  *   nix develop --command node tools/build.mjs index.html
  *   nix develop --command node tools/fold-probe.mjs index.html > /tmp/after.jsonl
+ *   nix develop --command node tools/fold-probe.mjs index.html /tmp/shots   # and the frames
  *   git worktree add --detach /tmp/hp-head HEAD
  *   (cd /tmp/hp-head && nix develop --command node tools/build.mjs index.html)
  *   nix develop --command node tools/fold-probe.mjs /tmp/hp-head/index.html > /tmp/before.jsonl
@@ -28,9 +29,14 @@
  * One JSON object per window and state, so the comparison is a `jq` join rather than a
  * table read by eye.
  */
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const html = process.argv[2] ?? 'index.html';
+// A second argument writes the arrival frame of every window there. The numbers say where a
+// box sits; only the picture says whether two arrows with nothing between them read as a
+// page count that gave up.
+const shots = process.argv[3] ?? null;
 const entry = process.env.PLAYWRIGHT_ENTRY;
 const specifier = entry ? (entry.startsWith('/') ? pathToFileURL(entry).href : entry) : 'playwright';
 const pkg = await import(specifier);
@@ -83,6 +89,10 @@ for (const [window_, width, height, touch] of WINDOWS) {
   // sheet: measured before it lands is a different layout from the one on screen.
   await page.waitForTimeout(3500);
   const lines = { arrival: await read(page) };
+  if (shots !== null) {
+    mkdirSync(shots, { recursive: true });
+    writeFileSync(`${shots}/${window_}-arrival.png`, await page.screenshot());
+  }
   await page.click('#pull');
   await page.waitForFunction(() => window.handpress !== undefined && !window.handpress.busy());
   await page.waitForTimeout(1200);
@@ -90,7 +100,7 @@ for (const [window_, width, height, touch] of WINDOWS) {
   await page.evaluate(() => document.querySelector('#makeUp button[data-makeup="quarto"]').click());
   await page.waitForTimeout(1200);
   lines.quarto = await read(page);
-  for (const [state, d] of Object.entries(lines)) console.log(JSON.stringify({ window: window_, state, ...d }));
+    for (const [state, d] of Object.entries(lines)) console.log(JSON.stringify({ window: window_, state, ...d }));
   await ctx.close();
 }
 await browser.close();
