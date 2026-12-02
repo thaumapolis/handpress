@@ -9,7 +9,8 @@
  *   node tools/capture-card.mjs quires     # docs/shot-quires.jpg -- the next sheet of the book
  *   node tools/capture-card.mjs copy       # docs/shot-copy.jpg -- the copy, read across a gathering
  *   node tools/capture-card.mjs wants      # docs/shot-wants.jpg -- a folio nobody has pulled
-   node tools/capture-card.mjs glass      # docs/shot-glass.jpg -- the linen tester over a short sheet
+   node tools/capture-card.mjs spread     # docs/spread.jpg -- the folded sheet opened as a book
+  node tools/capture-card.mjs glass      # docs/shot-glass.jpg -- the linen tester over a short sheet
   node tools/capture-card.mjs forme      # docs/shot-forme.jpg -- the chase with the paper lifted
   node tools/capture-card.mjs tint       # docs/shot-tint.jpg -- a fouled form's tint on the paper
   node tools/capture-card.mjs iron       # docs/shot-iron.jpg -- the same form, lifted and filthy
@@ -19,11 +20,11 @@
  * button. BROWSER=firefox works where Chromium cannot start; the figures are the page
  * either way, and the composition does not depend on which engine drew it.
  *
- * The card is the press with the book it has made: the folded sheet opened at pages 2 and
- * 3, and the ink that printed them down the right-hand side. It is 2:1 because that is what
- * the organisation's front page shows, and 1600 px wide because the front page displays it
- * at about 1160 -- at two device pixels apiece, which is what a reader with a HiDPI panel
- * is actually shown.
+ * The card is the whole press at the ink it ships with: the leaf printed, the stick hidden,
+ * the ink on the right. It is 2:1 because that is what the organisation's front page shows,
+ * and 1600 px wide because the front page displays it at about 1160 -- at two device pixels
+ * apiece, which is what a reader with a HiDPI panel is actually shown. `spread` is the same
+ * press opened as a book, for the README, where the frame is not on a byte budget.
  *
  * The two figures are the ink story, one claim per picture, with the sentence the app
  * itself prints inside the frame so the reader can check the words against the paper:
@@ -44,15 +45,19 @@ const POSES = {
   // 1600 x 800 rather than 1500 x 750: the leaf grew with the commission slip, and at
   // 750 the line under the bed hung below the frame. The frame guard at the foot of this
   // file is what keeps that from happening again.
-  // The card is the sheet folded: a quarter sheet made up, both formes pulled, opened at
-  // its first real opening so that type faces type across the gutter. It is the front page
-  // image because it is the only subject the frame is wide for. A leaf is taller than it is
-  // wide and the bed grows around it -- measured in the old card, the printed paper was 480
-  // px of a 1600 px frame and the rest was bench -- and a card that is mostly dark brown
-  // reads as a mistake at the front page's thumbnail size. Opened flat, the book is 760 px
-  // of the same frame, and what a stranger sees first is a page of black type, which is
-  // what the press is for.
-  card: { out: 'docs/thumb.jpg', width: 1600, height: 800, strip: true, chip: 'A printer', makeUp: 'quarto', formes: 2, fold: true, turn: 1, turnTo: 'nextPage', recipe: { ink: 0.6, pressure: 0.55, damp: 0.4, size: 14, lead: 3 }, bare: true },
+  card: { out: 'docs/thumb.jpg', width: 1600, height: 800, strip: true, chip: 'Caxton', recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 22, lead: 6 }, bare: true },
+  // The README's opening picture: the folded sheet opened at its first real opening, so
+  // type faces type across the gutter. A leaf is taller than it is wide and the bench grows
+  // around it -- measured, the printed paper is 480 px of a 1600 px frame -- which reads as
+  // a dark panel at thumbnail size. Opened, the book is 760 px of the same frame and the
+  // first thing a reader sees is a page of black type.
+  //
+  // It is not the front page card, and that is the front page's rule rather than a
+  // preference here: the organisation's thumbnail budget was moved once, in November, for
+  // exactly this app's dense printed page, and its own note says a second card over 40 KB
+  // is re-cut rather than the budget moved again. The book encodes at 60 KB and the leaf at
+  // 36, so the card stays the leaf and the README gets the book. Both come from this file.
+  spread: { out: 'docs/spread.jpg', width: 1600, height: 800, chip: 'A printer', makeUp: 'quarto', formes: 2, fold: true, turn: 1, turnTo: 'nextPage', recipe: { ink: 0.6, pressure: 0.55, damp: 0.4, size: 22, lead: 6 }, bare: true },
   // Both of these quote the proof strip in the README -- it is the one place the pale and
   // fouled ink can be read as letters rather than as a grey wash -- so both are tall enough
   // to hold it whole, and `strip: true` makes the frame guard check that.
