@@ -1,6 +1,6 @@
 # Handpress
 
-<!-- Front page image: docs/thumb.png -->
+<!-- Front page image: docs/thumb.jpg -->
 
 [![check](https://github.com/thaumapolis/handpress/actions/workflows/ci.yml/badge.svg)](https://github.com/thaumapolis/handpress/actions/workflows/ci.yml)
 
@@ -10,21 +10,21 @@ A hand press you can work: set type in a stick, lock it up, ink a leather ball, 
 
 *About that link: it is served by [raw.githack.com](https://raw.githack.com), which fetches the committed `index.html` from this repo on GitHub. It needs the network to load; once loaded the page asks for nothing else. Opening [`index.html`](index.html) from disk behaves identically and needs no network at all. Your setting and the sheets you have pulled are kept in `localStorage` where the page has somewhere to keep them, and the press works exactly the same where it does not.*
 
-![A printed leaf on the press bed under the commission it is serving -- A parish clerk, 3 clean leaves, 1 of 3 -- with the ink controls beside it and the state of the shop underneath: 0.51 on the balls against the 0.55 on the slate, the pile at 0.34 against a dressing of 0.35. Nothing lies on the printed leaf, and the line under it is the app's own verdict on that leaf: clean pull, 100% landed, 95% black, counters open](docs/thumb.png)
+![A printed leaf on the press bed under the commission it is serving -- A parish clerk, 3 clean leaves, 1 of 3 -- with the ink controls beside it and the state of the shop underneath: 0.51 on the balls against the 0.55 on the slate, the pile at 0.34 against a dressing of 0.35. Nothing lies on the printed leaf, and the line under it is the app's own verdict on that leaf: clean pull, 100% landed, 95% black, counters open](docs/thumb.jpg)
 
 **You arrive to a printed sheet.** The shop pulls a proof before you touch anything: the light goes out, the platen comes down over the paper, and what it uncovers is a page computed sheet-wide from the ink, the screw and the damp that were on the bench at the time. It is not an animation with a picture behind it. The proof spends what any sheet spends -- the ink row on the right reads 0.47 against the 0.55 on the slate because of it -- and the verdict under it counts what it cost: the balls went from 0.55 to 0.47. What sits above the bed is somebody else's business -- the commission you have come to serve.
 
 **The claim worth checking.** Set the slate to about `0.1`, work the balls until they carry it, and print — a forme that has been on the rack too long — and the thin strokes of every letter go while the thick ones stay. That is not a rule about hairlines written anywhere in the code. It falls out of one arithmetic applied to the type's own face. `tools/measure-face.mjs` measures that face off the built page: its hairline is **0.07 mm wide at every body size**, against a stem of **0.40 mm at 12 pt** and **0.84 mm at 26 pt** -- and at the two samples per layout pixel this press prints at, a hairline is a single sample of film while a stem is four or five. So the same short ink takes the one and leaves the other, and the app reports the cost it measured: **only 53% of the inked surface reached the sheet**, and what is missing is the thin half of every letter. Turn the same ink up past `0.9` with a heavy platen and damp paper and the page goes grey and fat, and the app tells you what closed: **62% of the counters** — the whites shut inside `e`, `o`, `a`. Both numbers are counted off the rendered sheet, and the check that CI runs compares three of the four readouts against an independent audit of the rendered pixels rather than against the dials that produced them.
 
-![The same leaf with almost no ink: the thin strokes have broken out of the letters and the words are holes](docs/shot-pale.png)
+![The same leaf with almost no ink: the thin strokes have broken out of the letters and the words are holes](docs/shot-pale.jpg)
 
 *The short-ink sheet, photographed with the balls at 0.1 against the same 0.1 on the slate, pressure 0.45, damp 0.2 — the pose is of a press, not of three sliders.* The line under the bed is the app's own — `short ink · only 53% of the inked surface reached the sheet` — and the proof strip at the foot of the ink column is the same evidence closer: of the four words of the setting it holds, the stems are left and the thin strokes are gone. That figure is `node tools/capture-card.mjs pale` and the card above is `node tools/capture-card.mjs`, so both are the page rather than a drawing of it -- the card puts the compositor's stick, the pull bar, the explanatory sentence and the five gauges away, because the first two are things a hand uses and the last two are lines of micro-text no reader takes in at card scale, and every one of them costs the encoder.*
 
-![The same leaf fouled: the letters are swollen, the whites inside them closed, the page grey rather than black](docs/shot-foul.png)
+![The same leaf fouled: the letters are swollen, the whites inside them closed, the page grey rather than black](docs/shot-foul.jpg)
 
 *And the same leaf over-inked: ink 0.95, hammer 0.9, sodden 0.9. `foul work · 62% of the counters have closed`. The proof strip at the foot of the ink column is the same four words closer, and the white inside the `o` and the `e` has all but gone. `node tools/capture-card.mjs foul`.*
 
-![The third ink fault, and the rarest: every letter is there and none of it is black -- a page of grey that has to be read with an effort](docs/shot-weak.png)
+![The third ink fault, and the rarest: every letter is there and none of it is black -- a page of grey that has to be read with an effort](docs/shot-weak.jpg)
 
 *Pale, which is not the drain of a day's work but a corner of the press: a thin film under a light screw on paper too dry to take it. This is 9 point with the balls at 0.24, the platen at 0 and the pile at 0.2 -- the setting a sweep of the page turned up, not one chosen to photograph well, because the figure's point is the app's own line: `pale · the marks hold only 4.3:1 on the paper`. The bar is **4.5:1**, and it is a **ratio** between the darkest quarter of the type's own area and the sheet it lies on, which is what let it be a standard rather than a number fitted to this page: [WCAG 2.1's minimum contrast for body text](https://www.w3.org/TR/WCAG21/#contrast-minimum) asks the same question -- will this be read without effort. A ratio matters more than the standard does. Measured against a **level** of blackness, this same starving film read a fault at 12 point and clean at 14, because a bigger face lays the same deposit over more samples and a level cannot see the difference. `node tools/capture-card.mjs weak`.*
 
@@ -50,7 +50,7 @@ The laws are in `src/shop.js` and none of them is invented physics: they are boo
 
 The claim, measured rather than asserted: at `0.12` on the balls against `0.55` on the slate the sheet lands **70%** of its ink, and says *the balls carried 0.12 against the 0.55 you have on the slate: work them*. Two beatings later the same forme prints **100%** landed. That pair of numbers is a browser check (`the verdict says whose fault that is, in numbers`), not a figure of speech. The dirt has its own pair, and the interesting half is that ink is no defence against it: eleven passes with the balls worked before every one, and the paper beside the type has taken **11.5%** of the ink's blackness while the type itself still lands **100%**. The row wakes at `0.25` of dirt against the **10%** of paper that loses a sheet, which is the room a warning needs to be worth having (`every inked pass fouls the form, and the row wakes by itself`, `and left alone the tint takes the sheet in the end, though the ink never fell`).
 
-![The same leaf pulled off a form that has not been wiped in a while: the type has printed properly, and it is the white all round it that has gone grey](docs/shot-tint.png)
+![The same leaf pulled off a form that has not been wiped in a while: the type has printed properly, and it is the white all round it that has gone grey](docs/shot-tint.jpg)
 
 *The fourth fault, and the only one that arrives without being asked for. Ink 0.62, platen 0.8, pile 0.35, and the form posed at 0.85 of dirt -- the state a day leaves a chase in, not a state any slider reaches. Every other number on the page says this sheet is a good one: it landed all its ink and it reads black. It is the paper beside the type that has taken 21% of the ink's blackness off the low metal, and the docket refuses the sheet for it: `a tinted sheet, which the terms refuse`. The row is awake, the verb is there, and the line under the bed is the app's own -- `tinted · 21% of the white beside the type has taken ink` -- the same word the order book counted in, which a browser check holds shut (`and the line under the bed uses the same word as the verdict`). `node tools/capture-card.mjs tint`.*
 
@@ -79,15 +79,15 @@ The mechanism is `src/orders.js`, and it invents no law: it is bookkeeping over 
 
 A press does not print a page. It prints a **sheet of paper**, and the book is what that sheet becomes when somebody folds it. Choose the fold at the top of the stick -- a leaf, a folio, a quarto, an octavo -- and the bed becomes a chase of type: one, two, four or eight pages on one side of one sheet, some of them set upside down.
 
-![The second forme of a quarter sheet on the press bed: pages 1, 4, 5 and 8, the lower pair set half round, with folios in the head and catchwords at the foot](docs/shot-sheet.png)
+![The second forme of a quarter sheet on the press bed: pages 1, 4, 5 and 8, the lower pair set half round, with folios in the head and catchwords at the foot](docs/shot-sheet.jpg)
 
 *Print one forme, turn to the other with the arrows, print that, and the* ***fold it*** *button lights. These four pages are what a quarto's outer forme carries, and they are not in reading order: set 1, 2, 3, 4 in a row and every page comes off beautifully printed while the book reads 1, 4, 2, 3. It is the one mistake in the shop that nobody can catch by looking at the sheet.*
 
-![The same sheet folded: the book opens with page 1 on the right-hand side and the blank leaf of the cover facing it, the gutter painted between them, and the arrows turning two pages at a time](docs/shot-book.png)
+![The same sheet folded: the book opens with page 1 on the right-hand side and the blank leaf of the cover facing it, the gutter painted between them, and the arrows turning two pages at a time](docs/shot-book.jpg)
 
 *Folded, the sheet is a book: page 1 of seven, and where the window is wide the bed opens it the way a book opens -- two pages side by side with the gutter between them. The pages that face each other are **not** the two sides of one leaf: they are the back of one leaf and the front of the next, which is why the even folio is always on the left hand and why page 1 opens on the right, facing the blank leaf of the cover. A phone has room for one of the two at a time, and the same arrows turn the same leaves. **Open it flat** puts the chase back.* And note what the stick says while you read it: **your copy runs to 7 pages, so 1 of its 8 pages print blank paper**.*
 
-![Sheet 2 of a two-sheet book on the bed: the pager names the sheet and the forme, the note says this chase carries pages 9 to 14, and the forme holds folios 10, 11, 14 and 15](docs/shot-quires.png)
+![Sheet 2 of a two-sheet book on the bed: the pager names the sheet and the forme, the note says this chase carries pages 9 to 14, and the forme holds folios 10, 11, 14 and 15](docs/shot-quires.jpg)
 
 *The same press two quires in. This forme is a different eight pages -- folios 10, 11, 14 and 15 -- arrived at by folding the same sheet the same way.*
 
@@ -109,7 +109,7 @@ A press does not print a page. It prints a **sheet of paper**, and the book is w
 
 Fold a sheet and the bed stops being the press and becomes the **book** -- the whole work, not the piece of paper under the platen. The arrow that used to stop at the eighth leaf reads on: page 8, page 9, the last folio the copy runs to. Tap a leaf, or swipe across it, and it turns -- an opening of two pages at a time where the window is wide enough for one, and one page at a time where it is not.
 
-![The copy open at the seam between two gatherings: folio 8 on the left and folio 9 on the right, catchwords at the outer foot of each page, and the fold falling between them because those two leaves were stitched there](docs/shot-copy.png)
+![The copy open at the seam between two gatherings: folio 8 on the left and folio 9 on the right, catchwords at the outer foot of each page, and the fold falling between them because those two leaves were stitched there](docs/shot-copy.jpg)
 
 *Nothing is composed afresh for the reading. Every page is **re-printed from the recipe of the pull that made it** -- the same arithmetic that puts a card from the rack back on the bed -- so the copy keeps the shop's history in the order a reader meets it. The opening above is the one only a book can have: folio 8 is the last leaf of the first gathering and folio 9 the first of the second, so the two pages facing each other came off the press on **separate sheets of paper** -- which is what the line under the bed says, rather than leaving the gutter to look like a fault. Getting there is the press's own work, too: a gathering that is no longer on the bed is re-printed from the recipe of the pull that made it.*
 
@@ -122,7 +122,7 @@ The claim is worth checking because it is the one that makes the shop matter rat
 
 A copy is also the only place the day's work is measured against the work itself, because it shows what has *not* been printed:
 
-![The same opening with only the first gathering pulled: folio 8 inked on the left and clean paper on the right, the label saying `one page blank`, and the line under it naming the forme that is missing](docs/shot-wants.png)
+![The same opening with only the first gathering pulled: folio 8 inked on the left and clean paper on the right, the label saying `one page blank`, and the line under it naming the forme that is missing](docs/shot-wants.jpg)
 
 *One sheet of three is a third of a book, and the other two thirds are real blanks rather than an error: a binder would fold them just the same. The press says which forme each one is waiting for, because the paper cannot.*
 
@@ -141,7 +141,7 @@ A glyph is a **coverage field**: how much of each sample the face covers. Under 
 - Two pieces of **furniture** are set into the same field as the text and so ink and bite with it: the **folio**, so a reader knows where they are, and the **catchword** -- the first word of the next page, alone at the foot, flush outside the measure, so a binder could tell the sheets were in order. Both are generated by the pagination, which makes them the most honest thing on the leaf: change the measure and both change.
 - Every pull **wears** the face a little, and a worn face prints greyer and raises the threshold. Recast it when you have had enough.
 
-![The back of a leaf pulled at full pressure: the printed parts stand proud of the paper, bright on the edges turned to the light and shadowed on the ones turned away](docs/shot-bite.png)
+![The back of a leaf pulled at full pressure: the printed parts stand proud of the paper, bright on the edges turned to the light and shadowed on the ones turned away](docs/shot-bite.jpg)
 
 **The bite is drawn, not only counted.** A ridge is not a mark: the type stretches the sheet around its edges, so from the back the printed parts stand proud and the only thing the eye can catch is the slope at the boundary. The back is therefore shaded as relief under one fixed light from the upper left, from the same slope the ridge is -- and a hammered sheet shows it and a kissed one does not. Measured as the disagreement between neighbouring pixels along the printed edge, the same leaf is **9.5 against 2.0** of grey at full pressure and at none; the front of the sheet is identical either way, because the bite belongs to the back.
 
@@ -157,7 +157,7 @@ The bed shows the whole sheet, and the whole sheet does not fit at the size the 
 
 So the page carries a **linen tester** -- the brass thing a printer lays on a sheet to look at one letter at a time. Move a pointer across the paper, drag a finger, or focus the sheet and walk the glass with the arrow keys, and it follows, showing that patch at **one screen pixel per print sample**, which is the only magnification that neither averages the samples nor invents pixels between them. Twelve-point text comes out 34 px tall, and the fault the line under the bed has been naming is simply *there*: hairlines broken out of the letters on a short sheet, counters silted in an `e` on an over-inked one, the shoulder of a bite on the back of a hammered leaf.
 
-![A page pulled short of ink, with the glass over its middle: on the bed the sheet looks merely faint, and under the lens the thin strokes have broken clean out of the letters while the stems survive](docs/shot-glass.png)
+![A page pulled short of ink, with the glass over its middle: on the bed the sheet looks merely faint, and under the lens the thin strokes have broken clean out of the letters while the stems survive](docs/shot-glass.jpg)
 
 Three things follow from building it that way, and all three are asserted in the browser check:
 
@@ -171,9 +171,9 @@ On a phone, where nothing hovers, the invitation is four words in the docket abo
 
 A printer looks at the inked type before paper goes on it, and that is the one view a print cannot give anybody. **`lift the sheet`** takes the paper off the bed and shows the **forme**: the chase mirror-reversed as it stands under the lamp — iron faces and shoulders, the wood furniture between the lines, and the film the balls have just rolled over all of it. It costs no paper and no pull, which is the whole reason it is worth having: the fault you are trying to read is one you pay a sheet for. Tapping the sheet, or pulling an impression, lays the paper back down first, so a print never arrives where iron was a frame ago.
 
-![The forme with the paper lifted: iron and wood where the sheet was, the reversal only legible under the glass, and the cell that ran out of copy lying bare and bright because nothing stands there to hold a film](docs/shot-forme.png)
+![The forme with the paper lifted: iron and wood where the sheet was, the reversal only legible under the glass, and the cell that ran out of copy lying bare and bright because nothing stands there to hold a film](docs/shot-forme.jpg)
 
-![The same chase with a day of dirt rolled into it, and the cause of the grey sheet above: the iron between the letters is fouled deeper than the faces, and the margins of the page are still bright because nothing low stands out there to be touched](docs/shot-iron.png)
+![The same chase with a day of dirt rolled into it, and the cause of the grey sheet above: the iron between the letters is fouled deeper than the faces, and the margins of the page are still bright because nothing low stands out there to be touched](docs/shot-iron.jpg)
 
 *The other half of the loop, which is why the loop is not a guess: lift the paper, look at the shoulders, reach for the cloth. The form is posed at 0.85 of dirt with the same chase, ball and linen tester as the clean forme above, and the line under the bed says what a fouled iron is -- `the paper is off the bed — the forme, reversed, and the iron between the letters is dirtier than the faces, which is what greys the paper beside them. wipe the form.` `node tools/capture-card.mjs iron`.*
 
@@ -199,7 +199,7 @@ Everything shaded on this page is shaded from one place: the upper left. That is
 
 **The plate is what the light goes behind.** Pull, and the sheet does not simply change. A plate wider than the paper comes down over the bed, its shadow falls across the sheet first, and the print is computed and painted while the iron covers it -- so the light comes back on a sheet that is already printed, and the two things a visitor has to believe (that the press worked, and that the press charged for it) land in one moment instead of two. The order matters more than the drawing here. The first version painted the new sheet at `t=0` and then swept a translucent bar across it, and that bar had never once been looked at mid-flight, because every screenshot lands after a 460 ms animation: looked at, the covered side was a tenth of a luma darker, which is less than the paper's own texture moves, and a hard vertical rule crossing the text is the one thing a plate must never look like. So the plate is opaque and the shadow is a separate layer under it, and only `transform` and `opacity` are animated -- the print is computed on the main thread while the plate travels, and those two properties run off it. Measured in the check: 77 ms to print a sheet, 46 frames drawn around it. `prefers-reduced-motion` gets the same pull with no plate and no wait.
 
-![The platen a little past half-way down: the sheet has gone into its shadow and the type is out of sight under the iron](docs/shot-plate.png)
+![The platen a little past half-way down: the sheet has gone into its shadow and the type is out of sight under the iron](docs/shot-plate.jpg)
 
 *Held, not waited for: `node tools/capture-card.mjs plate` asks the stylesheet how long the descent is and parks the animation there, which is the same frame every time. The browser check does the same thing to assert that the plate covers 100% of the paper at opacity 1 by the bottom of its travel, and that nothing has reached the bed before then.*
 

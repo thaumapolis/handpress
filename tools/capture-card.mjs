@@ -1,18 +1,18 @@
 /*
  * tools/capture-card.mjs -- paint the pictures this repo publishes.
  *
- *   node tools/capture-card.mjs            # docs/thumb.png, the 2:1 front-page card
- *   node tools/capture-card.mjs pale       # docs/shot-pale.png
- *   node tools/capture-card.mjs foul       # docs/shot-foul.png
- *   node tools/capture-card.mjs sheet      # docs/shot-sheet.png -- a made-up forme
- *   node tools/capture-card.mjs book       # docs/shot-book.png -- the same sheet folded
- *   node tools/capture-card.mjs quires     # docs/shot-quires.png -- the next sheet of the book
- *   node tools/capture-card.mjs copy       # docs/shot-copy.png -- the copy, read across a gathering
- *   node tools/capture-card.mjs wants      # docs/shot-wants.png -- a folio nobody has pulled
-   node tools/capture-card.mjs glass      # docs/shot-glass.png -- the linen tester over a short sheet
-  node tools/capture-card.mjs forme      # docs/shot-forme.png -- the chase with the paper lifted
-  node tools/capture-card.mjs tint       # docs/shot-tint.png -- a fouled form's tint on the paper
-  node tools/capture-card.mjs iron       # docs/shot-iron.png -- the same form, lifted and filthy
+ *   node tools/capture-card.mjs            # docs/thumb.jpg, the 2:1 front-page card
+ *   node tools/capture-card.mjs pale       # docs/shot-pale.jpg
+ *   node tools/capture-card.mjs foul       # docs/shot-foul.jpg
+ *   node tools/capture-card.mjs sheet      # docs/shot-sheet.jpg -- a made-up forme
+ *   node tools/capture-card.mjs book       # docs/shot-book.jpg -- the same sheet folded
+ *   node tools/capture-card.mjs quires     # docs/shot-quires.jpg -- the next sheet of the book
+ *   node tools/capture-card.mjs copy       # docs/shot-copy.jpg -- the copy, read across a gathering
+ *   node tools/capture-card.mjs wants      # docs/shot-wants.jpg -- a folio nobody has pulled
+   node tools/capture-card.mjs glass      # docs/shot-glass.jpg -- the linen tester over a short sheet
+  node tools/capture-card.mjs forme      # docs/shot-forme.jpg -- the chase with the paper lifted
+  node tools/capture-card.mjs tint       # docs/shot-tint.jpg -- a fouled form's tint on the paper
+  node tools/capture-card.mjs iron       # docs/shot-iron.jpg -- the same form, lifted and filthy
  *
  * Every state goes in through the app's own hook, in the same numbers the browser check
  * uses, so a picture is a fact about the code and not about when somebody pressed a
@@ -42,12 +42,12 @@ const POSES = {
   // 1600 x 800 rather than 1500 x 750: the leaf grew with the commission slip, and at
   // 750 the line under the bed hung below the frame. The frame guard at the foot of this
   // file is what keeps that from happening again.
-  card: { out: 'docs/thumb.png', width: 1600, height: 800, strip: true, chip: 'Caxton', recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 22, lead: 6 }, bare: true },
+  card: { out: 'docs/thumb.jpg', width: 1600, height: 800, strip: true, chip: 'Caxton', recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 22, lead: 6 }, bare: true },
   // Both of these quote the proof strip in the README -- it is the one place the pale and
   // fouled ink can be read as letters rather than as a grey wash -- so both are tall enough
   // to hold it whole, and `strip: true` makes the frame guard check that.
-  pale: { out: 'docs/shot-pale.png', width: 1280, height: 910, strip: true, recipe: { ink: 0.1, pressure: 0.45, damp: 0.2 } },
-  foul: { out: 'docs/shot-foul.png', width: 1280, height: 910, strip: true, recipe: { ink: 0.95, pressure: 0.9, damp: 0.9 } },
+  pale: { out: 'docs/shot-pale.jpg', width: 1280, height: 910, strip: true, recipe: { ink: 0.1, pressure: 0.45, damp: 0.2 } },
+  foul: { out: 'docs/shot-foul.jpg', width: 1280, height: 910, strip: true, recipe: { ink: 0.95, pressure: 0.9, damp: 0.9 } },
   // The third ink fault, and the one a visitor has to go looking for. Pale needs the
   // three causes together -- a thin film, a light screw, and paper too dry to take it --
   // and small type, because a page of broad stems holds its black whatever the balls
@@ -56,22 +56,22 @@ const POSES = {
   // is laid away here on purpose, because a mark one sample wide reads blacker when the
   // lens gives it three pixels, and a figure about a page that is not black should not
   // carry a band of it that looks black.
-  weak: { out: 'docs/shot-weak.png', width: 1280, height: 800, recipe: { ink: 0.24, pressure: 0, damp: 0.2, size: 9, lead: 2 } },
+  weak: { out: 'docs/shot-weak.jpg', width: 1280, height: 800, recipe: { ink: 0.24, pressure: 0, damp: 0.2, size: 9, lead: 2 } },
   // The two figures for making up a sheet. The first is the thing itself: eight pages of
   // type on one sheet, four of them set upside down because the fold will bring them up.
   // The second is the reason: the same sheet folded, one leaf of a book at a time.
   // The copy for both is the press's own notes, which is the one preset long enough to
   // fill a quarter sheet -- so the figure shows a full chase rather than a half-empty
   // one, and what the reader can see printed is the instruction sheet for doing it.
-  sheet: { out: 'docs/shot-sheet.png', width: 1280, height: 800, chip: 'A printer', makeUp: 'quarto', formes: 2, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
-  book: { out: 'docs/shot-book.png', width: 1280, height: 800, chip: 'A printer', makeUp: 'quarto', formes: 2, fold: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
+  sheet: { out: 'docs/shot-sheet.jpg', width: 1280, height: 800, chip: 'A printer', makeUp: 'quarto', formes: 2, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
+  book: { out: 'docs/shot-book.jpg', width: 1280, height: 800, chip: 'A printer', makeUp: 'quarto', formes: 2, fold: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
   // The second sheet. The copy runs past one quire, so the press is now printing a book
   // rather than a broadside, and the figure has to show the three things that say so: the
   // pager naming the sheet, and the note naming the eight folios this chase carries. The
   // rack is out of frame at this height: two formes of the first sheet are on it.
   // The back of a hammered leaf. This one is here because the ridge used to be a number
   // and a sentence; the picture is the same fact with the light in it.
-  bite: { out: 'docs/shot-bite.png', width: 880, height: 700, recipe: { ink: 0.62, pressure: 0.95, damp: 0.5, size: 24, lead: 6 }, flip: true, solo: true },
+  bite: { out: 'docs/shot-bite.jpg', width: 880, height: 700, recipe: { ink: 0.62, pressure: 0.95, damp: 0.5, size: 24, lead: 6 }, flip: true, solo: true },
   // The copy, open at the first leaf of the work while the press stands on the second
   // sheet: the book read across a gathering, which is the thing the shop is for. The leaf
   // is drawn with its gutter shadow and the fore-edge of the sheets under it, and the line
@@ -79,7 +79,7 @@ const POSES = {
   // Two gatherings meeting at one fold: the sheet the press finished and the one it went on
   // to, facing each other with the stitch between them. The pose folds with sheet 2 done, and
   // folding opens the book where the press was working, so the seam is where it lands.
-  copy: { out: 'docs/shot-copy.png', width: 720, height: 900, chip: 'A printer', copy: 2, makeUp: 'quarto', formes: 2, step: 1, again: 2, fold: true, solo: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
+  copy: { out: 'docs/shot-copy.jpg', width: 720, height: 900, chip: 'A printer', copy: 2, makeUp: 'quarto', formes: 2, step: 1, again: 2, fold: true, solo: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
   // The same work with only its first sheet pulled, open at the ninth folio. This is the
   // state the copy exists to make legible: a book that is a third finished, showing the
   // other two thirds as paper, and saying -- in the line under the leaf -- which forme
@@ -87,12 +87,12 @@ const POSES = {
   // The same opening as the frame above, with only the first gathering pulled: ink on the
   // left, paper on the right, and four turns instead of eight because an opening turns two
   // pages at a time.
-  wants: { out: 'docs/shot-wants.png', width: 720, height: 900, chip: 'A printer', copy: 2, makeUp: 'quarto', formes: 2, fold: true, turn: 4, turnTo: 'nextPage', solo: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
+  wants: { out: 'docs/shot-wants.jpg', width: 720, height: 900, chip: 'A printer', copy: 2, makeUp: 'quarto', formes: 2, fold: true, turn: 4, turnTo: 'nextPage', solo: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
   // The platen on its way down, held a little past half of a 340 ms descent. An animation
   // cannot be photographed by waiting for it -- the shutter lands wherever it likes, or
   // after the whole thing -- so the figure asks the stylesheet how long the phase is and
   // parks the animation there, which is the same frame every time.
-  plate: { out: 'docs/shot-plate.png', width: 1000, height: 760, plate: 0.52, recipe: { ink: 0.62, pressure: 0.7, damp: 0.4, size: 18, lead: 4 } },
+  plate: { out: 'docs/shot-plate.jpg', width: 1000, height: 760, plate: 0.52, recipe: { ink: 0.62, pressure: 0.7, damp: 0.4, size: 18, lead: 4 } },
   // The glass over the sheet it is for. The bed has to average 2.8 print samples into each
   // screen pixel at this size, so out there a page set short of ink looks merely faint;
   // under the lens, where one pixel is one sample, the thin strokes are visibly broken out
@@ -106,22 +106,45 @@ const POSES = {
   // of 255 against 87 to 106 for the three cells carrying type -- because nothing stands there
   // to hold a film, and because the shop's lamp is on that corner too. The compositor ran out
   // of copy at page seven.
-  forme: { out: 'docs/shot-forme.png', width: 1280, height: 800, chip: 'A printer', makeUp: 'quarto', formes: 2, ball: true, lift: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 }, glass: [0.62, 0.3] },
-  glass: { out: 'docs/shot-glass.png', width: 1120, height: 780, recipe: { ink: 0.12, pressure: 0.45, damp: 0.2, size: 14, lead: 3 }, glass: [0.52, 0.3] },
+  forme: { out: 'docs/shot-forme.jpg', width: 1280, height: 800, chip: 'A printer', makeUp: 'quarto', formes: 2, ball: true, lift: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 }, glass: [0.62, 0.3] },
+  glass: { out: 'docs/shot-glass.jpg', width: 1120, height: 780, recipe: { ink: 0.12, pressure: 0.45, damp: 0.2, size: 14, lead: 3 }, glass: [0.52, 0.3] },
   // The fourth fault, and the one that arrives by itself. The type has printed properly --
   // 100% landed, black -- and it is the paper all round it that has greyed, because the
   // balls roll film onto the shoulders of the sorts and the leads as readily as onto the
   // faces, and nothing prints that off again. The platen is hard (0.8) because the sheet
   // has to be pressed down onto the low metal for the tint to arrive at all: a soft pull
   // off the same fouled form prints clean paper, which is how a printer finds out late.
-  tint: { out: 'docs/shot-tint.png', width: 1280, height: 820, grime: 0.85, recipe: { ink: 0.62, pressure: 0.8, damp: 0.35, size: 16, lead: 5 } },
+  tint: { out: 'docs/shot-tint.jpg', width: 1280, height: 820, grime: 0.85, recipe: { ink: 0.62, pressure: 0.8, damp: 0.35, size: 16, lead: 5 } },
   // The cause, with the paper lifted: the same chase as `forme` above, with a day's dirt
   // rolled into it. Iron between the letters where that one was iron-and-film, and the
   // margins of the page still bright because nothing low stands out there to be touched.
   // Same chase, same ball, same linen tester as `forme`, so the two read as one pair.
-  iron: { out: 'docs/shot-iron.png', width: 1280, height: 800, chip: 'A printer', makeUp: 'quarto', formes: 2, ball: true, lift: true, grime: 0.85, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 }, glass: [0.62, 0.3] },
-  quires: { out: 'docs/shot-quires.png', width: 1280, height: 800, chip: 'A printer', copy: 2, makeUp: 'quarto', formes: 2, step: 1, again: 1, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
+  iron: { out: 'docs/shot-iron.jpg', width: 1280, height: 800, chip: 'A printer', makeUp: 'quarto', formes: 2, ball: true, lift: true, grime: 0.85, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 }, glass: [0.62, 0.3] },
+  quires: { out: 'docs/shot-quires.jpg', width: 1280, height: 800, chip: 'A printer', copy: 2, makeUp: 'quarto', formes: 2, step: 1, again: 1, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
 };
+
+/*
+ * Every figure is drawn at two device pixels per CSS pixel.
+ *
+ * The press prints at a fixed raster (`forme.PRINT_Q`) and the bed shrinks it to whatever
+ * the window offers, so a screenshot taken at `deviceScaleFactor: 1` throws away half the
+ * sheet before a reader ever sees it: measured on the same leaf at 1280 px wide, the bed's
+ * canvas held 365 backing pixels at dpr 1 against 982 at dpr 3, and the 365-pixel one is
+ * the page set at eleven pixels to the em with every hairline averaged into the paper. A
+ * reader on a phone or a laptop with a HiDPI panel sees the second picture; a figure taken
+ * at dpr 1 showed them the first, and it is the picture the whole repo is judged by.
+ * Downsampling is not the problem -- `high`, stepped halving and a 2x box average of the
+ * same raster are indistinguishable -- so this buys the pixels rather than the filter.
+ */
+const DPR = 2;
+// The figures are a photograph of a printed sheet, and paper grain is exactly what JPEG was
+// made for: the same leaf at 2560 x 1820 is 2,391 KB as a PNG against 692 KB at quality 88,
+// so the repo carries four times the pixels in fewer bytes than the PNGs it replaces. That
+// margin is not nothing -- the front page of the README is nine of these -- and quality 88
+// was chosen by looking, not by budget: at this contrast (black strokes on a cream sheet,
+// flat dark chrome) the ringing that JPEG is famous for is not visible at 1:1.
+const FIGURE_Q = 88;
+
 
 const name = process.argv[2] ?? 'card';
 const pose = POSES[name];
@@ -144,7 +167,7 @@ const browser = await engine.launch({
   executablePath: process.env.BROWSER_PATH || undefined,
   args: engineName === 'chromium' ? ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=swiftshader'] : [],
 });
-const ctx = await browser.newContext({ viewport: { width: pose.width, height: pose.height }, deviceScaleFactor: 1 });
+const ctx = await browser.newContext({ viewport: { width: pose.width, height: pose.height }, deviceScaleFactor: pose.dpr ?? DPR });
 const page = await ctx.newPage();
 const problems = [];
 page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
@@ -373,7 +396,7 @@ if (overhang > 0) {
   });
   await page.waitForTimeout(200);
 }
-await page.screenshot({ path: out });
+await page.screenshot({ path: out, type: 'jpeg', quality: FIGURE_Q });
 await browser.close();
 if (problems.length > 0) throw new Error(`the page did not run clean: ${problems.join(' | ')}`);
 
