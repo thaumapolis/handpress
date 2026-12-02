@@ -1477,12 +1477,14 @@ function setPlate(phase) {
 const until = (started, ms) => new Promise((r) => setTimeout(r, Math.max(0, ms - (performance.now() - started))));
 
 /**
- * Whether the press is still asking for its first pull, and the two lines that say it.
+ * Whether the press is still asking for its first pull.
  *
- * The page pulls a proof before anybody touches it, so "has a pull happened" is not the
- * question. The question is whether a hand has answered the lever, and only a hand counts --
- * which is why the browser tests' own `pull()` hook is not one of these paths, and why the
- * opening proof is not either.
+ * The page pulls a proof before anybody touches it, so "has a sheet been printed" is not the
+ * question: the opening proof would answer the ask before it was ever put. Everything after
+ * that sheet is an answer, whoever pulled it -- a hand on the lever, a finger on the paper,
+ * the keyboard, or a browser test. That is deliberately not a hand/machine distinction:
+ * asking who pulled would let a figure of a worked press be photographed wearing the ring
+ * that only a first visit has.
  *
  * It is said once per visit and then never again. The app's other standing invitation, the
  * one for the glass, is retired by using the glass; an ask that had to be repeated would be
@@ -1491,18 +1493,16 @@ const until = (started, ms) => new Promise((r) => setTimeout(r, Math.max(0, ms -
  */
 let pullInvite = true;
 const paintPullInvite = () => els.pull.classList.toggle('invite', pullInvite);
+/** Set while the shop pulls its own opening proof, so that sheet does not retire the ask. */
+let proofPull = false;
 
-/** The lever, answered. Retires the ask before the impression starts, so the ring is gone
- *  by the time the plate has anything to say. */
-function pullByHand() {
-  if (pullInvite) {
+async function pullImpression() {
+  // The ask goes before the plate moves, so the ring is gone by the time the press has
+  // anything to say about the sheet.
+  if (!proofPull && pullInvite) {
     pullInvite = false;
     paintPullInvite();
   }
-  return pullImpression();
-}
-
-async function pullImpression() {
   if (pulling) return;
   counters.pull++;
   const words = geom.lines.reduce((n, l) => n + l.words.length, 0);
@@ -1691,7 +1691,12 @@ async function pullImpression() {
  */
 async function pullProof() {
   const charged = shop.charge;
-  await pullImpression();
+  proofPull = true;
+  try {
+    await pullImpression();
+  } finally {
+    proofPull = false;
+  }
   // A proof goes up on the rack; it does not stay under the next sheet. Set-off is what
   // happens between two sheets printed one onto the other, and the visitor's first sheet
   // is not that -- so the proof is laid aside to dry, which is exactly what the instructions
@@ -2310,7 +2315,7 @@ function init() {
     relayout(); paintProof(); save();
   });
 
-  els.pull.addEventListener('click', pullByHand);
+  els.pull.addEventListener('click', pullImpression);
   // The arrows sit at the head of the bed and the leaf is under your hand, so on a touch
   // screen a leaf also turns with a swipe across it. A swipe is not a tap: the click that
   // follows a finger lifted after a horizontal drag must not put another sheet on the
@@ -2364,10 +2369,10 @@ function init() {
       stepPager(e.clientX - box.left < box.width * 0.45 ? -1 : 1);
       return;
     }
-    pullByHand();
+    pullImpression();
   });
   els.sheet.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pullByHand(); return; }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pullImpression(); return; }
     // The glass is an instrument you point at a letter, and a pointer is not the only way
     // to do that: the arrows bring it up over the middle of the paper and walk it about,
     // and Escape lays it down. Without this the closest look at a fault is available to
@@ -2465,7 +2470,7 @@ function init() {
   });
 
   document.addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); pullByHand(); }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); pullImpression(); }
     const t = e.target;
     if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT')) return;
     if (e.key === 'ArrowLeft') els.prevPage.click();
@@ -2576,9 +2581,9 @@ function init() {
     // check asks rather than sleeps, because the pull is the slowest thing here and a
     // fixed pause would be either too long for a laptop or a race on a runner.
     busy: () => opening || pulling,
-    // Whether the lever is still asking to be pulled. `pull()` is a machine and a machine
-    // does not answer an ask addressed to a hand; a check that wants to see the answer uses
-    // a click. See `pullInvite`.
+    // Whether the lever is still asking to be pulled. The shop's own opening proof is the
+    // only sheet that does not answer it, so `pull()` answers -- and a figure posed after a
+    // pull is photographed without the ring, as a person would see it. See `pullInvite`.
     invited: () => pullInvite,
     async pull() { await pullImpression(); },
     audit: () => view.item ? view.item.report : null,

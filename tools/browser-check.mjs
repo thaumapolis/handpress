@@ -1848,14 +1848,8 @@ async function checkInvitation(browser, viewport) {
     still.said === asked.said && still.opacity === asked.opacity && still.animation === asked.animation,
     `${JSON.stringify(still)} against ${JSON.stringify(asked)}`);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  // The opening proof is a pull the page did itself, and the browser test's hook is a pull
-  // with no hand on it. Neither is an answer to an ask addressed to a person.
-  await page.evaluate(() => window.handpress.pull());
-  await page.waitForFunction(() => !window.handpress.busy());
-  await page.waitForTimeout(450);
-  const machine = await ring();
-  check(`${tag}: a sheet pulled by nobody in particular is not yet an answer`,
-    machine.said === true && machine.on === true && machine.opacity > 0.4, JSON.stringify(machine));
+  // The sheet under the platen right now was pulled by the shop, before anybody arrived, and
+  // it is not an answer -- the ask is still up. A second sheet is, whoever pulls it.
   await page.click('#pull');
   await page.waitForFunction(() => !window.handpress.busy());
   await page.waitForTimeout(450);
