@@ -433,14 +433,14 @@ function layout() {
   };
   return {
     panels: ['.press', '.stick', '.ink'].map(boxOf),
-    targets: ['#pull', '#flip', '#lift', '#prevPage', '#nextPage', '#presets button',
+    targets: ['#pull', '#keep', '#flip', '#lift', '#prevPage', '#nextPage', '#presets button',
       '#beatInk', '#wetPile', '#wipeForm', '#recast'].map((s) => {
       const el = document.querySelector(s);
       const r = el.getBoundingClientRect();
       return { s, w: Math.round(r.width), h: Math.round(r.height) };
     }),
     sheet: boxOf('#sheet'),
-    pull: boxOf('#pull'), proof: boxOf('#proof'), shopRow: boxOf('#rowBalls'),
+    pull: boxOf('#pull'), keep: boxOf('#keep'), proof: boxOf('#proof'), shopRow: boxOf('#rowBalls'),
     gauge: boxOf('#gauge'),
     order: [...document.querySelectorAll('main > section')].map((el) => el.className.replace('panel ', '')),
     scrollY,
@@ -619,6 +619,15 @@ async function checkFrame(page, viewport) {
     || l.pull.x1 <= l.sheet.x0 + 1 || l.pull.x0 >= l.sheet.x1 - 1;
   check(`${tag}: the pull is on the same screen as the paper`, l.pull.y1 <= fold + 1 && clear,
     `bar ${Math.round(l.pull.y0)}-${Math.round(l.pull.y1)} clear of the sheet ${clear}, fold at ${Math.round(fold)}`);
+  /* The verb whose object leaves the page belongs on the row that never leaves the screen.
+   * It was first built under the verdict, where every check stayed green and nobody saw it:
+   * measured over eight windows, it sat 222 px below the fold at 1280 x 800 and 303 px at
+   * 390 x 844, off the first screen in all eight. Read through defaults, because a build
+   * without the verb has to report a failed check rather than throw on the way to one. */
+  const kept = l.keep ?? { y0: -1, y1: -1 };
+  check(`${tag}: and so is the verb that takes the sheet away`,
+    l.keep !== null && kept.y0 >= 0 && kept.y1 <= fold + 1,
+    `save ${Math.round(kept.y0)}-${Math.round(kept.y1)} in ${fold} px`);
   // The proof is what a fresh shop is measured by now. The claim used to be a still
   // life -- balls equal to slate, nothing wanting -- and the shop no longer stands still
   // before the first look. What replaces it is the claim that actually matters to a
