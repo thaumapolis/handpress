@@ -213,6 +213,20 @@ Everything shaded on this page is shaded from one place: the upper left. That is
 
 *Held, not waited for: `node tools/capture-card.mjs plate` asks the stylesheet how long the descent is and parks the animation there, which is the same frame every time. The browser check does the same thing to assert that the plate covers 100% of the paper at opacity 1 by the bottom of its travel, and that nothing has reached the bed before then.*
 
+## Taking something away
+
+Nothing here files a sheet where you will find it again: there is no server, and no file the page is allowed to write. So the two ways out of this shop both go the way a press actually gets rid of a sheet, which is by printing it.
+
+**`this day, in type`** is the last chip in the stick's copy row, and it is the only text in that row that is not somebody else's work: it writes the day you are standing in -- how much paper, which grades came off, what the face, the balls and the pile are at, and the date -- in the form of a colophon, at 18 point, because a colophon is a display text. It is copy rather than a results panel, so every mechanism the press has already applies to it without being asked again: the ink on the balls, the wear on the face, the damp in the pile, the set-off from a wet sheet, and `save the sheet`. Print it, and the next account counts it.
+
+![The shop's own account of a five-sheet day, printed at 18 point: every number in the sentence is a number the day had, and the leaf is clean because it was pulled over a dry one](docs/shot-day.jpg)
+
+*The account, on paper: **5 sheets of paper, of which 5 clean**, the face worn to **0.04** of itself, the balls carrying **0.38** of the **0.60** laid on the slate, the pile at **0.15** of the **0.20** it was dressed for, set at 18 point to a 24 pica measure and dated. None of those figures was written for the picture: the tool pulls three sheets of somebody else's copy, takes the chip, prints what it wrote, and then prints the sentence out of the copy box, so a caption that drifts from the page fails the command instead of quietly disagreeing with it. Five sheets in the account against four pulls by the tool, because the shop pulls its own proof before you arrive. The line under the leaf is the app's own verdict: `clean pull · 100% landed · 90% black · counters open`. The figure waits a sheet's drying time before the last pull -- `DRY_MS`, 45 seconds, the app's own number and the advice its own instructions give -- because the first cut of it laid the account on a sheet that was still wet and came back carrying a mirrored copy of it over the lower two thirds of the page. Honest of the press; unreadable as a page. `node tools/capture-card.mjs day`.*
+
+The arithmetic behind the sentence is the part worth pinning, because a wrong figure here is a wrong figure on paper, where it cannot be patched. `dayTally()` keys the rack by *paper* rather than by pull, so two formes of one folded sheet are one sheet and a leaf is a leaf; the browser check then compares the printed sentence against the rack's own line (`the account is the day the rack holds`, `the docket and the colophon tell one story about the same paper`), and in Node `every figure in it is a figure the day had` refuses any run of digits in the prose that did not come out of the day it was handed.
+
+**`save the sheet`, on the row under the paper, is the other way out.** It writes the picture on the bed out as a PNG at the resolution the press worked at rather than the one your window is showing: **982 x 1,395 samples** for a proof leaf, against the 347 px a 1280 window paints it at. It costs no paper, no ink and no pull, and it is the bed's own pixels rather than a second printing (`the saved sheet is the sheet on the bed`). On a phone it goes to the share sheet, where a printed page becomes a photo, a message, a file in the gallery.
+
 ## Controls
 
 | Control | What it does |
