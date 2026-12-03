@@ -694,6 +694,33 @@ async function checkFrame(page, viewport) {
   const strayGauges = gauges.filter((g) => g.painted === null || Math.abs(g.painted - g.at) > 0.01);
   check(`${tag}: every state row is notched at its own line`, strayGauges.length === 0,
     strayGauges.length ? JSON.stringify(strayGauges) : `${gauges.length} rows notched`);
+  // The four state rows are read as one table, and a table is its columns. Each claim is
+  // about what a reader compares: every reading ends on the row's own right edge (they
+  // landed at 1120, 1107, 1240 and 1145 before the 2026-12-03 layout, in a panel 290 px
+  // wide); every bar is the same length, because the bar is the only thing compared across
+  // rows and two lengths for one 0-to-1 scale is a wrong claim rather than a ragged one;
+  // every action is the same box; every row is the same height, so none of them wrapped;
+  // and each action sits under its own reading, which is what keeps a button tied to the
+  // thing it mends once it no longer shares the number's line.
+  const columns = await page.evaluate(() => [...document.querySelectorAll('.shop .row')].map((row) => {
+    const box = (sel) => row.querySelector(sel).getBoundingClientRect();
+    const action = box('button');
+    const value = box('.n');
+    return {
+      id: row.id,
+      flushRight: Math.round(value.right) === Math.round(row.getBoundingClientRect().right),
+      bar: Math.round(box('.bar').width),
+      action: Math.round(action.width),
+      clipped: action.width < action.scrollWidth - 1,
+      under: action.top >= value.bottom - 1,
+      height: Math.round(row.getBoundingClientRect().height),
+    };
+  }));
+  const distinct = (key) => new Set(columns.map((c) => c[key])).size;
+  check(`${tag}: the state rows are one table`, columns.length === 4
+    && distinct('bar') === 1 && distinct('action') === 1 && distinct('height') === 1
+    && columns.every((c) => c.flushRight && c.under && !c.clipped),
+    columns.length === 4 ? JSON.stringify(columns) : `${columns.length} rows found`);
   // The copy box is the one place the app shows a run of text it did not lay out
   // itself, so it can cut a line of type in half -- and a sliced line reads as a
   // broken frame rather than as more text above. Measured the way the slice happens:
