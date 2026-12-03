@@ -12,10 +12,11 @@
  * (forme.PRINT_Q, two samples per layout pixel), with `s` set to match. At 1:1 a
  * hairline is one sample wide and the whole exercise degenerates into antialiasing.
  */
-import { printModel, printSheet, distanceField, counterMask, audit, ghostAudit, bodyCover, depositContrast, paperField, laid01, chain01, LAYED_MM, CHAIN_MM, PX_PER_MM, DEFAULTS, READABLE, SEEABLE, SOIL, relativeLuminance } from '../src/press.js';
+import { printModel, printSheet, distanceField, counterMask, audit, faultWhere, ghostAudit, bodyCover, depositContrast, paperField, laid01, chain01, LAYED_MM, CHAIN_MM, PX_PER_MM, DEFAULTS, READABLE, SEEABLE, SOIL, relativeLuminance } from '../src/press.js';
 import { SHOP } from '../src/shop.js';
 import { FAULT, isSetOff } from '../src/grade.js';
 import { dilateMax, drawFurniture } from '../src/forme.js';
+import { mergeReports } from '../src/sheet.js';
 
 let failed = 0;
 const ok = (name, cond, detail = '') => {
@@ -310,6 +311,97 @@ ok('paper far from the type is untouched', mean(good.out.cover, isFarPaper) === 
   ok('a silted sheet reports itself fouled', fouled.fouled > 0.5, `${fouled.fouled.toFixed(2)}`);
   ok('an empty forme reports zero without dividing by it',
     audit({ cover: new Float32Array(4), ink8: new Uint8Array(4), counters: new Uint8Array(4) }).inked === 0);
+}
+
+{
+  // Where the fault is, not only how much of it there is. The marker the bed draws comes
+  // out of these boxes, so a box that does not sit on the fault it names is worse than no
+  // box at all: it teaches the reader to look at the wrong letters.
+  const counters = counterMask(forme, W, H).mask;
+  const silted = pull({ ink: 1, damp: 1, pressure: 0.7 });
+  const starved = pull({ ink: 0.12 });
+  const isFoul = (cover) => (i) => counters[i] === 1 && cover[i] > 0.3;
+  const isShort = (cover) => (i) => forme[i] > INK / 2 && cover[i] <= READABLE;
+  const countIn = (cover, test, box) => {
+    if (box === null) return 0;
+    const [bx, by, bw, bh] = box;
+    let n = 0;
+    for (let y = by; y < by + bh; y++) {
+      for (let x = bx; x < bx + bw; x++) if (test(y * W + x)) n++;
+    }
+    return n;
+  };
+  const countAll = (cover, test) => {
+    let n = 0;
+    for (let i = 0; i < cover.length; i++) if (test(i)) n++;
+    return n;
+  };
+  // The grid the pointing uses, rebuilt here independently: a box is honest when it holds
+  // as much of the fault as the busiest cell of that grid does, and no more of the sheet
+  // than the fault itself needs.
+  const COLS = 16;
+  const ROWS = Math.round((COLS * H) / W);
+  const busiest = (cover, test) => {
+    let top = 0;
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        let n = 0;
+        const x0 = Math.floor((c * W) / COLS), x1 = Math.ceil(((c + 1) * W) / COLS);
+        const y0 = Math.floor((r * H) / ROWS), y1 = Math.ceil(((r + 1) * H) / ROWS);
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (test(y * W + x)) n++;
+        if (n > top) top = n;
+      }
+    }
+    return top;
+  };
+
+  const foulBox = faultWhere({ cover: silted.out.cover, ink8: forme, counters, w: W, h: H }).fouled;
+  const foulTest = isFoul(silted.out.cover);
+  ok('a silted sheet can be pointed at', foulBox !== null);
+  ok('and the box holds as much of the fouling as the busiest cell of the grid does',
+    countIn(silted.out.cover, foulTest, foulBox) === busiest(silted.out.cover, foulTest),
+    `${countIn(silted.out.cover, foulTest, foulBox)} of ${countAll(silted.out.cover, foulTest)} in the box`);
+  ok('and it is the fault, not the page', foulBox !== null && foulBox[2] * foulBox[3] < 0.25 * W * H,
+    foulBox === null ? 'null' : `${foulBox[2]}x${foulBox[3]} of ${W}x${H}`);
+  ok('the counter it names is one the type shuts in',
+    foulBox !== null && isCounter(foulBox[0] + (foulBox[2] >> 1), foulBox[1] + (foulBox[3] >> 1)),
+    foulBox === null ? 'null' : `centre ${foulBox[0] + (foulBox[2] >> 1)},${foulBox[1] + (foulBox[3] >> 1)}`);
+
+  const shortBox = faultWhere({ cover: starved.out.cover, ink8: forme, counters, w: W, h: H }).short;
+  const shortTest = isShort(starved.out.cover);
+  ok('a starved sheet can be pointed at too', shortBox !== null && countAll(starved.out.cover, shortTest) > 0,
+    `${countAll(starved.out.cover, shortTest)} short samples`);
+  ok('and its box holds the whole of the busiest cell\u2019s shortfall',
+    countIn(starved.out.cover, shortTest, shortBox) === busiest(starved.out.cover, shortTest),
+    `${countIn(starved.out.cover, shortTest, shortBox)} of ${countAll(starved.out.cover, shortTest)}`);
+  ok('a sheet with no short sample has no short box, which is the difference between a null and a lie',
+    countAll(silted.out.cover, isShort(silted.out.cover)) === 0
+      && faultWhere({ cover: silted.out.cover, ink8: forme, counters, w: W, h: H }).short === null);
+
+  const empty = faultWhere({ cover: new Float32Array(4), ink8: new Uint8Array(4), counters: null, w: 2, h: 2 });
+  ok('a leaf with no counters and no ink answers null twice',
+    empty.short === null && empty.fouled === null, JSON.stringify(empty));
+}
+
+{
+  // The boxes are per leaf, and a forme is several leaves laid out and some of them turned
+  // half round. The marker is drawn in the sheet's samples, so the fold has to be applied
+  // exactly once and in the right direction.
+  const leaf = { w: 200, h: 100 };
+  const box = [10, 20, 30, 40];
+  const page = (col, row, turn) => [{
+    number: 1, coverage: 0.1, col, row, turn,
+    report: { inked: 1, body: 0.9, contrast: 20, fouled: 0.5, soiled: 0, where: { short: box, fouled: box } },
+  }];
+  const merged = (col, row, turn) => mergeReports(page(col, row, turn), leaf).where.fouled;
+  ok('an upright page keeps its box and moves to its cell',
+    merged(1, 1, 0).join() === (200 + 10) + ',' + (100 + 20) + ',30,40', merged(1, 1, 0).join());
+  ok('a half-round page carries its fault half round with it',
+    merged(0, 0, 180).join() === (200 - 10 - 30) + ',' + (100 - 20 - 40) + ',30,40', merged(0, 0, 180).join());
+  ok('and the same size of box either way, because the fault did not change shape',
+    merged(0, 0, 180)[2] === box[2] && merged(0, 0, 180)[3] === box[3]);
+  ok('a forme with no leaf geometry gives no box rather than a wrong one',
+    mergeReports(page(0, 0, 0), undefined).where.fouled === null);
 }
 
 {

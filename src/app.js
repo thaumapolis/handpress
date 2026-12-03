@@ -62,7 +62,7 @@ const NOTES = [
   'Two things go into the forme that are not in the copy. The folio is the page number, set small in the head, so a reader knows where they are. The catchword is the first word of the next page, set alone at the foot of this one, and it is there for the binder: a quire whose catchwords do not answer one another is a quire that went astray somewhere between the press and the stitching. Both change when you alter the measure, because both come out of the way the copy breaks into pages.',
   'Ink the balls on the slate, never on the type. Work them in circles over the table until the leather carries an even film, and remember that the table is a ceiling as well as a target. You cannot give the balls more ink than lies on the slate, and you cannot give them all of it either, because every pull lifts some away. A press attended to before every sheet still prints a little under the ink that was asked for. That is not a fault waiting to be tuned out of the machine.',
   'Dress the paper with a wet cloth and leave it alone. Damp paper takes the film quickly and holds a hairline; a dry pile prints lighter, sharper and more mottled, because a dry sheet is not hungry in every place alike. A pile dries as the day goes forward, and there is no way to put the water back but the cloth, so a long run drifts, and the rack is where the drift shows.',
-  'Judge a sheet by its whites rather than by its letters. A clean pull is a page where the paper is still paper everywhere that paper should be. If the thin strokes have gone, the hairline of an e or the stroke that makes the eye of an a, then the film has broken and the press is short of ink or the paper is too dry. If the whites inside the letters have closed, then the film has spread, and there is too much ink on the balls, or the paper is sodden and letting it run.',
+  'Judge a sheet by its whites rather than by its letters. A clean pull is a page where the paper is still paper everywhere that paper should be. If the thin strokes have gone, the hairline of an e or the stroke that makes the eye of an a, then the film has broken and the press is short of ink or the paper is too dry. If the whites inside the letters have closed, then the film has spread, and there is too much ink on the balls, or the paper is sodden and letting it run. When the press rings part of a sheet, it is one of these two, and the ring marks where it is worst: tap it, and the glass comes down there.',
   'Those two faults are the whole of the ink, and they lie in opposite directions, so you cannot mend one by adding more of the other. Everything else on the sheet, the mottling, the bite on the back of a leaf, the ghost a wet sheet leaves on the next one laid over it, is the same two causes in different weather.',
   'Pressure is a different matter and is not the same thing as ink. Light pressure lets the texture of the paper stand through the print, because the ink only meets the high places. Heavy pressure makes the type bite, so that you can read the ridge with a fingertip on the back of a leaf -- and the back is drawn that way, as relief under one light from the upper left, so the deeper the platen went the steeper the ring round every letter. Pressure also makes the paper take film more readily, so a hammered sheet will fill up its own whites on a moderate ink.',
   'The face wears. A hundred sheets of heavy work will round the edges of the letters and the print will lose its crispness, and no care at the inking table will bring it back, because the metal is what has changed. Wear is not a punishment for bad practice. It is a state of the type, and the only remedy for it is new metal.',
@@ -144,7 +144,7 @@ const els = {
   ink: $('ink'), pressure: $('pressure'), damp: $('damp'),
   oInk: $('oInk'), oPressure: $('oPressure'), oDamp: $('oDamp'),
   gauge: $('gauge'), proof: $('proof'), galley: $('galley'), setStat: $('setStat'),
-  glass: $('glass'), glassCanvas: $('glassCanvas'), bednote: $('bednote'),
+  glass: $('glass'), glassCanvas: $('glassCanvas'), bednote: $('bednote'), faultMark: $('faultMark'),
   slip: $('slip'), slipWho: $('slipWho'), slipAsk: $('slipAsk'), slipTally: $('slipTally'), slipNote: $('slipNote'),
   sheet: $('sheet'), sheetwrap: document.querySelector('.sheetwrap'), platen: $('platen'), pladim: $('pladim'), bedHint: $('bedHint'), proofNote: $('proofNote'), bed: document.querySelector('.bed'), press: document.querySelector('.press'),
   pull: $('pull'), flip: $('flip'), fold: $('fold'), lift: $('lift'), prevPage: $('prevPage'), nextPage: $('nextPage'), pageLabel: $('pageLabel'),
@@ -1107,6 +1107,93 @@ const READING_SHEET = 'The sheet on the press bed. Activate to pull an impressio
 const READING_LIFTED = 'The inked forme, with the paper off the bed: the type reversed, as it stands in the chase. '
   + 'Activate to lay the paper down and pull an impression. The arrow keys move the glass over it; Escape lays the glass down.';
 
+/* --------------------------------------------------- the fault, ringed on the sheet -- */
+
+/**
+ * What the ring means, in the two sentences the readout already makes.
+ *
+ * The press can say which *kind* of fault a sheet is and where the worst of it lies, and
+ * it cannot say which letter: the type is a raster by the time the film is laid (see
+ * `typeField` in forme.js), so there is no spelling to name and no honest sentence that
+ * pretends otherwise. What there is, is a place -- which is what a loupe is for.
+ */
+const FAULT_WORDS = {
+  short: 'the thin strokes of the type have dropped out, and are worst here',
+  fouled: 'the whites inside the letters have closed, and are worst here',
+};
+
+/**
+ * Which fault, if any, the sheet under the reader's eyes should be ringed for.
+ *
+ * `grade` decides that, and the marker follows its order and its bounds rather than
+ * keeping a second opinion about what counts as bad: a ring drawn for a fault the press is
+ * not complaining about would contradict the sentence underneath the sheet. A sheet whose
+ * report predates the boxes -- one carried over from an older sitting -- has none, and gets
+ * no ring rather than a guessed one.
+ */
+function faultFor(shown) {
+  const report = shown?.report;
+  const where = report?.where;
+  if (where === null || where === undefined) return null;
+  const g = grade({ report, ghostPeak: 0, ghostPaper: 0 });
+  if (g === GRADE.SHORT && where.short !== null) return { kind: 'short', box: where.short };
+  if (g === GRADE.FOUL && where.fouled !== null) return { kind: 'fouled', box: where.fouled };
+  return null;
+}
+
+function hideFault() {
+  els.faultMark.hidden = true;
+}
+
+/**
+ * Ring the worst of it, in the samples the bed is showing.
+ *
+ * The box arrives in the same samples `blit` shrank the sheet from, so the conversion is
+ * the same one the sheet got -- one ratio, read off `view.bed` rather than worked out
+ * again here -- and the ring cannot drift away from the print it belongs to.
+ *
+ * A few samples of paper go between the fault and the ring, because a stroke drawn tight
+ * against a letter hides the edge of it that failed. The 44 px floor is the touch target;
+ * CSS does not tell the position when it grows the box, so the centring happens here or a
+ * small fault would be ringed beside itself. Then the ring is kept on the paper: one that
+ * hangs off the leaf into the wood is pointing at the bench.
+ */
+function markFault(kind, box) {
+  const bed = view.bed;
+  if (bed === null || bed === undefined || box === null) {
+    hideFault();
+    return;
+  }
+  const [x, y, w, h] = box;
+  const k = bed.cssW / bed.srcW;
+  // Ten samples of clear paper between the fault and the stroke. At seven, which is where
+  // this started, the stroke ran through the serifs of the letter it was accusing.
+  const pad = 10 * k;
+  let left = (x * k) - pad;
+  let top = (y * k) - pad;
+  let width = (w * k) + (2 * pad);
+  let height = (h * k) + (2 * pad);
+  if (width < 44) {
+    left -= (44 - width) / 2;
+    width = 44;
+  }
+  if (height < 44) {
+    top -= (44 - height) / 2;
+    height = 44;
+  }
+  left = Math.max(0, Math.min(left, bed.cssW - width));
+  top = Math.max(0, Math.min(top, bed.cssH - height));
+  const ring = els.faultMark;
+  ring.style.left = `${Math.round(left)}px`;
+  ring.style.top = `${Math.round(top)}px`;
+  ring.style.width = `${Math.round(width)}px`;
+  ring.style.height = `${Math.round(height)}px`;
+  const said = `The press says ${FAULT_WORDS[kind]}. Activate to look at it through the glass.`;
+  ring.setAttribute('aria-label', said);
+  ring.title = said;
+  ring.hidden = false;
+}
+
 function paintBed() {
   counters.bed++;
   // The sheet may have changed under the glass -- a new pull, a turned leaf, a resized
@@ -1146,6 +1233,9 @@ function paintBed() {
   els.sheetwrap.classList.toggle('spread', open !== null);
   els.sheetwrap.classList.toggle('verso', isVerso);
   els.sheetwrap.classList.toggle('recto', folded && !isVerso && open === null);
+  // A ring left over from the last sheet would accuse this one, so every path out of here
+  // begins with none and only the two that show ink this shop pulled put one back.
+  hideFault();
   if (folded) {
     // The copy: the ink that is on the paper, seen at the size the leaf is and never
     // enlarged. Either an opening -- two leaves with the fold between them -- or one leaf,
@@ -1175,12 +1265,21 @@ function paintBed() {
   if (madeUp()) {
     const shownForme = view.forms[state.forme] ?? blankForme();
     blit(els.sheet, shownForme.canvas, shownForme.w, shownForme.h, m.cssW, m.cssH);
+    // Asked of the forme under the reader's eyes, not of the last pull: a sheet has two
+    // formes and they are not equally good, and the ring must answer the side on the bed.
+    const marked = faultFor({ report: shownForme.report });
+    if (marked !== null) markFault(marked.kind, marked.box);
     return;
   }
   const r = raster(geom);
   const src = view.buffers ?? blankSheet(r.w, r.h);
   const side = state.side === 'verso' ? 'verso' : 'recto';
   blit(els.sheet, src[side], src.w ?? r.w, src.h ?? r.h, m.cssW, m.cssH);
+  // The fault is on the face the press pulled. Turn the leaf over and what shows is the
+  // bite and the show-through, mirrored -- so the ring stays with the face rather than
+  // pointing at a back that has its own, different, story to tell.
+  const marked = state.side === 'verso' ? null : faultFor(view.item);
+  if (marked !== null) markFault(marked.kind, marked.box);
 }
 
 /*
@@ -2005,8 +2104,14 @@ const pct = (v) => `${Math.round(v * 100)}%`;
 function summary(item) {
   const r = item.report;
   const kind = grade(item);
-  if (kind === GRADE.SHORT) return [`short ink \u00b7 only ${pct(r.inked)} of the inked surface reached the sheet`, 'bad'];
-  if (kind === GRADE.FOUL) return [`foul work \u00b7 ${pct(r.fouled)} of the counters have closed`, 'bad'];
+  // Both of these faults are also ringed on the sheet, where the ring's own words say
+  // which of the two it is. `see the ring` is fifteen characters because this line is
+  // measured for width at 390 px, where a wrap costs the leaf 17 px of its height; and it
+  // is said only when the report carries a place to ring, which a sheet measured by an
+  // older press does not.
+  const ringed = (box) => (box === null || box === undefined ? '' : ' \u00b7 see the ring');
+  if (kind === GRADE.SHORT) return [`short ink \u00b7 only ${pct(r.inked)} of the inked surface reached the sheet${ringed(r.where?.short)}`, 'bad'];
+  if (kind === GRADE.FOUL) return [`foul work \u00b7 ${pct(r.fouled)} of the counters have closed${ringed(r.where?.fouled)}`, 'bad'];
   if (kind === GRADE.PALE) return [`pale \u00b7 the marks hold only ${r.contrast.toFixed(1)}:1 on the paper`, ''];
   // In the order `WORST` sets, which is the order the docket counts in too: a sheet can be
   // tinted and ghosted at once, and the line under it has to say the worse of the two, the
@@ -2712,6 +2817,15 @@ function init() {
   });
 
   els.pull.addEventListener('click', pullImpression);
+  // The ring is the press saying "here", and the loupe is the only way to see what it
+  // means at the size the leaf is displayed: a closed counter is a few samples of paper.
+  // So the ring is a button, and what it does is put the glass on itself. A click from a
+  // finger is a finished gesture too, which is why the type is not 'touch' here.
+  els.faultMark.addEventListener('click', () => {
+    if (els.faultMark.hidden) return;
+    raiseGlass(els.faultMark.offsetLeft + els.faultMark.offsetWidth / 2,
+      els.faultMark.offsetTop + els.faultMark.offsetHeight / 2, 'click');
+  });
   // The arrows sit at the head of the bed and the leaf is under your hand, so on a touch
   // screen a leaf also turns with a swipe across it. A swipe is not a tap: the click that
   // follows a finger lifted after a horizontal drag must not put another sheet on the

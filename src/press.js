@@ -846,6 +846,98 @@ export function ghostAudit({ ghost, cover, own, ink8, density }) {
 }
 
 /**
+ * The cover that closes a counter: the film has spread into a white the type shut in.
+ *
+ * Named because `audit` counts it and `faultWhere` points at it, and a fault whose
+ * threshold is written twice is two faults.
+ */
+export const COUNTER_CLOSED = 0.3;
+
+/**
+ * Where on the leaf the two faults are worst.
+ *
+ * `audit` counts; this points. It is a separate call rather than another pair of
+ * accumulators in that loop for two reasons. The first is cost: counting is one
+ * comparison per sample, and pointing needs a grid plus a second look at the worst cell
+ * of it, and a sheet with nothing wrong with it should not pay for the second look. The
+ * second is that the answer is a different kind of thing -- a place, not a share -- and
+ * the readout has no right to a place it did not measure.
+ *
+ * The two kinds are exactly the two `audit` already counts, off the same masks with the
+ * same bounds: a *short* mark is metal that asked for ink and did not get enough of it,
+ * and a *fouled* white is a counter the film has closed. Faults are binned into a grid of
+ * roughly square cells and the answer is the tight box round the faults inside the worst
+ * cell, which is a place a reader can be sent to. Taking the box round every fault on the
+ * sheet instead would answer "everywhere" for the common fault, which points at nothing.
+ *
+ * The boxes are in the leaf's own samples, top-left origin, and say nothing about which
+ * way the leaf is standing: `sheet.js` turns them when it lays them on a forme.
+ */
+const FAULT_GRID = 16;
+let faultBins = { short: new Int32Array(0), fouled: new Int32Array(0) };
+
+export function faultWhere({ cover, ink8, counters, w, h }) {
+  const cols = FAULT_GRID;
+  const rows = Math.max(1, Math.round((cols * h) / w));
+  const cells = cols * rows;
+  if (faultBins.short.length < cells) {
+    faultBins = { short: new Int32Array(cells), fouled: new Int32Array(cells) };
+  }
+  const binShort = faultBins.short;
+  const binFoul = faultBins.fouled;
+  binShort.fill(0, 0, cells);
+  binFoul.fill(0, 0, cells);
+  const hasCounters = counters !== null && counters !== undefined;
+  const isShort = (i) => ink8[i] > 127 && cover[i] <= READABLE;
+  const isFouled = (i) => hasCounters && counters[i] === 1 && cover[i] > COUNTER_CLOSED;
+  for (let y = 0; y < h; y++) {
+    const rowBin = ((y * rows) / h) | 0;
+    const base = y * w;
+    for (let x = 0; x < w; x++) {
+      const i = base + x;
+      // The cell is worked out only for a pixel that has already failed, which is the
+      // difference between a division per sample and a division per fault. The two tests
+      // are the predicates below and not a second spelling of them: a fault whose bounds
+      // are written twice is two faults, and only one of them would ever move.
+      if (isShort(i)) binShort[rowBin * cols + (((x * cols) / w) | 0)]++;
+      else if (isFouled(i)) binFoul[rowBin * cols + (((x * cols) / w) | 0)]++;
+    }
+  }
+  const worstBox = (bins, covers) => {
+    let best = -1;
+    let bestN = 0;
+    for (let k = 0; k < cells; k++) {
+      if (bins[k] > bestN) {
+        bestN = bins[k];
+        best = k;
+      }
+    }
+    if (best < 0) return null;
+    const col = best % cols;
+    const row = (best / cols) | 0;
+    const x0 = Math.floor((col * w) / cols);
+    const x1 = Math.ceil(((col + 1) * w) / cols);
+    const y0 = Math.floor((row * h) / rows);
+    const y1 = Math.ceil(((row + 1) * h) / rows);
+    let minX = w;
+    let minY = h;
+    let maxX = -1;
+    let maxY = -1;
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        if (!covers(y * w + x)) continue;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+    return maxX < 0 ? null : [minX, minY, maxX - minX + 1, maxY - minY + 1];
+  };
+  return { short: worstBox(binShort, isShort), fouled: worstBox(binFoul, isFouled) };
+}
+
+/**
  * The two populations `audit` counts, in buffers grown once to the largest sheet.
  *
  * Both are as long as the sheet has samples in the worst case, and dead the moment the
@@ -888,7 +980,7 @@ export function audit({ cover, ink8, counters, soiled = null }) {
       if (soiled !== null && soiled[i] > 0 && cover[i] < SEEABLE) dirt[dirtCount++] = soiled[i];
       if (counters !== null && counters[i] === 1) {
         white++;
-        if (cover[i] > 0.3) fouled++;
+        if (cover[i] > COUNTER_CLOSED) fouled++;
       }
     }
   }

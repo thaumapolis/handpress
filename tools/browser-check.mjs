@@ -59,7 +59,7 @@ const VIEWPORTS = [
    * changed here is the layout rather than the ink.
    */
   { name: 'narrow-desktop', width: 1024, height: 768, goldens: ['firstlook', 'copy'], spread: true },
-  { name: 'phone-portrait', width: 390, height: 844, isMobile: true, goldens: ['firstlook', 'printed', 'copy'], spread: false },
+  { name: 'phone-portrait', width: 390, height: 844, isMobile: true, goldens: ['firstlook', 'printed', 'foul', 'copy'], spread: false },
   { name: 'phone-landscape', width: 844, height: 390, isMobile: true, goldens: ['firstlook'], spread: false },
 ];
 
@@ -2325,6 +2325,106 @@ const AGREE = (held) => {
   return { direct: sum(false), mirrored: sum(true) };
 };
 
+/**
+ * The ring the press draws round its own complaint.
+ *
+ * A readout can say 61% of the counters have closed while the leaf sits at a fifth of the
+ * window, and neither the number nor the sentence is something a visitor can act on: a
+ * closed counter is a few samples of paper. The ring is the step from the number to the
+ * letters, so what is asserted here is the chain rather than a frame of it --
+ *
+ *   a sheet with nothing wrong on it wears nothing;
+ *   a faulted sheet wears a ring, in the words of the fault the press named;
+ *   the ring is on the paper and wide enough for a thumb;
+ *   the line under the bed sends the eye to it, and only when there is one;
+ *   tapping it puts the glass over itself rather than over the middle of the leaf;
+ *   and turning the sheet over takes it back, because the fault is on the face that took
+ *   the ink and the back has its own, mirrored, story.
+ *
+ * Each is a failure mode a pretty frame would hide: a ring left over from the sheet
+ * before, a box measured in the leaf's samples and laid out in the sheet's, a marker that
+ * grew off the paper onto the bench, a loupe that opened under the finger instead of over
+ * the fault.
+ */
+async function checkRing(page, viewport) {
+  const tag = viewport.name;
+  const ring = () => page.evaluate(() => {
+    const el = document.getElementById('faultMark');
+    const r = el.getBoundingClientRect();
+    const s = document.getElementById('sheet').getBoundingClientRect();
+    return {
+      hidden: el.hidden, said: el.getAttribute('aria-label') ?? '',
+      box: { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) },
+      onPaper: r.left >= s.left - 1 && r.right <= s.right + 1
+        && r.top >= s.top - 1 && r.bottom <= s.bottom + 1,
+      hint: document.getElementById('bedHint').textContent.trim(),
+    };
+  });
+  const pullAt = async (recipe) => {
+    await rig(page, recipe);
+    await page.evaluate(() => window.handpress.pull());
+    await page.waitForFunction(() => !window.handpress.busy());
+    await page.waitForTimeout(150);
+    return ring();
+  };
+
+  // Thin film first, so the sheet being judged is this one and not a wet neighbour
+  // (see the note on `thinAhead`).
+  await thinAhead(page);
+  const clean = await pullAt({ ink: 0.55, pressure: 0.5, damp: 0.35 });
+  check(`${tag}: a clean pull wears no ring`, clean.hidden === true, JSON.stringify(clean));
+  check(`${tag}: and the line under the bed sends nobody to a ring that is not there`,
+    !/see the ring/.test(clean.hint), clean.hint.slice(0, 60));
+
+  const fouled = await page.evaluate(() => window.handpress.audit().fouled);
+  const foul = await pullAt({ ink: 0.95, pressure: 0.9, damp: 0.9 });
+  check(`${tag}: a fouled sheet is ringed where the counters closed`,
+    foul.hidden === false && /whites inside the letters/.test(foul.said),
+    `${(await page.evaluate(() => window.handpress.audit().fouled) * 100).toFixed(0)}% fouled (was ${(fouled * 100).toFixed(0)}%), ${JSON.stringify(foul.box)}`);
+  check(`${tag}: the ring sits on the paper and is wide enough for a thumb`,
+    foul.onPaper && foul.box.w >= 44 && foul.box.h >= 44, JSON.stringify(foul));
+  check(`${tag}: the line under the bed points at it`, /see the ring/.test(foul.hint),
+    foul.hint.slice(0, 70));
+
+  // The gesture a visitor makes: the press said where, and the glass is the only distance
+  // at which "where" means anything. Covering is the claim, not centring -- the glass is
+  // clamped to the paper, so a fault near an edge sits under a glass that hangs off the
+  // other way and still has the fault inside it.
+  await page.click('#faultMark');
+  await page.waitForTimeout(250);
+  const over = await page.evaluate(() => {
+    const r = document.getElementById('faultMark').getBoundingClientRect();
+    const g = document.getElementById('glass').getBoundingClientRect();
+    return { shown: window.handpress.glass().shown,
+      covers: r.left >= g.left - 1 && r.right <= g.right + 1
+        && r.top >= g.top - 1 && r.bottom <= g.bottom + 1 };
+  });
+  check(`${tag}: tapping the ring brings the glass over the ring`,
+    over.shown === true && over.covers, JSON.stringify(over));
+  const glassInk = await page.evaluate(canvasStats, 'glassCanvas');
+  check(`${tag}: and what the glass holds is the print, not the bench`,
+    glassInk.mean > 180 && glassInk.dark > 0.02,
+    `mean ${glassInk.mean.toFixed(0)}, dark ${(glassInk.dark * 100).toFixed(1)}% ink`);
+
+  // The other fault, in its own words. A starved film drops hairlines, and a ring that
+  // complained about closed whites over holes in the strokes would teach the opposite cure.
+  await thinAhead(page);
+  const short = await pullAt({ ink: 0.1, pressure: 0.4, damp: 0.2 });
+  const inked = await page.evaluate(() => window.handpress.audit().inked);
+  check(`${tag}: a starved sheet is ringed for the strokes that dropped, not the whites`,
+    inked < FAULT.inked && short.hidden === false && /thin strokes/.test(short.said)
+      && !/whites inside/.test(short.said),
+    `inked ${(inked * 100).toFixed(0)}%, "${short.said.slice(0, 46)}"`);
+
+  // The face wears the fault, not the leaf: the back is the same paper mirrored, with its
+  // own bite to show, and a ring carried across would accuse a side that never met the ink.
+  await page.click('#flip');
+  await page.waitForTimeout(250);
+  const back = await ring();
+  check(`${tag}: turning the leaf over takes the ring with the face`, back.hidden === true,
+    JSON.stringify(back.box));
+}
+
 async function checkForme(page, viewport) {
   const tag = viewport.name;
   const bed = () => page.evaluate(() => window.handpress.counters.bed);
@@ -2892,6 +2992,14 @@ for (const viewport of VIEWPORTS) {
   await checkGlass(glass.page, viewport);
   check(`${viewport.name}: the glass left its page able to draw`, glass.problems.length === 0, glass.problems.join(' | '));
   await glass.ctx.close();
+
+  // Its own page: it spends sheets at both ends of the ink, and a sheet pulled wrong on
+  // purpose is a state none of the checks above should inherit.
+  const ringed = await openPage(browser, viewport);
+  await checkRing(ringed.page, viewport);
+  check(`${viewport.name}: the ring left its page able to draw`, ringed.problems.length === 0,
+    ringed.problems.join(' | '));
+  await ringed.ctx.close();
 
   // Its own page: it lifts the paper off the bed and re-charges the balls to do it, which is
   // a state none of the checks above expects to find underneath it.

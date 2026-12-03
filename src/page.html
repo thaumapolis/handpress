@@ -417,6 +417,23 @@ canvas.sheet{background:var(--paper);border-radius:2px;
  * the plate is on its way down -- that is the point of the ordering -- and those two
  * properties run off the main thread, so the plate keeps travelling while the press does
  * the arithmetic. */
+/* The fault, on the sheet, in the press's own complaint colour.
+ *
+ * A solid stroke, not a dash: measured in the recorded frame at 1280 x 800, a 2 px dash at
+ * this size broke into dots the eye read as a printing artefact of the leaf itself -- which
+ * is the one thing a marker standing on a printed sheet must never be confused with. The
+ * wash is a tenth of the complaint colour, enough to make the marked region one object
+ * rather than a rectangle lying over letters, and thin enough that the closed counter or
+ * the dropped hairline inside it is still the thing you are looking at. The pale hairline
+ * outside the stroke is what keeps it legible where it crosses black ink.
+ *
+ * It never shrinks below a finger: when the fault is one letter the ring is a little larger
+ * than the letter, which is what pointing means. `markFault` recentres it when that floor
+ * bites, so the ring stays where the fault is rather than drifting down and to the right. */
+.faultmark{position:absolute;z-index:2;padding:0;cursor:pointer;background:rgba(199,107,74,.12);
+  min-width:44px;min-height:44px;border:2px solid rgba(208,88,46,.98);border-radius:8px;
+  box-shadow:0 0 0 1.5px rgba(255,247,232,.6),0 0 14px 3px rgba(199,107,74,.38);
+  transition:opacity 200ms ease}
 .platelayer{position:absolute;inset:-16px;overflow:hidden;pointer-events:none;border-radius:6px}
 .pladim{position:absolute;inset:16px;pointer-events:none;border-radius:2px;opacity:0;
   background:linear-gradient(118deg,rgba(9,6,4,.36) 0%,rgba(9,6,4,.52) 58%,rgba(9,6,4,.66) 100%)}
@@ -895,6 +912,11 @@ footer a{color:var(--brass)}
       <div class="sheetwrap">
         <canvas class="sheet" id="sheet" tabindex="0" role="img"
           aria-label="The sheet on the press bed. Activate to pull an impression. The arrow keys move the glass over it; Escape lays the glass down."></canvas>
+        <!-- The press's complaint, ringed where it is. The readout says what is wrong and
+             the hint says how much; neither can say which letters, because the type is a
+             raster and the press knows the fault's place rather than its spelling. Tap the
+             ring and the glass comes down on it. See `markFault` in app.js. -->
+        <button class="faultmark" id="faultMark" type="button" hidden></button>
         <div class="platelayer" aria-hidden="true">
           <div class="pladim" id="pladim"></div>
           <div class="platen" id="platen"></div>

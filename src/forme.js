@@ -16,7 +16,7 @@
 
 import { pointsToPx, picasToPx, leadingPx } from './units.js';
 import { composeLines, layoutLines, paginate, wordPositions } from './compose.js';
-import { printModel, printSheet, audit, ghostAudit, counterMask, distanceField, PAPER } from './press.js';
+import { printModel, printSheet, audit, faultWhere, ghostAudit, counterMask, distanceField, PAPER } from './press.js';
 
 /** The same sheet the model paints, for the parts the interface paints itself. */
 const hex = (c) => `#${[c.r, c.g, c.b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
@@ -277,7 +277,14 @@ export function pull({ geom, pageIndex, recipe, ghost = null, wantFilm = false }
     density: model.density });
   return { model, ...f, ...sheet,
     ghostPeak: setOff.peak, ghostPaper: setOff.paper,
-    report: audit({ cover: sheet.own, ink8: f.ink8, counters: f.mask, soiled: sheet.soiled }) };
+    report: {
+      ...audit({ cover: sheet.own, ink8: f.ink8, counters: f.mask, soiled: sheet.soiled }),
+      // Where the two faults are worst, in this leaf's own samples, measured against the
+      // same film the numbers above are answerable to. A forme has no single answer --
+      // `sheet.js` takes the worst page's box and lays it where that page stands on the
+      // sheet -- and a leaf with nothing wrong on it answers null rather than a guess.
+      where: faultWhere({ cover: sheet.own, ink8: f.ink8, counters: f.mask, w: f.w, h: f.h }),
+    } };
 }
 
 /**

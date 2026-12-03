@@ -106,14 +106,20 @@ export function printForme({ geom, makeUp, placements, recipe }) {
     if (place.turn) sctx.rotate((place.turn * Math.PI) / 180);
     sctx.drawImage(cell, -r.w / 2, -r.h / 2);
     sctx.restore();
-    printed.push({ number: place.number, report: one.report, coverage: coverageOf(one.ink8) });
+    // Where the page stands in the chase travels with its report, because a fault on a
+    // half-round page is upside down on the sheet too, and a marker that forgot which way
+    // the type was set would point at the wrong letters.
+    printed.push({
+      number: place.number, report: one.report, coverage: coverageOf(one.ink8),
+      col: place.col, row: place.row, turn: place.turn ?? 0,
+    });
     covered += 1;
   }
 
   return {
     canvas: sheet, w: sheet.width, h: sheet.height, grid, leaf: { w: r.w, h: r.h },
     printed,
-    report: mergeReports(printed),
+    report: mergeReports(printed, r),
     // What the balls give up for this impression, counted in leaves' worth of film: the
     // surface of type summed over the chase rather than averaged across it. A folio lays
     // twice the metal on the ink that a proof leaf does, and ink is conserved over the
@@ -467,9 +473,38 @@ function chaseCell(w, h, one, at) {
  * little to report and should not dilute the pages that did. `worst` carries the number
  * of the page furthest from clean, which is the one a printer would be told about.
  */
-export function mergeReports(printed) {
+/**
+ * Lay a page's fault box in the sheet's samples.
+ *
+ * A page turned half round in the chase carries its fault half round with it: the box is
+ * the same size and sits the opposite way inside the same cell. Folding only ever adds
+ * nothing or a half turn (see `impose.js`), so anything else is a bug rather than a case,
+ * and saying so here beats drawing a marker at a place the type is not.
+ */
+function laidOnSheet(page, pick, leaf) {
+  if (page === null || leaf === undefined || leaf === null) return null;
+  const rect = pick(page.report);
+  if (rect === null || rect === undefined) return null;
+  if (page.turn !== 0 && page.turn !== 180) {
+    throw new Error(`a page turned ${page.turn} degrees: impose only ever adds 0 or 180`);
+  }
+  const [x, y, w, h] = rect;
+  const px = page.col * leaf.w + (page.turn === 180 ? leaf.w - x - w : x);
+  const py = page.row * leaf.h + (page.turn === 180 ? leaf.h - y - h : y);
+  return [px, py, w, h];
+}
+
+/**
+ * One report for a forme out of one report per page.
+ *
+ * `leaf` is the leaf raster the pages were printed at, which is what makes a page's
+ * coordinates become the sheet's. Without it the merged report could say a fault exists
+ * but not where it is, and "somewhere on this sheet" is not a thing a printer can act on.
+ */
+export function mergeReports(printed, leaf) {
   if (printed.length === 0) {
-    return { inked: 0, body: 0, contrast: 1, fouled: 0, soiled: 0, pages: 0, worst: null, worstReport: null };
+    return { inked: 0, body: 0, contrast: 1, fouled: 0, soiled: 0, pages: 0, worst: null, worstReport: null,
+      where: { short: null, fouled: null } };
   }
   const weight = (x) => Math.max(1e-6, x.report.inked);
   const total = printed.reduce((n, x) => n + weight(x), 0);
@@ -478,6 +513,8 @@ export function mergeReports(printed) {
   // fouling counts double because closing a counter destroys a letter rather than dimming it.
   const score = (r) => r.inked - 2 * r.fouled - (r.contrast < FAULT.contrast ? 0.5 : 0);
   const worst = printed.reduce((a, b) => (score(b.report) < score(a.report) ? b : a));
+  // The worst page for one measured thing, in the direction that means worse.
+  const worstBy = (rank) => printed.reduce((a, b) => (rank(b.report) < rank(a.report) ? b : a));
   return {
     inked: blend((r) => r.inked),
     // Neither blackness number is a weighted mean. A sheet is judged by its lightest
@@ -493,6 +530,14 @@ export function mergeReports(printed) {
     pages: printed.length,
     worst: worst.number,
     worstReport: worst.report,
+    // One box per kind of fault, each taken from the page that is worst *for that kind*:
+    // a forme can be short of ink on one leaf and silted on another, and the sheet's
+    // complaint is the loudest one, page by page. `folded` keeps the fold honest -- the
+    // pages of a quarto are not all the way up.
+    where: {
+      short: laidOnSheet(worstBy((r) => r.inked), (r) => r.where?.short ?? null, leaf),
+      fouled: laidOnSheet(worstBy((r) => -r.fouled), (r) => r.where?.fouled ?? null, leaf),
+    },
   };
 }
 
