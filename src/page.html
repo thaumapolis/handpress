@@ -57,21 +57,47 @@ h1 em{font-style:normal;color:var(--brass)}
 .lede b{color:var(--cream);font-weight:600}
 
 .how{display:grid;gap:8px}
-/* The five steps are the longest prose on the page and they had been running the full
- * width of the window: measured at 133 characters to a line at 1280 and 152 at 1920, which
- * is about twice what an eye can carry back to the next line. So the list flows into as
- * many columns as the window allows, each bounded by the type's own ch unit rather than by
- * the viewport. Measured in a headless browser, as columns and characters to a line: one
- * at 360 px (34) and one at 844 px (70), two at 1024 (49) and 1280 (63), three at 1440
- * (45) and 1920 (46). The 70ch ceiling is not decoration: track arithmetic on its own left
- * a line 86 characters long at 844 px until the check in browser-check.mjs said so. Each
- * step carries its own number at the head of the column, which is what makes a
- * multi-column sequence safe to read at all. */
-.how ol{margin:0;padding:0;list-style:none;display:grid;gap:12px 34px;
-  grid-template-columns:repeat(auto-fit,minmax(min(100%,42ch),1fr))}
+/*
+ * The eight steps are the longest prose on the page and they once ran the full width of
+ * the window: 133 characters to a line at 1280 and 152 at 1920, about twice what an eye
+ * carries back to the next line. So the list is columnised, with each column's prose
+ * capped at 70ch -- not decoration: track arithmetic on its own left a line 86 characters
+ * long at 844 px until the check in browser-check.mjs said so.
+ *
+ * It flows down each column now rather than being laid out by a grid, because a grid rows
+ * its items to a shared height and the steps are wildly uneven -- step 3 is 336 px and
+ * step 1 is 84. Row by row, every short step left a hole beside the long one: four of
+ * them, 1033 px of list at 1440 where the words need 800. Down the column and on, the
+ * holes go and the block reads as one text with eight headings.
+ *
+ * The counts are therefore stated, at the widths the old auto-fit rule settled on, and
+ * measured again in a headless browser as columns (characters to a line): one at 390 (37)
+ * and 844 (70), two at 1024 (48) and 1280 (62), three at 1440 (45) and 1920 (45). A
+ * number at the head of every step is what makes reading down-then-across safe, which is
+ * why the number is drawn large rather than tucked into a badge.
+ */
+.how ol{margin:0;padding:0;list-style:none;column-count:1;column-gap:38px;widows:2;orphans:2}
+@media (min-width:1000px){.how ol{column-count:2}}
+@media (min-width:1400px){.how ol{column-count:3}}
 .how li span{max-width:70ch}
-.how li{display:grid;grid-template-columns:22px 1fr;gap:9px;align-items:start;color:#d9cbb4;font-size:14px}
-.how li i{font:600 12px/1.7 var(--ui);font-style:normal;color:var(--brass);text-align:center;border:1px solid var(--hair);border-radius:50%}
+.how li{break-inside:avoid;margin:0 0 19px;display:grid;grid-template-columns:1.5em 1fr;column-gap:12px;
+  align-items:start;color:#d9cbb4;font-size:14px}
+/*
+ * The number is marginalia, not a badge: set in the book's own face at twice the text,
+ * in the brass the page already uses for a mark, and hanging in the gutter so the prose
+ * keeps a straight edge beside it. Weight 400 because the embedded face carries only that
+ * one -- `observed` 2026-12-03, `[...document.fonts]` lists Handpress Roman 400 and
+ * nothing else, so a 600 here would be a synthesised bold drawn over roman digits. That
+ * the subset really holds 1 to 8 is measured rather than assumed: rendered at 100 px the
+ * eight digits are 333 px wide in the embedded face and 512 px in the DejaVu fallback, so
+ * the advances come from the subset and not from a per-glyph substitution.
+ */
+.how li > i{font:400 1.95em/1 var(--book);font-style:normal;color:#8a6a2c;text-align:right;padding-top:.08em}
+/* The words inside the prose are the same element as the number, so they are named here
+ * rather than left to inherit a 27 px figure: a term set small, upright, brass, with a
+ * rule around it. `> i` above is the gutter; `span i` is the text. */
+.how li span i{font:600 12px/1.7 var(--ui);font-style:normal;color:var(--brass);
+  border:1px solid var(--hair);border-radius:50%}
 details{border:1px solid var(--hair);border-radius:var(--r);background:var(--panel);padding:0 12px}
 details summary{cursor:pointer;padding:10px 0;color:var(--muted);font-size:13.5px;list-style:none}
 details summary::-webkit-details-marker{display:none}
