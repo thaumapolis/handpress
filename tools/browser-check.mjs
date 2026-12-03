@@ -747,6 +747,28 @@ async function checkFrame(page, viewport) {
     copyBox === null
       ? 'no #copy to measure'
       : `${copyBox.lines.toFixed(2)} of ${copyBox.line}px in ${copyBox.room}px, ${copyBox.rows} lines set`);
+  // The make-up. A golden cannot see this: the first page of a setting looks right at
+  // any length, and it is the *last* one that prints a stub -- four lines on a leaf that
+  // holds twenty-eight, which is what the press drew until the copy and the pagination
+  // were both changed. So the claim is about the lines the setting divides into, asked of
+  // the press's own layout rather than of a picture of page one.
+  const makeUp = await page.evaluate(() => {
+    const counts = (g) => g.pages.map((page) => page.length);
+    const before = { text: window.handpress.state.text, ...(() => {
+      const g = window.handpress.geom();
+      return { counts: counts(g), capacity: g.linesPerPage };
+    })() };
+    // Two lines of copy is one page of a book, not a page and a scrap of one. Read it
+    // back through the same layout, then put the shop's own copy back.
+    window.handpress.set({ text: 'Two lines only,\nand no more than two.' });
+    const stub = counts(window.handpress.geom());
+    window.handpress.set({ text: before.text });
+    return { ...before, stub };
+  });
+  const thin = makeUp.counts.filter((n) => n * 2 < makeUp.capacity);
+  check(`${tag}: every page of the setting carries its share of the leaf`,
+    thin.length === 0 && makeUp.stub.length === 1,
+    `${makeUp.counts.join('+')} lines against a ${makeUp.capacity}-line leaf; two lines of copy make ${makeUp.stub.length} page`);
   check(`${tag}: the sheet is the subject of the page`, s.w * s.h > 0.05 * viewport.width * viewport.height,
     `${Math.round(s.w)}x${Math.round(s.h)} raster px in ${viewport.width}x${viewport.height}`);
   check(`${tag}: nothing overflows sideways`, l.overflow.x <= 1, JSON.stringify(l.overflow));

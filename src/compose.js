@@ -69,6 +69,34 @@ export function composeLines(paragraphs, { measurePx, widthOf, maxStretch = 0.35
 }
 
 /**
+ * Divide the set lines into pages.
+ *
+ * The press charges the same for a page carrying four lines as for one carrying
+ * twenty-eight, but a reader meeting the sheet does not: a stub page at the end of the
+ * copy looks on the drying rack like a fault in the work rather than like the end of the
+ * copy. So the pages are made up rather than merely counted off -- fill each page to what
+ * the leaf holds, and if the last would carry less than half of that, share the last two
+ * pages evenly. A long setting is left as it was set, because its tail is not a stub; a
+ * two-page setting of thirty-two lines becomes sixteen and sixteen rather than
+ * twenty-eight and four.
+ *
+ * Sharing the last two cannot overflow them: together they hold at most twice what one
+ * page holds, so half of that is within it. Nor can it leave a second stub: the pair is
+ * at least one page plus a line, so each half is at least half a page.
+ */
+export function paginate(lines, capacity) {
+  if (!(capacity >= 1)) throw new RangeError(`a page must hold at least one line, got ${capacity}`);
+  const pages = [];
+  for (let i = 0; i < lines.length; i += capacity) pages.push(lines.slice(i, i + capacity));
+  if (pages.length > 1 && pages[pages.length - 1].length * 2 < capacity) {
+    const tail = pages[pages.length - 2].concat(pages[pages.length - 1]);
+    const half = Math.ceil(tail.length / 2);
+    pages.splice(pages.length - 2, 2, tail.slice(0, half), tail.slice(half));
+  }
+  return pages;
+}
+
+/**
  * Where the baselines go, given the line boxes. Kept separate from `composeLines` so
  * the break-up of a passage can be tested without any idea of leading, and so a later
  * change to leading cannot change where a line ends.

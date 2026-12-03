@@ -6,7 +6,7 @@
  * the last word must actually end at the measure, and if two lines are said to be
  * justified by the same rule, the extra space per gap must actually be equal.
  */
-import { composeLines, layoutLines, wordPositions } from '../src/compose.js';
+import { composeLines, layoutLines, paginate, wordPositions } from '../src/compose.js';
 import { PX_PER_POINT, MM_PER_POINT, pointsToPx, picasToPx, leadingPx } from '../src/units.js';
 
 let failed = 0;
@@ -89,6 +89,39 @@ for (const [i, line] of full.entries()) {
     { leadingPxValue: 25, firstBaselinePx: 10 });
   ok('baselines step by the leading', laid.every((l, i) => near(l.baseline, 10 + i * 25)));
   ok('a line keeps its index for pagination', laid[3].index === 3);
+}
+
+{
+  // Make-up: which lines go on which page. Lines are counted here, not measured,
+  // because the claim is about the division and not about the width of anything.
+  const marks = (n) => Array.from({ length: n }, (_, i) => ({ i }));
+  const shape = (n, cap) => paginate(marks(n), cap).map((p) => p.length).join();
+  ok('a page exactly full stays one page', shape(28, 28) === '28', shape(28, 28));
+  ok('a setting shorter than a page is one page', shape(4, 28) === '4', shape(4, 28));
+  ok('no lines make no pages', paginate(marks(0), 28).length === 0);
+  ok('a four-line tail is shared with the page before it', shape(32, 28) === '16,16', shape(32, 28));
+  ok('a tail of half a page or more is left as it was set', shape(42, 28) === '28,14', shape(42, 28));
+  ok('a tail under half a page is shared', shape(40, 28) === '20,20', shape(40, 28));
+  ok('sharing reaches only the last two pages', shape(60, 28) === '28,16,16', shape(60, 28));
+  // The shapes above are examples; these are the edges the rule has to hold at, for
+  // every length and every leaf the press can be set to.
+  const swept = [];
+  for (let n = 1; n <= 400; n++) {
+    for (const cap of [6, 14, 23, 28]) {
+      const pages = paginate(marks(n), cap);
+      const counts = pages.map((p) => p.length);
+      if (counts.reduce((a, b) => a + b, 0) !== n) swept.push(`lost lines at ${n}/${cap}`);
+      if (pages.flat().map((l) => l.i).join() !== marks(n).map((l) => l.i).join()) swept.push(`reordered at ${n}/${cap}`);
+      if (counts.some((c) => c > cap)) swept.push(`overflow at ${n}/${cap}: ${counts}`);
+      if (pages.length !== Math.ceil(n / cap)) swept.push(`page count at ${n}/${cap}: ${pages.length}`);
+      if (n > cap && Math.min(...counts) * 2 < cap) swept.push(`stub left at ${n}/${cap}: ${counts}`);
+    }
+  }
+  ok('every setting keeps its lines, its order and its page count, and leaves no stub',
+    swept.length === 0, swept.slice(0, 4).join('; '));
+  let refused = false;
+  try { paginate(marks(3), 0); } catch (error) { refused = error instanceof RangeError; }
+  ok('a page that holds no lines is refused', refused);
 }
 
 ok('one point is 0.376065 mm by definition', MM_PER_POINT === 0.376065);

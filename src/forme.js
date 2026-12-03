@@ -15,7 +15,7 @@
  */
 
 import { pointsToPx, picasToPx, leadingPx } from './units.js';
-import { composeLines, layoutLines, wordPositions } from './compose.js';
+import { composeLines, layoutLines, paginate, wordPositions } from './compose.js';
 import { printModel, printSheet, audit, ghostAudit, counterMask, distanceField, PAPER } from './press.js';
 
 /** The same sheet the model paints, for the parts the interface paints itself. */
@@ -84,7 +84,9 @@ function widthOfFactory(sizePx) {
  *
  * The forme is a fixed leaf, so the number of lines a page holds follows from the
  * leading -- more leading, fewer lines, more pages. That is why changing the leading
- * repaginates rather than merely re-spacing: it is what a compositor would get.
+ * repaginates rather than merely re-spacing: it is what a compositor would get. The lines
+ * are then made up by `paginate`, which is where a tail too short to be a page gets
+ * shared out instead of printing a stub.
  */
 export function layout({ text, sizePt, leadPt, measurePica }) {
   const sizePx = pointsToPx(sizePt);
@@ -102,10 +104,8 @@ export function layout({ text, sizePt, leadPt, measurePica }) {
   const firstBaseline = headPx + sizePx * 0.74;
   const linesPerPage = Math.max(6, Math.floor((pageH - headPx - tailPx) / leadPx));
 
-  const pages = [];
-  for (let i = 0; i < lines.length; i += linesPerPage) {
-    pages.push(layoutLines(lines.slice(i, i + linesPerPage), { leadingPxValue: leadPx, firstBaselinePx: firstBaseline }));
-  }
+  const pages = paginate(lines, linesPerPage)
+    .map((page) => layoutLines(page, { leadingPxValue: leadPx, firstBaselinePx: firstBaseline }));
   if (pages.length === 0) pages.push([]);
   // Two things a compositor set as part of the forme, and which therefore have to be
   // in the type geometry rather than drawn on top: the folio, so a reader knows where

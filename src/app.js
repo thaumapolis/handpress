@@ -81,9 +81,11 @@ const NOTES = [
 
 const PRESETS = [
   {
-    // Long enough to fill a leaf and spill onto the next at 24 picas in twelve point,
-    // because a sheet full of type is what the press is for, and because the folio and
-    // the catchword are only real if there is a second page for them to talk about.
+    // The whole of the first chapter of Genesis, in the orthography of 1611, and long
+    // enough that the default setting fills two leaves rather than filling one and
+    // leaving four lines on the next: a sheet full of type is what the press is for, and
+    // the folio and the catchword are only real if there is a second page for them to
+    // talk about. Public domain, and the spelling is the edition's and not ours.
     id: 'genesis', label: 'Genesis, 1611', text:
       'In the beginning God created the Heauen and the Earth. And the Earth was without forme, and void; and darkenesse was vpon the face of the deepe. And the Spirit of God mooued vpon the face of the waters.\n' +
       'And God said, Let there be light: and there was light. And God saw the light, that it was good: and God diuided the light from the darkenesse.\n' +
@@ -95,7 +97,13 @@ const PRESETS = [
       'And God said, Let the earth bring forth grafs, the herb yielding feed, and the fruit tree yielding fruit after his kinde, whose feed is in it felfe, vpon the earth: and it was fo.\n' +
       'And God said, Let there be lights in the firmament of heauen to diuide the day from the night: and let them be for tokens, and for feasons, and for dayes and yeares.\n' +
       'And God made two great lights; the greater light to rule the day, and the leffer light to rule the night: he made the ftars alfo. And God saw that it was good.\n' +
-      'And the euening and the morning were the fourth day.',
+      'And the euening and the morning were the fourth day.\n' +
+      'And God said, Let vs make man after our image, after our likenesse: and let them haue rule ouer the fish of the sea, and ouer the fowl of the heauens, and ouer the cattell, and ouer the whole earth, and ouer euery creeping thing that creepeth vpon the earth.\n' +
+      'So God created man in his owne image, in the image of God created he him: male and female created he them.\n' +
+      'And God blessed them, and God said vnto them, Be fruitfull, and multiplie, and replenish the earth, and subdue it: and haue dominion ouer the fish of the sea, and ouer the fowl of the heauens, and ouer euery liuing creature that mooueth vpon the earth.\n' +
+      'And God said, Behold, I haue giuen you euery herb bearing feed, which is vpon the face of all the earth, and euery tree, in the which is the fruit of a tree yielding feed; to you it shall be for meat.\n' +
+      'And to euery beast of the earth, and to euery fowl of the heauens, and to euery thing that creepeth vpon the earth, which hath life in it: and I haue giuen euery greene herb for meat: and it was fo.\n' +
+      'And God saw euery thing that he had made, and, behold, it was very good. And the euening and the morning were the fixth day.',
   },
   {
     id: 'chaucer', label: 'Chaucer, 1476', text:
