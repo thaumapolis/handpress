@@ -439,12 +439,21 @@ canvas.sheet{background:var(--paper);border-radius:2px;
     inset 0 1px 0 rgba(255,244,222,.34),inset 1px 0 0 rgba(255,244,222,.16),
     inset 0 -16px 24px -16px rgba(0,0,0,.72),0 18px 26px -14px rgba(0,0,0,.85)}
 /* Where the screw comes down on the plate. It is drawn rather than animated because it
- * travels with the iron, and it is centred because that is where the screw is. */
-.platen::before{content:"";position:absolute;left:50%;top:50%;width:min(132px,38%);
+ * travels with the iron, and it is centred because that is where the screw is.
+ *
+ * Measured off the plate mid-flight (2026-12-03): at a third of the plate's width this was
+ * the whole object on a phone -- 127 px of a 334 px plate -- and a wide soft falloff with a
+ * brass ring round it read as a bubble under the glass rather than as metal bearing on metal.
+ * It is a quarter of the plate now, and it is modelled the way the bitten shoulder is: a
+ * specular crescent on the side turned to the window, a body that darkens away from it, a
+ * hard rim to catch on, and a shadow where it leaves the plate. Nothing brass: the brass
+ * belongs to the binding rule alone, or the two compete. */
+.platen::before{content:"";position:absolute;left:50%;top:50%;width:min(88px,26%);
   aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;
-  background:radial-gradient(circle at 36% 30%,rgba(255,241,216,.38) 0%,rgba(255,241,216,.07) 42%,
-    rgba(12,8,5,.26) 70%,rgba(12,8,5,.46) 100%);
-  box-shadow:inset 0 0 0 3px rgba(226,171,82,.30),inset 0 0 18px 6px rgba(12,8,5,.28)}
+  background:radial-gradient(circle at 33% 25%,rgba(255,244,224,.50) 0%,rgba(255,244,224,.16) 22%,
+    rgba(255,244,224,0) 44%,rgba(12,8,5,.18) 72%,rgba(12,8,5,.40) 100%);
+  box-shadow:inset 1px 1px 0 rgba(255,246,226,.34),inset -1px -1px 0 rgba(8,5,3,.52),
+    inset 0 0 12px 2px rgba(12,8,5,.22),0 3px 7px -1px rgba(8,5,3,.55)}
 .platen.down,.platen.up,.pladim.down,.pladim.up{opacity:1}
 .platen.down{animation:platen-down var(--platen-down) cubic-bezier(.36,.04,.22,1) both}
 .platen.up{animation:platen-up var(--platen-up) cubic-bezier(.52,0,.74,.98) both}
