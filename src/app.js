@@ -246,12 +246,21 @@ const recipeNow = () => ({
   soil: shop.grime,
   slate: state.ink, pile: state.damp, page: state.page,
 });
+/** What counts as the same work: a sheet set from other copy, or at another measure, is a
+ * different book, and `bindCopy` will not let it into this one. */
+const sameWork = (r) => r.text === state.text && r.measure === state.measure
+  && r.size === state.size && r.lead === state.lead;
+
 // Whether the setting on the bed is still the setting in front of you. The shop's own
 // drift is deliberately left out: the balls give up ink after every pull, so a
 // comparison that included them would call every sheet stale the moment it was
 // printed, which is a message that teaches nobody anything.
-const sameSetting = (a) => a.text === state.text && a.measure === state.measure && a.size === state.size
-  && a.lead === state.lead && Math.abs(a.pressure - state.pressure) < 1e-9 && a.page === state.page;
+//
+// Which leaf of the setting was pulled is kept out of `samePacking` on purpose, because the
+// two ways of disagreeing want two different answers: the press was set to something else,
+// or the paper under the chase is another leaf of the same book.
+const samePacking = (a) => sameWork(a) && Math.abs(a.pressure - state.pressure) < 1e-9;
+const sameSetting = (a) => samePacking(a) && a.page === state.page;
 
 /* ------------------------------------------------------------------- make-up --- */
 
@@ -351,11 +360,6 @@ function book() {
   }
   return copyPlan.value;
 }
-
-/** What counts as the same work: a sheet set from other copy, or at another measure, is a
- * different book, and `bindCopy` will not let it into this one. */
-const sameWork = (r) => r.text === state.text && r.measure === state.measure
-  && r.size === state.size && r.lead === state.lead;
 
 /** Every face of the work, with the pull that supplies its ink or `null` for paper. */
 const copyFaces = () => bindCopy({ plan: book(), run, matches: sameWork });
@@ -1521,7 +1525,14 @@ function bedSummary() {
   }
   if (!view.item) return null;
   if (!sameSetting(view.item.recipe)) {
-    return ['this sheet was pulled with other settings \u2014 pull another to see them', ''];
+    // Naming only the first reason reads as an accusation when all the visitor did was press
+    // the arrow. The leaf the paper carries is printed on it, in the head of the page, so the
+    // sentence has one job left: say that the leaf the pager is on has not been pulled, and
+    // that the bar is what changes that. Shorter than the sentence it stands in for, because
+    // this line is bounded by the pull bar under it on a phone.
+    return samePacking(view.item.recipe)
+      ? [`page ${state.page + 1} is not on this paper \u2014 pull, and the next sheet takes it`, '']
+      : ['this sheet was pulled with other settings \u2014 pull another to see them', ''];
   }
   if (reading()) return copySummary();
   // The fault line first, always. Everything below this point is the press talking about

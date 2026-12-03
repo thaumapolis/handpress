@@ -2621,8 +2621,24 @@ async function checkPages(page, viewport) {
   check(`${tag}: the folio follows the pager`, second.pager === `page ${2} of ${count}`, second.pager);
   const g = await page.evaluate(canvasStats, 'galley');
   check(`${tag}: the second leaf carries type too`, g.dark > 0.01, `${(g.dark * 100).toFixed(1)}%`);
+  // What the press owes you when the arrow names a leaf the paper does not carry: not an
+  // accusation about the settings, and not silence. The paper still shows the first leaf,
+  // which is correct, and only a sentence can say so.
+  const names = await page.evaluate(() => ({
+    hint: document.getElementById('bedHint').textContent,
+    page: window.handpress.state.page,
+    // Newest first: the leaf the paper under the chase actually carries.
+    printed: window.handpress.run()[0].recipe.page,
+  }));
+  const said = new RegExp(`^page ${names.page + 1} is not on this paper \u2014 pull, and the next sheet takes it$`);
+  check(`${tag}: and the line under the sheet says which leaf the paper carries`,
+    names.page === names.printed + 1 && said.test(names.hint),
+    `pager on ${names.page + 1}, paper on ${names.printed + 1}: "${names.hint.slice(0, 58)}"`);
   await page.click('#prevPage');
   await page.waitForTimeout(250);
+  const back = await page.evaluate(() => document.getElementById('bedHint').textContent);
+  check(`${tag}: and the sentence is about the leaf, not about the arrow`,
+    !/is not on the press/.test(back), back.slice(0, 62));
 }
 
 /**
@@ -2823,7 +2839,7 @@ async function checkResize(ctx, page, viewport) {
   // does on a bus -- left an inked sheet with nothing under it.
   const said = await page.evaluate(() => document.getElementById('bedHint').textContent);
   check(`${viewport.name}: and the resize keeps the line under the sheet`,
-    /printer's proof|clean pull|short ink|foul work|pale|set-off|other settings|work them|damp the paper/.test(said),
+    /printer's proof|clean pull|short ink|foul work|pale|set-off|other settings|is not on this paper|work them|damp the paper/.test(said),
     said.slice(0, 52) || '(blank)');
   await ctx.close();
 }
