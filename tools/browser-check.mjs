@@ -48,9 +48,19 @@ const browser = await engine.launch({
 });
 
 const VIEWPORTS = [
-  { name: 'desktop', width: 1280, height: 800, goldens: ['firstlook', 'printed', 'foul', 'copy'] },
-  { name: 'phone-portrait', width: 390, height: 844, isMobile: true, goldens: ['firstlook', 'printed', 'copy'] },
-  { name: 'phone-landscape', width: 844, height: 390, isMobile: true, goldens: ['firstlook'] },
+  { name: 'desktop', width: 1280, height: 800, goldens: ['firstlook', 'printed', 'foul', 'copy'], spread: true },
+  /*
+   * The narrow desktop, which neither end of this list could see.
+
+   * A 1024 x 768 window is wide enough to match the desktop's column rules and too narrow
+   * to afford them: the two side panels kept 340 + 318 px and the press took the remainder,
+   * 259 px -- less paper than a 390 px phone is handed -- with nothing between the pager's
+   * arrows at all. It keeps one baseline, the frame a visitor arrives to, because what
+   * changed here is the layout rather than the ink.
+   */
+  { name: 'narrow-desktop', width: 1024, height: 768, goldens: ['firstlook', 'copy'], spread: true },
+  { name: 'phone-portrait', width: 390, height: 844, isMobile: true, goldens: ['firstlook', 'printed', 'copy'], spread: false },
+  { name: 'phone-landscape', width: 844, height: 390, isMobile: true, goldens: ['firstlook'], spread: false },
 ];
 
 /**
@@ -617,6 +627,12 @@ async function checkFrame(page, viewport) {
    * than being cut. Either way the invariant is the same and it is asked of every viewport:
    * whatever is on the paper has room for all of itself. Nothing may be ellipsized, because
    * a prefix of a sentence claims something the sentence did not say. */
+  // Room for what is shown is no test at all when nothing is shown: an empty label wants
+  // 0 px and passes, which is exactly how a pager that had given up stayed green at
+  // 1024 x 768. So the floor is a fact, not a width -- whatever the row has room for, it
+  // still has to name a count, because every tier the pager owns says "n of m".
+  check(`${tag}: the pager names a page count`, /\d+ of \d+/.test(l.label),
+    `label "${l.label}" in ${l.labelRoom.box} px`);
   check(`${tag}: the page count is whole rather than cut`,
     l.labelRoom.box >= l.labelRoom.want, `"${l.label.trim()}" wants ${l.labelRoom.want} px of ${l.labelRoom.box}`);
   const boards = await page.evaluate(() => getComputedStyle(document.querySelector('.bed')).backgroundImage);
@@ -1636,11 +1652,20 @@ async function checkImpose(page, viewport) {
     book.folded === true && folded.pager === `the copy \u00b7 page 1 of ${book.book} \u00b7 sheet 1 of ${book.sheets}`
     && book.book > 8, folded.pager);
   // Two pages side by side is a decision about the window, so the window is what answers for
-  // it. Nothing else in this file would notice the opening silently switching itself off.
-  const spreadWindow = viewport.width >= 1280 && viewport.height > 620;
-  check(`${tag}: ${spreadWindow ? 'a wide bed opens the copy on two facing pages' : 'a short or narrow bed keeps the copy to one leaf'}`,
-    open0.spread === spreadWindow,
-    `${open0.pages.join('+')} on ${viewport.width}x${viewport.height}`);
+  // it: nothing else in this file would notice the opening silently switching itself off.
+  // The expectation belongs to the window rather than to a formula here, because the press
+  // decides it from the width the stylesheet gave the bench (two faces of 230 px, under a
+  // 620 px height) and a second copy of that arithmetic in this file could not see the
+  // stylesheet change -- which is what it needs to catch. So each window above states its
+  // own answer, and a window added without one fails rather than drifting.
+  //
+  // Measured 2026-12-03, both ends agreeing: the book opens at 1280 x 800 and at 1024 x 768
+  // -- the narrower one only because the `1000-1199` band gives the press the window instead
+  // of the two panels -- and keeps a single leaf on a phone either way round.
+  const spreadWindow = viewport.spread;
+  check(`${tag}: ${spreadWindow === true ? 'a wide bed opens the copy on two facing pages' : 'a short or narrow bed keeps the copy to one leaf'}`,
+    spreadWindow !== undefined && open0.spread === spreadWindow,
+    `${open0.pages.join('+')} on ${viewport.width}x${viewport.height}, expectation ${String(spreadWindow)}`);
   await page.click('#nextPage');
   await page.waitForTimeout(200);
   const turned = await page.evaluate(layout);

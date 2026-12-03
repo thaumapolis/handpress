@@ -115,6 +115,27 @@ main{display:grid;gap:14px;align-items:start;grid-template-columns:minmax(0,1fr)
   .stick{order:1;grid-column:1;grid-row:1}
   .ink{order:2;grid-column:3;grid-row:1}
 }
+/*
+ * Narrow desktop, and the space between it and a wide phone.
+ *
+ * Three columns start at 1000 px, but the two panels keep 340 + 318 of it and the press
+ * takes the remainder -- and the remainder at 1024 x 768 is 259 px, less paper than a
+ * 390 px phone is handed, with the pager squeezed to two arrows and no label between them.
+ * A window this narrow cannot buy three columns, so it buys the shape the short window
+ * already uses: the press takes the window, the ink keeps its 340 px beside it, and the
+ * stick -- set up once and then left alone -- goes under both at full width.
+ *
+ * Only the grid changes here. The short window's block below keeps the hiding rules that
+ * only a 620 px height justifies (the gauge, the prose, the pinned bar), none of which a
+ * 768 px window has earned; the two lists are the same arrangement priced against two
+ * different straits, and a change to this one should be looked at in the other.
+ */
+@media (min-width:1000px) and (max-width:1199px){
+  main,main.reading{grid-template-columns:minmax(0,1fr) minmax(0,340px)}
+  .press{order:0;grid-column:1;grid-row:1}
+  .ink{order:1;grid-column:2;grid-row:1}
+  .stick{order:2;grid-column:1 / -1;grid-row:2}
+}
 /* Raked from the same upper left as the bed and the bite: a panel is a flat plate
  * leaning in one light, and four of them agreeing is what makes a room. */
 .panel{background:linear-gradient(158deg,#29211a,var(--panel) 52%,#1b1510);border:1px solid var(--hair);border-radius:var(--r);padding:13px}
