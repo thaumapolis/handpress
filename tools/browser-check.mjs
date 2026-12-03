@@ -655,6 +655,32 @@ async function checkFrame(page, viewport) {
   const astray = dials.filter((d) => Math.abs(d.painted - d.want) > 0.002 || d.fill === '');
   check(`${tag}: every dial's track says where the dial is`, dials.length >= 5 && astray.length === 0,
     astray.length ? JSON.stringify(astray) : `${dials.length} dials, track cut at --fill`);
+  // Each shop row carries a notch: the line that row is judged against. Two of them are the
+  // dial above (read here off the control, not off a number kept in this file) and two are the
+  // shop's own thresholds (asked of the press, for the same reason). So the check compares the
+  // mark that was painted with the quantity that decides it -- and a row whose notch drifted,
+  // or which lost its mark altogether, fails rather than quietly showing nothing.
+  const gauges = await page.evaluate(() => {
+    const lines = window.handpress.lines();
+    const expect = {
+      rowBalls: Number(document.getElementById('ink').value),
+      rowPile: Number(document.getElementById('damp').value),
+      rowForm: lines.wipeAt,
+      rowWear: lines.aim,
+    };
+    return Object.entries(expect).map(([id, at]) => {
+      const bar = document.querySelector(`#${id} .bar`);
+      const mark = document.querySelector(`#${id} .bar b`);
+      if (bar === null || mark === null) return { id, at, painted: null };
+      const box = bar.getBoundingClientRect();
+      // The mark is centred on its line by a half-width negative margin, so the centre is the
+      // left edge plus a pixel and that is what has to land on the fraction.
+      return { id, at, painted: (mark.getBoundingClientRect().left + 1 - box.left) / box.width };
+    });
+  });
+  const strayGauges = gauges.filter((g) => g.painted === null || Math.abs(g.painted - g.at) > 0.01);
+  check(`${tag}: every state row is notched at its own line`, strayGauges.length === 0,
+    strayGauges.length ? JSON.stringify(strayGauges) : `${gauges.length} rows notched`);
   check(`${tag}: the sheet is the subject of the page`, s.w * s.h > 0.05 * viewport.width * viewport.height,
     `${Math.round(s.w)}x${Math.round(s.h)} raster px in ${viewport.width}x${viewport.height}`);
   check(`${tag}: nothing overflows sideways`, l.overflow.x <= 1, JSON.stringify(l.overflow));

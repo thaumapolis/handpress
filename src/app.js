@@ -23,7 +23,7 @@
 
 import { layout, pull, raster, typeField, paintSetting, dilateMax, coverageOf, FACE, PRINT_Q, PAPER_HEX } from './forme.js';
 import { DEFAULTS, SEEABLE, printModel, printSheet, distanceField } from './press.js';
-import { IN_TRUE, OUT, WORTH_A_WORD, afterPull, dampPile, needsWork, openShop, outOfTrue, wantsWiping, wipeForm, workBalls } from './shop.js';
+import { IN_TRUE, SHOP, WORTH_A_WORD, afterPull, dampPile, needsWork, openShop, wantsWiping, wipeForm, workBalls } from './shop.js';
 import { MAKE_UP, impose, signature } from './impose.js';
 import { cropLeaf, inkedForme, printForme, sheetOf } from './sheet.js';
 import { bookPlan, bindCopy, collate } from './book.js';
@@ -144,10 +144,10 @@ const els = {
   makeUp: $('makeUp'), oMakeUp: $('oMakeUp'), makeUpNote: $('makeUpNote'),
   rLanded: $('rLanded'), rDensity: $('rDensity'), rSilt: $('rSilt'), rSoil: $('rSoil'),
   rBite: $('rBite'), verdict: $('verdict'), keep: $('keep'), kept: $('kept'),
-  rowBalls: $('rowBalls'), ballsBar: $('ballsBar'), ballsN: $('ballsN'), beatInk: $('beatInk'),
-  rowPile: $('rowPile'), pileBar: $('pileBar'), pileN: $('pileN'), wetPile: $('wetPile'),
-  rowForm: $('rowForm'), formBar: $('formBar'), formN: $('formN'), wipeForm: $('wipeForm'),
-  rowWear: $('rowWear'), wearBar: $('wearBar'), wearN: $('wearN'), recast: $('recast'),
+  rowBalls: $('rowBalls'), ballsBar: $('ballsBar'), ballsLine: $('ballsLine'), ballsN: $('ballsN'), beatInk: $('beatInk'),
+  rowPile: $('rowPile'), pileBar: $('pileBar'), pileLine: $('pileLine'), pileN: $('pileN'), wetPile: $('wetPile'),
+  rowForm: $('rowForm'), formBar: $('formBar'), formLine: $('formLine'), formN: $('formN'), wipeForm: $('wipeForm'),
+  rowWear: $('rowWear'), wearBar: $('wearBar'), wearLine: $('wearLine'), wearN: $('wearN'), recast: $('recast'),
   dayline: $('dayline'), shelves: $('shelves'), rackEmpty: $('rackEmpty'), foot: $('foot'),
 };
 
@@ -2087,10 +2087,10 @@ function paintGauge() {
  * The markup is static so the buttons keep their listeners; this only moves numbers.
  */
 function paintShop() {
-  shopRow(els.rowBalls, els.ballsBar, els.ballsN, shop.charge, state.ink, 'ink');
-  shopRow(els.rowPile, els.pileBar, els.pileN, shop.wet, state.damp, 'damp');
-  shopRow(els.rowForm, els.formBar, els.formN, shop.grime, 0, 'grime', wantsWiping(shop.grime));
-  shopRow(els.rowWear, els.wearBar, els.wearN, shop.wear, 0, 'wear');
+  shopRow(els.rowBalls, els.ballsBar, els.ballsLine, els.ballsN, shop.charge, 'ink', { at: state.ink, kind: 'aim' });
+  shopRow(els.rowPile, els.pileBar, els.pileLine, els.pileN, shop.wet, 'damp', { at: state.damp, kind: 'aim' });
+  shopRow(els.rowForm, els.formBar, els.formLine, els.formN, shop.grime, 'grime', { at: SHOP.WIPE_AT, kind: 'worst' });
+  shopRow(els.rowWear, els.wearBar, els.wearLine, els.wearN, shop.wear, 'wear', { at: IN_TRUE, kind: 'worst' });
   els.beatInk.disabled = !needsWork(shop.charge, state.ink);
   els.wetPile.disabled = !needsWork(shop.wet, state.damp);
   // No aim to be out of true with, so the row asks its own question -- deep enough to
@@ -2099,10 +2099,22 @@ function paintShop() {
   els.recast.disabled = !needsWork(shop.wear, 0);
 }
 
-function shopRow(row, bar, num, have, want, kind, lit = outOfTrue(have, want) !== OUT.TRUE) {
+/**
+ * One row of the shop: what it holds, what it is worth in words, and the line it is judged against.
+ *
+ * The notch and the colour are one fact. `aim` is the printer's own dial -- the balls want the
+ * ink on the slate, the pile wants the dressing on the cloth -- and you can be short of it or
+ * over it; `worst` is a line the shop decides for itself, fouled or worn far enough to be worth
+ * getting up for, and you can only be past it. Having the row say which of the two it is, rather
+ * than passing in a pre-decided boolean, is what keeps a notch from pointing at one line while
+ * the colour lights up at another.
+ */
+function shopRow(row, bar, mark, num, have, kind, line) {
   bar.style.width = `${(Math.max(0, Math.min(1, have)) * 100).toFixed(0)}%`;
+  const lit = line.kind === 'aim' ? needsWork(have, line.at) : have > line.at;
   row.classList.toggle('want', lit);
   num.innerHTML = `${have.toFixed(2)} &middot; ${wordFor(kind, have)}`;
+  mark.style.left = `${(Math.max(0, Math.min(1, line.at)) * 100).toFixed(2)}%`;
 }
 
 /**
@@ -2880,6 +2892,9 @@ function init() {
   // the page really prints the ink the balls carry rather than the ink the slider does.
   window.handpress = {
     state, counters, geom: () => geom, run: () => run, shop: () => shop,
+    // The two lines the shop judges its own rows against, for the checks that have to know
+    // where a notch should sit without keeping a second copy of the numbers here.
+    lines: () => ({ aim: IN_TRUE, wipeAt: SHOP.WIPE_AT }),
     // The order book: which commission is up, and what it is owed. `order` is the terms the
     // ledger is being measured against, so a check that drives the whole book can ask which
     // make-up is wanted instead of restating the list and drifting from it.

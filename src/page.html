@@ -616,8 +616,17 @@ canvas.proof{width:100%;height:74px;display:block;background:var(--paper);border
 .shop .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .shop .k{font-size:12.5px;color:#cbbca4;white-space:nowrap}
 .shop .n{margin-left:auto;font:600 12.5px var(--ui);color:#cbbca4;font-variant-numeric:tabular-nums;white-space:nowrap}
-.shop .bar{height:6px;border-radius:3px;background:#3a3025;overflow:hidden}
-.shop .bar i{display:block;height:100%;background:linear-gradient(90deg,#6b5836,var(--brass))}
+.shop .bar{position:relative;height:6px;border-radius:3px;background:#3a3025}
+.shop .bar i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#6b5836,var(--brass))}
+/*
+ * The notch is the line the shop judges that row against, and the row's colour is the same
+ * fact lit up: brass short of it, rust past. Its centre sits on the fraction `paintShop`
+ * gives it, which is why the width is taken back by half -- a mark standing to the right of
+ * the line it names would be a rounding error a visitor reads as a different judgement.
+ * Cream with a dark glow, because it has to stay visible over the fill and over bare metal.
+ */
+.shop .bar b{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;border-radius:1px;
+  background:var(--cream);box-shadow:0 0 3px rgba(0,0,0,.55)}
 .shop .ghost{min-height:40px;padding:0 11px;font-size:12.5px}
 /* Out of true with what you asked for. The bar takes the colour the rest of the page
  * already uses for a fault, so the eye finds it before the reading does. */
@@ -904,26 +913,26 @@ footer a{color:var(--brass)}
       <input id="damp" type="range" min="0" max="1" step="0.01" value="0.35">
     </div>
     <div class="shop">
-      <p class="shopnote">The sliders are what you want; these four are what the shop <i>has</i>, and a sheet prints with what it has. Every pull spends ink, dries the pile and fouls the form.</p>
-      <div class="row" id="rowBalls" data-state="charge" title="What the leather balls carry. Every pull lifts film off them onto the type, so it falls as the day goes on.">
+      <p class="shopnote">The sliders are what you want; these four are what the shop <i>has</i>: every pull spends ink, dries the pile and fouls the form. A notch marks the line for that row.</p>
+      <div class="row" id="rowBalls" data-state="charge" title="What the leather balls carry. Every pull lifts film off them onto the type, so it falls as the day goes on. The notch is the ink you set on the slate.">
         <div class="top"><span class="k">On the balls</span><output class="n" id="ballsN">0.55 &middot; fair</output>
           <button class="ghost" id="beatInk" type="button">work the balls</button></div>
-        <div class="bar"><i id="ballsBar" style="width:55%"></i></div>
+        <div class="bar"><i id="ballsBar" style="width:55%"></i><b id="ballsLine" aria-hidden="true"></b></div>
       </div>
-      <div class="row" id="rowPile" data-state="wet" title="The pile of paper, dressed with a wet cloth so it will take the film. It dries sheet by sheet.">
+      <div class="row" id="rowPile" data-state="wet" title="The pile of paper, dressed with a wet cloth so it will take the film. It dries sheet by sheet. The notch is the dampness you dressed the pile for.">
         <div class="top"><span class="k">The pile</span><output class="n" id="pileN">0.35 &middot; damp</output>
           <button class="ghost" id="wetPile" type="button">damp the paper</button></div>
-        <div class="bar"><i id="pileBar" style="width:35%"></i></div>
+        <div class="bar"><i id="pileBar" style="width:35%"></i><b id="pileLine" aria-hidden="true"></b></div>
       </div>
-      <div class="row" id="rowForm" data-state="grime" title="Ink ground into the shoulders of the sorts, the spacebands and the leads, where nothing prints it off again. Lay a sheet hard enough and the paper takes it: the whites grey over. The cloth puts this right.">
+      <div class="row" id="rowForm" data-state="grime" title="Ink ground into the shoulders of the sorts, the spacebands and the leads, where nothing prints it off again. Lay a sheet hard enough and the paper takes it: the whites grey over. The cloth puts this right. The notch is the fouling worth getting up to wipe for.">
         <div class="top"><span class="k">The form</span><output class="n" id="formN">0.00 &middot; wiped clean</output>
           <button class="ghost" id="wipeForm" type="button" disabled>wipe the form</button></div>
-        <div class="bar"><i id="formBar" style="width:0%"></i></div>
+        <div class="bar"><i id="formBar" style="width:0%"></i><b id="formLine" aria-hidden="true"></b></div>
       </div>
-      <div class="row" id="rowWear" data-state="wear" title="The face of the type, battered by use: a worn sort leaves less of itself behind. Only fresh metal puts this right.">
+      <div class="row" id="rowWear" data-state="wear" title="The face of the type, battered by use: a worn sort leaves less of itself behind. Only fresh metal puts this right. The notch is the wear worth casting a new face for.">
         <div class="top"><span class="k">Face worn</span><output class="n" id="wearN">0.00 &middot; as cast</output>
           <button class="ghost" id="recast" type="button">new fount</button></div>
-        <div class="bar"><i id="wearBar" style="width:0%"></i></div>
+        <div class="bar"><i id="wearBar" style="width:0%"></i><b id="wearLine" aria-hidden="true"></b></div>
       </div>
     </div>
     <canvas class="proof" id="proof" role="img"
