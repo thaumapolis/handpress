@@ -585,8 +585,18 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;
   background:radial-gradient(circle at 35% 30%,#f6d79a,#c8912f);border:1px solid #7a5b23;box-shadow:0 2px 5px -1px #000}
 input[type=range]:focus-visible{outline:2px solid var(--brass);outline-offset:3px;border-radius:4px}
 
-textarea#copy{width:100%;min-height:155px;resize:vertical;background:#20190f;color:#e7dcc6;border:1px solid var(--hair);
-  border-radius:8px;padding:10px;font:15px/1.5 var(--ui);margin:0 0 13px}
+/* The copy box is a window onto a text the printer may never finish typing, and a
+   window has to cut between lines rather than through one. It used to cut through:
+   155px of border-box showed the top half of a seventh line, sliced across the
+   ascenders. What decides where the cut falls is the *padding box* -- overflow clips
+   there, not at the content edge -- so bottom padding is not breathing room, it is
+   room for another line to be cut in. Hence: padding on three sides, and a height
+   that is the line box times six plus the 10px the type sits below the top edge plus
+   the two 1px borders. `lh` is what keeps that honest when the type changes size;
+   where it is unsupported the declaration is dropped and the rows="6" attribute sizes
+   the box, which is also whole lines. */
+textarea#copy{width:100%;resize:vertical;min-height:calc(6 * 1lh + 12px);background:#20190f;color:#e7dcc6;border:1px solid var(--hair);
+  border-radius:8px;padding:10px 10px 0;font:15px/1.5 var(--ui);margin:0 0 13px}
 textarea#copy:focus-visible{outline:2px solid var(--brass);outline-offset:1px}
 .proofnote{margin:5px 0 11px;color:#9c8a72;font-size:11.5px;text-align:center}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 9px}
@@ -750,7 +760,6 @@ canvas.proof{width:100%;height:74px;display:block;background:var(--paper);border
 @media (max-height:520px){
   .lede{display:none}
   h1{font-size:20px}
-  #copy{min-height:96px}
   /* Every one of these buys the sheet a few points of a very short screen. */
   body{padding:8px clamp(10px,2.5vw,26px) 18px}
   .wrap{gap:10px}

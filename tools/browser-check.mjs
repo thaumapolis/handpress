@@ -681,6 +681,32 @@ async function checkFrame(page, viewport) {
   const strayGauges = gauges.filter((g) => g.painted === null || Math.abs(g.painted - g.at) > 0.01);
   check(`${tag}: every state row is notched at its own line`, strayGauges.length === 0,
     strayGauges.length ? JSON.stringify(strayGauges) : `${gauges.length} rows notched`);
+  // The copy box is the one place the app shows a run of text it did not lay out
+  // itself, so it can cut a line of type in half -- and a sliced line reads as a
+  // broken frame rather than as more text above. Measured the way the slice happens:
+  // the room inside the padding, divided by the box's own line height. A box that
+  // is absent, or whose line height computes to nothing, fails here rather than
+  // passing on an empty measurement.
+  const copyBox = await page.evaluate(() => {
+    const el = document.getElementById('copy');
+    if (el === null) return null;
+    const cs = getComputedStyle(el);
+    const line = parseFloat(cs.lineHeight);
+    // Overflow clips at the padding edge, so the window the type is seen through
+    // runs from just inside the border to just inside the border: the top padding
+    // is the only part of the box's own padding that a line can be cut inside.
+    const room = el.clientHeight - parseFloat(cs.paddingTop);
+    return { line, lines: room / line, room, rows: el.value.split('\n').length };
+  });
+  const copyBad =
+    copyBox === null ||
+    !(copyBox.line > 0) ||
+    copyBox.rows < 3 ||
+    Math.abs(copyBox.lines - Math.round(copyBox.lines)) > 0.05;
+  check(`${tag}: the copy box ends on a whole line of type`, !copyBad,
+    copyBox === null
+      ? 'no #copy to measure'
+      : `${copyBox.lines.toFixed(2)} of ${copyBox.line}px in ${copyBox.room}px, ${copyBox.rows} lines set`);
   check(`${tag}: the sheet is the subject of the page`, s.w * s.h > 0.05 * viewport.width * viewport.height,
     `${Math.round(s.w)}x${Math.round(s.h)} raster px in ${viewport.width}x${viewport.height}`);
   check(`${tag}: nothing overflows sideways`, l.overflow.x <= 1, JSON.stringify(l.overflow));
