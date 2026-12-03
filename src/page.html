@@ -571,9 +571,14 @@ button.pull.invite::after{content:"";position:absolute;inset:-3px;border-radius:
 .ctl .lab output{font:600 13.5px var(--ui);color:var(--brass);font-variant-numeric:tabular-nums}
 .ctl .note{color:#8d7c67;font-size:12px}
 /* The slot is taller than the track: on a phone the whole band is the drag target. */
-input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;background:transparent;margin:0;cursor:pointer}
-input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:linear-gradient(90deg,#6b5836,#3a3025)}
-input[type=range]::-moz-range-track{height:5px;border-radius:3px;background:linear-gradient(90deg,#6b5836,#3a3025)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;background:transparent;margin:0;cursor:pointer;
+  --v:0;--fill:calc(11px + var(--v) * (100% - 22px))}
+/* The track carries the value, in the shop's own gradient: brass along what the setting is,
+ * bare metal for what it is not, cut at the thumb's centre (see `paintTrack`). Both engines
+ * get the same declaration rather than Firefox's own `::-moz-range-progress`, so one rule
+ * decides how a dial looks wherever it is looked at. */
+input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:linear-gradient(90deg,#6b5836 0,var(--brass) var(--fill),#3a3025 var(--fill) 100%)}
+input[type=range]::-moz-range-track{height:5px;border-radius:3px;background:linear-gradient(90deg,#6b5836 0,var(--brass) var(--fill),#3a3025 var(--fill) 100%)}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:22px;height:22px;margin-top:-8.5px;border-radius:50%;
   background:radial-gradient(circle at 35% 30%,#f6d79a,#c8912f);border:1px solid #7a5b23;box-shadow:0 2px 5px -1px #000}
 input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;

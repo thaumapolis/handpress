@@ -2606,8 +2606,29 @@ function buildPresets() {
   els.presets.append(day);
 }
 
+/**
+ * Paint a dial's track to the value it holds.
+ *
+ * The thumb alone left a bank of six dials reading as six unanswered questions: the track
+ * was one grey line whatever the setting, so comparing two dials meant reading two numbers.
+ * The fill is the same gradient the shop's state bars already use, and it ends at the
+ * thumb's *centre* -- a range input's thumb travels between its own radii, not between the
+ * track's ends, so a fill cut at `value %` would sit half a thumb short of the setting it
+ * claims to show.
+ *
+ * Painted wherever a value is written: by the input itself, and by `syncControls`, which is
+ * how a preset, a reset, or a saved session moves a dial without a drag. A fill lagging the
+ * setting would be worse than no fill at all, because the fill is now the first thing read.
+ */
+function paintTrack(el) {
+  const span = Number(el.max) - Number(el.min);
+  const v = span > 0 ? (Number(el.value) - Number(el.min)) / span : 0;
+  el.style.setProperty('--v', String(Math.min(1, Math.max(0, v))));
+}
+
 function bind(el, key, after) {
   el.addEventListener('input', () => {
+    paintTrack(el);
     state[key] = Number(el.value);
     paintOutputs(); paintGauge(); paintShop();
     // The strip prints the setting, so it has to be painted after the setting is
@@ -2628,9 +2649,10 @@ function onResize() {
 
 function init() {
   load();
-  els.copy.value = state.text;
-  els.measure.value = state.measure; els.size.value = state.size; els.lead.value = state.lead;
-  els.ink.value = state.ink; els.pressure.value = state.pressure; els.damp.value = state.damp;
+  // The arrival frame writes its controls through the one function every later change uses
+  // too. It used to copy three of that function's lines, which is how a dial arrived showing
+  // its value in the markup while the track under it still said zero.
+  syncControls();
 
   buildPresets();
   bind(els.measure, 'measure', () => { state.page = 0; relayout(); });
@@ -2949,6 +2971,9 @@ function syncControls() {
   els.oMakeUp.textContent = MAKE_UP[state.makeUp].short;
   els.measure.value = state.measure; els.size.value = state.size; els.lead.value = state.lead;
   els.ink.value = state.ink; els.pressure.value = state.pressure; els.damp.value = state.damp;
+  // Every dial in the document, not a list of them: a dial added to the stick must not be
+  // able to arrive without a track that says where it sits.
+  for (const r of document.querySelectorAll('input[type=range]')) paintTrack(r);
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

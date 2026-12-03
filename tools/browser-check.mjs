@@ -638,6 +638,23 @@ async function checkFrame(page, viewport) {
   const boards = await page.evaluate(() => getComputedStyle(document.querySelector('.bed')).backgroundImage);
   check(`${tag}: the bed is a drawn board, not a flat panel`, boards.startsWith('url("data:image/png'),
     boards.slice(0, 22));
+  // A dial whose track disagrees with its setting is a lie read before the number, and in
+  // this app almost every change arrives through `syncControls` rather than a drag, so the
+  // fill is asked of whatever the paint left behind -- for every dial in the document, not
+  // for a list of them kept here. The count is asserted too: a query that silently matched
+  // nothing would make this check green while saying nothing at all.
+  const dials = await page.evaluate(() => [...document.querySelectorAll('input[type=range]')].map((el) => {
+    const span = Number(el.max) - Number(el.min);
+    return {
+      id: el.id,
+      want: span > 0 ? (Number(el.value) - Number(el.min)) / span : 0,
+      painted: Number(el.style.getPropertyValue('--v')),
+      fill: getComputedStyle(el).getPropertyValue('--fill').trim(),
+    };
+  }));
+  const astray = dials.filter((d) => Math.abs(d.painted - d.want) > 0.002 || d.fill === '');
+  check(`${tag}: every dial's track says where the dial is`, dials.length >= 5 && astray.length === 0,
+    astray.length ? JSON.stringify(astray) : `${dials.length} dials, track cut at --fill`);
   check(`${tag}: the sheet is the subject of the page`, s.w * s.h > 0.05 * viewport.width * viewport.height,
     `${Math.round(s.w)}x${Math.round(s.h)} raster px in ${viewport.width}x${viewport.height}`);
   check(`${tag}: nothing overflows sideways`, l.overflow.x <= 1, JSON.stringify(l.overflow));
