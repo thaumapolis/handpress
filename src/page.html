@@ -704,7 +704,16 @@ canvas.proof{width:100%;height:74px;display:block;background:var(--paper);border
 /* drying rack */
 .rack h2{margin:0 0 3px;font:600 12px/1.4 var(--ui);letter-spacing:.13em;text-transform:uppercase;color:var(--brass)}
 .rack p{margin:0 0 9px;color:var(--muted);font-size:13px}
-.shelves{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:thin}
+.shelves{display:flex;gap:10px;overflow-x:auto;padding:9px 2px 8px;scrollbar-width:thin;
+  background-image:linear-gradient(#4a3d2e,#4a3d2e);background-repeat:no-repeat;
+  background-size:100% 2px;background-position:0 4px;background-attachment:local}
+/* The line the sheets dry on, pinned at its centre. `local` attachment is the whole
+ * trick: the line is painted across the scrollable width, so it runs on past the last
+ * card instead of ending where the visible box does -- which is the difference between
+ * a rack with room on it and a panel with one thing in the corner. */
+.card::before{content:"";position:absolute;top:-3px;left:50%;margin-left:-4px;width:8px;height:8px;
+  border-radius:50%;background:radial-gradient(circle at 35% 30%,#c8a45c,#7a5a25);
+  box-shadow:0 1px 2px rgba(0,0,0,.55)}
 .card{position:relative;flex:0 0 auto;background:var(--panel);border:1px solid var(--hair);border-radius:8px;padding:7px;cursor:pointer}
 .card[aria-current=true]{border-color:#8a6a2c;box-shadow:0 0 0 1px #8a6a2c}
 .card canvas{display:block;background:var(--paper);border-radius:2px;box-shadow:0 4px 10px -6px #000}
