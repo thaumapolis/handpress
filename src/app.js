@@ -1808,6 +1808,11 @@ async function pullImpression() {
     : pull({ geom, pageIndex: state.page, recipe, ghost });
   const item = {
     id: Date.now() + Math.round(performance.now()), t: Date.now(), recipe,
+    // Whether the shop pulled this sheet rather than anybody clicking. `pullProof` is the
+    // only thing that sets it, and the line under the paper reads it: a first-time visitor
+    // is looking at a judgement of work they did not do, and the page has to say whose work
+    // it was where they are looking rather than a screen below.
+    byShop: proofPull,
     report: res.report, bite: model.bite, setOff: model.setOff,
     w: res.w, h: res.h,
     // The ghost's own two numbers, taken where it was drawn (press.js `ghostAudit`): how
@@ -2001,6 +2006,15 @@ function summary(item) {
   // thing the eye has already found: naming it in brass keeps the line truthful about
   // both, instead of going green over ink the reader can see.
   const marked = item.ghostShows ? ' \u00b7 set-off from the wet sheet below' : '';
+  // The shop's own sheet says so here as well as in the readout, because the readout is
+  // below the fold on a phone and this line is the only prose about the paper on the screen
+  // a stranger is looking at -- where "clean pull" reads as a judgement of a pull they never
+  // made. The wording is the same length as the one it replaces rather than five characters
+  // longer: measured at 390 x 844, an extra character here wraps the line and the leaf pays
+  // for the wrap, 306 x 435 shrinking to 293 x 416. So the proof gives up its numbers, which
+  // are in the four cells under this line, and keeps the fact that answers the question the
+  // eye is actually asking. It becomes the graded line again on the first sheet they pull.
+  if (item.byShop) return ["printer's proof \u00b7 pulled before you touched anything", ''];
   return [`clean pull \u00b7 ${pct(r.inked)} landed \u00b7 ${pct(r.body)} black \u00b7 counters open${marked}`,
     item.ghostShows ? 'warn' : 'good'];
 }

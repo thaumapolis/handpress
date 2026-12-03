@@ -551,6 +551,19 @@ async function checkFrame(page, viewport) {
   check(`${tag}: the bed holds a pulled sheet before you touch anything`,
     inkedOf(s) > 0.02 && /printer's proof/i.test(l.verdict) && /%/.test(l.readout.landed),
     `${(inkedOf(s) * 100).toFixed(1)}% of it is type, verdict opens "${l.verdict.slice(0, 20)}"`);
+  // The shop pulls a proof before anybody arrives, and the readout has said so since. That
+  // paragraph sits under the four numbers, which on a phone is below the fold -- measured
+  // 2026-12-03 at 360 x 780, where the readout begins at y 731 of 780 -- so the only prose
+  // about the sheet on the screen a stranger is looking at opened with "clean pull", which
+  // reads as a judgement of a pull they never made. So: the word here, and on this screen.
+  const arrival = await page.evaluate(() => {
+    const el = document.getElementById('bedHint');
+    const r = el.getBoundingClientRect();
+    return { text: el.textContent.trim(), onScreen: r.top >= 0 && r.bottom <= window.innerHeight };
+  });
+  check(`${tag}: the first screen says the sheet is the shop's proof, not yours`,
+    /^printer's proof/.test(arrival.text) && arrival.onScreen,
+    `${arrival.onScreen ? 'on the first screen' : 'OFF the first screen'}: "${arrival.text.slice(0, 44)}"`);
   // The glass is the only place a fault can be seen rather than read about, and on a phone
   // nothing hovers, so somebody has to say it. That sentence used to be a plate standing on
   // the bed, where it lay across the printed leaf: the last two lines of type over 49% of its
@@ -747,11 +760,24 @@ async function checkFrame(page, viewport) {
   // 0.47 from 0.55 -- so "in true" cannot mean "untouched" any more. A quarter of the slate
   // is the bound: enough for the one sheet the shop pulled, not enough to hide a press that
   // opened dry, which is the failure this is here to catch.
+  // This claim used to be read off the line under the bed, which said `clean pull` there.
+  // It no longer does -- the arrival sheet names itself as the shop's proof on that line,
+  // because a stranger who reads "clean pull" takes it for a judgement of work they have not
+  // done -- so the grade is asked of the print itself instead. That is the stronger version of
+  // the same question: a shop that opened spent, dry or fouled now fails on the measured
+  // sheet rather than on a word that a copy of the string could satisfy.
+  const proof = await page.evaluate(() => {
+    const it = window.handpress.run()[0];
+    return it === undefined || null === it
+      ? null
+      : { byShop: it.byShop, inked: it.report.inked, body: it.report.body, fouled: it.report.fouled };
+  });
   check(`${tag}: the day opens in true, and the proof is the evidence`,
-    /clean pull/.test(l.hint) && l.shop.charge > l.shop.aim * 0.75
-    && l.shop.wet > l.shop.dressed - 0.08,
+    proof !== null && proof.byShop === true && proof.inked > 0.9 && proof.body > 0.7 && proof.fouled < 0.05
+    && l.shop.charge > l.shop.aim * 0.75 && l.shop.wet > l.shop.dressed - 0.08,
     `balls ${l.shop.charge.toFixed(2)} against slate ${l.shop.aim.toFixed(2)}, pile`
-    + ` ${l.shop.wet.toFixed(2)} against ${l.shop.dressed.toFixed(2)}; "${l.hint.slice(0, 40)}"`);
+    + ` ${l.shop.wet.toFixed(2)} against ${l.shop.dressed.toFixed(2)}; proof`
+    + (proof === null ? ' missing' : ` landed ${(proof.inked * 100).toFixed(0)}% at ${(proof.body * 100).toFixed(0)}% black, ${(proof.fouled * 100).toFixed(1)}% fouled`));
   // The proof strip is the shop's own opinion of itself, so it sits directly under the three
   // states that produce it and directly above the four numbers read off it: what you asked
   // for, then what came off, then the arithmetic. A phone lying on its side drops the gauge
@@ -2748,7 +2774,7 @@ async function checkResize(ctx, page, viewport) {
   // does on a bus -- left an inked sheet with nothing under it.
   const said = await page.evaluate(() => document.getElementById('bedHint').textContent);
   check(`${viewport.name}: and the resize keeps the line under the sheet`,
-    /clean pull|short ink|foul work|pale|set-off|other settings|work them|damp the paper/.test(said),
+    /printer's proof|clean pull|short ink|foul work|pale|set-off|other settings|work them|damp the paper/.test(said),
     said.slice(0, 52) || '(blank)');
   await ctx.close();
 }
