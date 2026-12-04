@@ -113,8 +113,13 @@ h1 em{font-style:normal;color:var(--brass)}
 details{border:1px solid var(--hair);border-radius:var(--r);background:var(--panel);padding:0 12px}
 details summary{cursor:pointer;padding:10px 0;color:var(--muted);font-size:13.5px;list-style:none}
 details summary::-webkit-details-marker{display:none}
-details summary::before{content:"＋ ";color:var(--brass)}
-details[open] summary::before{content:"－ "}
+/* The open/close mark is a plus and a minus, not the fullwidth forms it was. A sweep of
+ * every non-ASCII character the page renders (`observed` 2026-12-04, the two faces this
+ * page depends on read with fontTools) found U+FF0B and U+FF0D in neither: not in the
+ * embedded subset, and not in DejaVu Sans -- which is the first name in `--ui`, so the
+ * box came from nothing left to fall back to. `+` and U+2212 are in both. */
+details summary::before{content:"+ ";color:var(--brass)}
+details[open] summary::before{content:"− "}
 details[open] summary{border-bottom:1px solid var(--hair)}
 details .body{padding:10px 0 13px;color:#cbbca4;font-size:13.5px;max-width:72ch}
 details .body p{margin:0 0 9px}

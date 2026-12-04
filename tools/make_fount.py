@@ -80,9 +80,11 @@ def codepoints_the_page_prints() -> set[int]:
     """Every non-ASCII character in the scripts, so the subset can be checked against it.
 
     `src/page.html` is deliberately not scanned: its strings are chrome, set in the
-    interface sans, and it carries fullwidth plus and minus as the open/close marker of a
-    `<details>`. Requiring the *printed* fount to carry those would be a guard that proves
-    nothing about whether a page of copy can be set.
+    interface sans the device supplies, so requiring the *printed* fount to carry them
+    would be a guard that proves nothing about whether a page of copy can be set. What the
+    chrome does need is a character every device has -- the open/close mark of a
+    `<details>` used to be U+FF0B/U+FF0D, which this container's DejaVu does not hold and
+    which rendered as a box.
     """
     return {ord(c) for f in (ROOT / "src").glob("*.js") for c in f.read_text() if ord(c) > 126}
 

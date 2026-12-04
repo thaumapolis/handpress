@@ -73,6 +73,36 @@ function fount() {
     + `font-display:block;src:url(data:font/woff2;base64,${b64}) format("woff2")}`;
 }
 
+/**
+ * The characters the chrome is allowed to draw, and nothing else.
+ *
+ * Headings, buttons and the open/close mark of a `<details>` are set in `--ui`: the
+ * device's own sans. Nothing obliges that font to carry an unusual codepoint, and a
+ * missing one is not a subtle degradation -- it is a box. That is what happened: the
+ * mark was U+FF0B/U+FF0D, fullwidth plus and minus, which this container's DejaVu Sans
+ * holds neither of (`observed` 2026-12-04, the `cmap` of every face in the DejaVu set),
+ * and the control opened with a box where its sign should be.
+ *
+ * The printed copy runs the other way: it is drawn in the subset carried inside this
+ * file, and `tools/make_fount.py` asserts coverage of `src/*.js`, which is where copy
+ * comes from. So this list is about `src/page.html` alone.
+ *
+ * A limit worth knowing: entities are not decoded, so `&mdash;` passes unseen. What this
+ * catches is a character typed into the file, which is how the box arrived.
+ */
+const CHROME_CHARACTERS = new Set(['\u00b7', '\u00d7', '\u2014', '\u201c', '\u201d', '\u2212']);
+
+function checkChromeCharacters(page, where) {
+  const offending = [...new Set([...page].filter((ch) => ch.codePointAt(0) > 126 && !CHROME_CHARACTERS.has(ch)))];
+  if (offending.length > 0) {
+    const named = offending.map((ch) => `U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')} ${ch}`);
+    throw new Error(
+      `${where} asks the device's sans to draw ${named.join(', ')}, which no font is obliged to `
+      + 'carry and a missing one renders as a box. Use an ASCII or Latin-1 character, or a word.',
+    );
+  }
+}
+
 export function renderStandalone() {
   const page = readFileSync(path.join(root, TEMPLATE), 'utf8');
   for (const tag of [SCRIPT_TAG, FOUNT_TAG]) {
@@ -80,6 +110,7 @@ export function renderStandalone() {
       throw new Error(`${TEMPLATE} no longer contains ${tag}, which this build replaces`);
     }
   }
+  checkChromeCharacters(page, TEMPLATE);
   return page
     .replace('<!doctype html>', () => `<!doctype html>\n<!-- ${banner} -->`)
     .replace(SCRIPT_TAG, () => `<script>${bundle()}</script>`)
