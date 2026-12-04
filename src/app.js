@@ -2688,7 +2688,14 @@ function paintProof() { counters.proof++;
 function addCard(item) {
   if (els.rackEmpty) els.rackEmpty.style.display = 'none';
   while (run.length > RUN_LIMIT && els.shelves.lastElementChild) els.shelves.lastElementChild.remove();
-  els.shelves.prepend(cardFor(item));
+  const card = cardFor(item);
+  els.shelves.prepend(card);
+  // The film has to be *seen* wet before it can be seen to give the water up: a class set
+  // before insertion would arrive with the card's first painted frame already dry, which is
+  // the one reading of a drying sheet that is wrong. Reading a length once flushes the style,
+  // so the transition has somewhere to start from.
+  const film = card.querySelector('.film');
+  if (film) { void film.offsetWidth; film.classList.add('dry'); }
   for (const c of els.shelves.children) c.removeAttribute('aria-current');
   els.shelves.firstElementChild.setAttribute('aria-current', 'true');
   refreshWet();
@@ -2745,7 +2752,20 @@ function cardFor(item) {
   const cssW = THUMB_W, cssH = Math.round(THUMB_W * (grid.rows * geom.pageH) / (grid.cols * geom.pageW));
   const cv = document.createElement('canvas');
   cv.style.width = `${cssW}px`; cv.style.height = `${cssH}px`;
-  card.append(cv);
+  const thumb = document.createElement('div');
+  thumb.className = 'thumb';
+  thumb.append(cv);
+  const holds = item.wetUntil - Date.now();
+  if (holds > 0 && !(item.makeUp && item.makeUp !== 'leaf')) {
+    const film = document.createElement('span');
+    film.className = 'film';
+    // The press's own window rather than a duration chosen here: `wetUntil` is stamped at
+    // `Date.now() + DRY_MS` when the impression is made, and this is the same number the dot
+    // and the line under the bed are counted from.
+    film.style.setProperty('--dry', `${holds}ms`);
+    thumb.append(film);
+  }
+  card.append(thumb);
   const number = run.length - run.indexOf(item);
   const kind = grade(item);
   const figure = decider(item);

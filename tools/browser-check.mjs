@@ -3354,6 +3354,32 @@ async function checkWet(page, viewport) {
   // the size, because a regression back to a lighter wash has to be caught by something.
   await awaitSheen(page);
   const wetLeaf = await leafFrame(page);
+  // The rack's card carries the same water, because the prose has always said the rack is
+  // where the drift shows and the card said it with a 13 px dot. Three claims, none of which
+  // the dot's class can carry: the film is *there*, it lies over the print and not over the
+  // word under it, and it is promised the press's own window rather than a duration somebody
+  // chose nearby -- `wetUntil` is the authority and the transition is a second reading of it.
+  const filmNow = await page.evaluate(() => {
+    const card = document.querySelector('#shelves > *');
+    const film = card.querySelector('.film');
+    if (!film) return null;
+    const f = film.getBoundingClientRect();
+    const cv = card.querySelector('canvas').getBoundingClientRect();
+    const tag = card.querySelector('.tag').getBoundingClientRect();
+    return { opacity: Number(getComputedStyle(film).opacity),
+      dur: Number(getComputedStyle(film).transitionDuration.replace('s', '')) * 1000,
+      off: [Math.abs(f.left - cv.left), Math.abs(f.top - cv.top),
+        Math.abs(f.right - cv.right), Math.abs(f.bottom - cv.bottom)],
+      overWord: f.bottom > tag.top };
+  });
+  const wetCard = await page.locator('#shelves > :first-child canvas').screenshot();
+  check(`${viewport.name}: the wet sheet on the rack wears the leaf's water, not only a dot`,
+    filmNow !== null && filmNow.opacity > 0.9 && !filmNow.overWord
+      && filmNow.off.every((d) => d <= 1),
+    JSON.stringify(filmNow));
+  check(`${viewport.name}: and the card is given the press's own drying window, not a nearby one`,
+    filmNow !== null && Math.abs(filmNow.dur - dryMs) <= 1000,
+    `transition ${filmNow === null ? 'none' : `${filmNow.dur.toFixed(0)} ms`} against dryMs ${dryMs}`);
   // The part nothing else can reach: no click, no repaint, only the tick and the press's
   // own seconds. Six more than the window, because the tick that takes the sheen off runs
   // on five, and a claim about expiry has to wait for the machinery that expires it.
@@ -3368,6 +3394,24 @@ async function checkWet(page, viewport) {
       tones.wet < tones.dry - 10 && tones.darkerShare > 0.9,
       `wet ${tones.wet.toFixed(1)} against dry ${tones.dry.toFixed(1)} of luma, `
       + `${(100 * tones.darkerShare).toFixed(1)}% of the leaf darker while it was wet`);
+  }
+  // The same claim the leaf gets, on the card: the wash is a thing a reader sees, in the
+  // pixels the browser composited, and it goes the right way -- wet darker, dry brighter --
+  // with nobody touching anything between the two frames.
+  const filmEnd = await page.evaluate(() => {
+    const film = document.querySelector('#shelves > * .film');
+    return film === null ? null : Number(getComputedStyle(film).opacity);
+  });
+  check(`${viewport.name}: and the card's water is gone by the time the sheet's is`,
+    filmEnd === 0, `film opacity ${filmEnd}`);
+  const tonesCard = await compareLeaves(page, wetCard.toString('base64'),
+    (await page.locator('#shelves > :first-child canvas').screenshot()).toString('base64'));
+  if (tonesCard.mismatch) {
+    check(`${viewport.name}: the card can be photographed twice at one size`, false, tonesCard.mismatch);
+  } else {
+    check(`${viewport.name}: so a card on the rack reads wet, then reads dry`,
+      tonesCard.wet < tonesCard.dry - 10,
+      `wet ${tonesCard.wet.toFixed(1)} against dry ${tonesCard.dry.toFixed(1)} of luma`);
   }
   // The present-tense warning, not the word: a sheet that took a set-off says "the sheet
   // below was still wet and marked this one" for the rest of the day, and it is right to.

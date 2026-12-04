@@ -825,6 +825,27 @@ canvas.proof{width:100%;height:74px;display:block;background:var(--paper);border
 .card[aria-current=true]{border-color:#8a6a2c;box-shadow:0 0 0 1px #8a6a2c}
 .card:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
 .card canvas{display:block;background:var(--paper);border-radius:2px;box-shadow:0 4px 10px -6px #000}
+/* The water a sheet has not given up yet, on the card as on the bed. The prose has always said
+ * the rack is where the drift shows, and the bed has said "wet" in paper since 2026-12-04,
+ * while a card said it with a 13 px dot: the rack holds up to 24 sheets and somebody reading
+ * the day looks at the paper, not at the punctuation. So the leaf's own overlay lies over the
+ * print here -- the same three layers, paint over the print and never in it -- inside the
+ * thumb's box only, so the word the shop gave the sheet is never tinted by its own water.
+ *
+ * It gives up its opacity on the press's clock rather than the tick's: `cardFor` sets the
+ * transition to exactly the water that sheet still holds, so the card brightens continuously
+ * while the five-second tick is asleep, and goes dry on the screen at the moment it goes dry
+ * in the shop. A forme's card keeps no film: its picture is the plan of a forme, not a sheet,
+ * and water belongs to the paper. */
+.thumb{position:relative}
+.thumb .film{position:absolute;inset:0;pointer-events:none;border-radius:2px;opacity:1;
+  transition:opacity var(--dry,45s) linear;
+  background:
+    linear-gradient(112deg, rgba(255,255,255,.26) 0%, rgba(255,255,255,.05) 24%,
+      rgba(255,255,255,0) 44%, rgba(255,255,255,.10) 68%, rgba(255,255,255,0) 90%),
+    radial-gradient(130% 78% at 50% 118%, rgba(24,34,48,.16), rgba(24,34,48,0) 62%),
+    linear-gradient(rgba(30,42,56,.11), rgba(30,42,56,.11))}
+.thumb .film.dry{opacity:0}
 /* Two lines, both inside the width of the print above them: the word the shop gave the
  * sheet, then which impression it was and the figure that decided the word. The tones are
  * the same three the line under the bed uses (see .hint), so the rack and the press cannot
