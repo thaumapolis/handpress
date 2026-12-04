@@ -6,7 +6,7 @@
  * the last word must actually end at the measure, and if two lines are said to be
  * justified by the same rule, the extra space per gap must actually be equal.
  */
-import { composeLines, layoutLines, paginate, wordPositions } from '../src/compose.js';
+import { composeLines, layoutLines, paginate, runWidth, spaceOf, wordPositions } from '../src/compose.js';
 import { PX_PER_POINT, MM_PER_POINT, pointsToPx, picasToPx, leadingPx } from '../src/units.js';
 
 let failed = 0;
@@ -122,6 +122,29 @@ for (const [i, line] of full.entries()) {
   let refused = false;
   try { paginate(marks(3), 0); } catch (error) { refused = error instanceof RangeError; }
   ok('a page that holds no lines is refused', refused);
+}
+
+{
+  // A word space is a body of metal the shop picks out of the case, not a glyph
+  // metric the fount happens to carry. The face here is deliberately pinched -- 0.02
+  // em for U+0020, narrower than any mat -- and the page must still be spaced at a
+  // quarter em, because that is the only gap a compositor can actually buy.
+  const tight = (t) => t.length * sizePx * 0.5 + (t.match(/ /g)?.length ?? 0) * sizePx * 0.02;
+  const [one] = composeLines(['aaa bb'], { measurePx: 200, widthOf: tight, sizePx });
+  const pos = wordPositions(one, { widthOf: tight });
+  const gap = pos[1].x - (pos[0].x + pos[0].width);
+  ok('the gap between words is the shop mat, not the face advance',
+     near(gap, spaceOf(sizePx)) && near(gap, 0.25 * sizePx),
+     `set ${gap} against mat ${spaceOf(sizePx)}, face offers ${tight(' ')}`);
+  ok('a ragged line is spaced by the mat alone, with nothing stretched',
+     one.justified === false && one.stretch === 0 && near(gap, one.space),
+     `stretch ${one.stretch}`);
+  ok('the width of a run is the metal a stick is filled to',
+     near(runWidth(one.words, { widthOf: tight, sizePx }), 55),
+     `${runWidth(one.words, { widthOf: tight, sizePx })} against 55`);
+  ok('and that width is the same number the line reports as natural',
+     near(runWidth(one.words, { widthOf: tight, sizePx }), one.natural),
+     `${runWidth(one.words, { widthOf: tight, sizePx })} against ${one.natural}`);
 }
 
 ok('one point is 0.376065 mm by definition', MM_PER_POINT === 0.376065);

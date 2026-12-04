@@ -15,7 +15,7 @@
  */
 
 import { pointsToPx, picasToPx, leadingPx } from './units.js';
-import { composeLines, layoutLines, paginate, wordPositions } from './compose.js';
+import { composeLines, layoutLines, paginate, spaceOf, wordPositions } from './compose.js';
 import { printModel, printSheet, audit, faultWhere, ghostAudit, counterMask, distanceField, PAPER } from './press.js';
 
 /** The same sheet the model paints, for the parts the interface paints itself. */
@@ -121,7 +121,7 @@ export function layout({ text, sizePt, leadPt, measurePica }) {
 
   return {
     sizePx, leadPx, measurePx, pageW, pageH, sidePx, tailPx, firstBaseline, linesPerPage, pages, lines,
-    widthOf,
+    widthOf, spacePx: spaceOf(sizePx),
     // Enough identity to key a cache on: same copy, body, leading and measure means
     // the same type geometry, whatever else has happened in the shop.
     signature: `${text.length}:${text.slice(0, 32)}|${sizePt}|${leadPt}|${measurePica}`,

@@ -18,9 +18,31 @@
  *      silently faked. That report is a fact about the passage and the measure, and
  *      it is the reason a short last line stays ragged: it has no spaces to stretch.
  *
+ *   3. The space between two words is a body of metal, not a glyph. A compositor
+ *      picks a space mat out of the case; he does not widen a letter. So the gap is a
+ *      fixed fraction of the body -- a quarter em, the quarter quad -- and not the
+ *      fount's own advance for U+0020, which in the embedded face is 0.20 em and closes
+ *      word spaces at the size a screen shows a leaf at, over a print that reads open.
+ *
  * Widths come from an injected `widthOf`, because this module must run in Node for
  * tests as well as in the browser. Nothing here touches a canvas.
  */
+
+/** The space mat: a quarter of the body, the same between every two words. */
+const SPACE_EM = 0.25;
+
+/** The body of metal between two words set at this size. */
+export function spaceOf(sizePx) {
+  return sizePx * SPACE_EM;
+}
+
+/** How wide a run of words stands, metal and all -- the width a stick would fill. */
+export function runWidth(words, { widthOf, sizePx }) {
+  const space = spaceOf(sizePx);
+  let w = 0;
+  for (let i = 0; i < words.length; i++) w += widthOf(words[i]) + (i < words.length - 1 ? space : 0);
+  return w;
+}
 
 /** What one composed line holds, in the order a compositor would pick it up. */
 export function composeLines(paragraphs, { measurePx, widthOf, maxStretch = 0.35, sizePx, firstIndentPx = 0 }) {
@@ -36,13 +58,13 @@ export function composeLines(paragraphs, { measurePx, widthOf, maxStretch = 0.35
       // The first line of a paragraph is opened with a quad, so it has less measure
       // to fill and is justified to what is left of it.
       const indent = i === 0 ? firstIndentPx : 0;
-      const line = { paragraph: p, words: [], natural: 0, indent };
+      const line = { paragraph: p, words: [], natural: 0, indent, space: spaceOf(sizePx) };
       const room = measurePx - indent;
       let natural = 0;
       while (i < words.length) {
         const w = widthOf(words[i]);
         // The space that would sit before this word if it joins the line.
-        const gap = line.words.length > 0 ? widthOf(' ') : 0;
+        const gap = line.words.length > 0 ? line.space : 0;
         // A word is allowed onto a line that is already full only when it is the
         // first on it: otherwise the line would report itself as over-measure for
         // a word it did not need to contain.
@@ -113,12 +135,15 @@ export function layoutLines(lines, { leadingPxValue, firstBaselinePx }) {
  * equal" cannot drift apart into a picture and a claim about the picture.
  */
 export function wordPositions(line, { widthOf }) {
+  if (line.space === undefined) {
+    throw new Error('a line carries the width of its space mat; compose a line with composeLines');
+  }
   const out = [];
   let x = line.indent ?? 0;
   for (let i = 0; i < line.words.length; i++) {
     const w = widthOf(line.words[i]);
     out.push({ word: line.words[i], x, width: w });
-    x += w + (i < line.words.length - 1 ? widthOf(' ') + line.stretch : 0);
+    x += w + (i < line.words.length - 1 ? line.space + line.stretch : 0);
   }
   return out;
 }

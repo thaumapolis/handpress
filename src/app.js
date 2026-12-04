@@ -22,6 +22,7 @@
  */
 
 import { layout, pull, raster, typeField, paintSetting, dilateMax, coverageOf, FACE, PRINT_Q, PAPER_HEX } from './forme.js';
+import { runWidth, spaceOf, wordPositions } from './compose.js';
 import { DEFAULTS, READABLE, SEEABLE, printModel, printSheet, distanceField } from './press.js';
 import { IN_TRUE, SHOP, WORTH_A_WORD, afterPull, dampPile, needsWork, openShop, wantsWiping, wipeForm, workBalls } from './shop.js';
 import { MAKE_UP, impose, signature } from './impose.js';
@@ -952,6 +953,76 @@ const sampleScale = (cssW, srcW) => Math.max(1, Math.min(deviceScale(), srcW / c
 const sheetMax = () => Math.max(1, PRINT_Q / deviceScale());
 
 let blitScratch = null;
+
+/*
+ * Shrinking a printed sheet to a screen, honestly.
+ *
+ * The press's raster and the bed's canvas are unrelated sizes, so a sheet is usually
+ * resized by the browser, and `imageSmoothingQuality: 'high'` is then a promise the
+ * rasteriser keeps only near 1:1 -- it is two-point bilinear, four samples out of the
+ * sixty a 2.5x shrink steps over. The thing it loses is exactly the thin bright one, so a
+ * word space of 8.5 print samples arrived at a desktop at devicePixelRatio 1 as 2 px of
+ * paper where its own width is 3.5. Measured over one line of the proof, the gaps under
+ * 3 px went from 6 of 12 to 5 of 12 when the resize was halved in two bilinear steps --
+ * each step sampling ink, not the paper between words -- and to 2 of 12 by averaging every
+ * sample a pixel covers. A page rather than a line of words run together.
+ *
+ * The average is a box, and a box is the only filter that cannot invent a feature that was
+ * not on the sheet: see the paper's own entry in the README for what a hash finer than the
+ * raster does when it is *not* averaged.
+ */
+const DOWNSAMPLE_FROM = 2;
+let boxScratch = null;
+
+/** The source's pixels, averaged to w x h. Reads through one scratch canvas. */
+function boxAverage(source, srcW, srcH, w, h) {
+  if (!boxScratch) boxScratch = document.createElement('canvas');
+  const read = boxScratch;
+  if (read.width !== srcW || read.height !== srcH) { read.width = srcW; read.height = srcH; }
+  const rc = read.getContext('2d');
+  rc.drawImage(source, 0, 0);
+  const from = rc.getImageData(0, 0, srcW, srcH).data;
+  const out = new ImageData(new Uint8ClampedArray(w * h * 4), w, h);
+  const px = out.data;
+  // Each output pixel sums the samples it covers, weighting the ones at the window's edge
+  // by the part of them inside it. The vertical window is 2-3 input rows deep at the ratios
+  // this runs at, and the rows are walked in order, so the reads stay in cache: measured
+  // 33/33/34 ms for a repaint plus two frames at deviceScaleFactor 1/2/3, inside one frame.
+  const rowSum = new Float64Array(w * 4);
+  for (let y = 0; y < h; y++) {
+    const y0 = (y * srcH) / h, y1 = ((y + 1) * srcH) / h;
+    rowSum.fill(0);
+    for (let nextIn = Math.floor(y0); nextIn < Math.ceil(y1) && nextIn < srcH; nextIn++) {
+      const wy = Math.min(y1, nextIn + 1) - Math.max(y0, nextIn);
+      const base = nextIn * srcW * 4;
+      for (let x = 0; x < w; x++) {
+        const x0 = (x * srcW) / w, x1 = ((x + 1) * srcW) / w;
+        let xi = Math.floor(x0);
+        for (; xi < Math.ceil(x1) && xi < srcW; xi++) {
+          const wx = wy * (Math.min(x1, xi + 1) - Math.max(x0, xi));
+          if (wx <= 0) continue;
+          const o = (x * 4);
+          const i = base + xi * 4;
+          rowSum[o] += wx * from[i];
+          rowSum[o + 1] += wx * from[i + 1];
+          rowSum[o + 2] += wx * from[i + 2];
+          rowSum[o + 3] += wx * from[i + 3];
+        }
+      }
+    }
+    const area = (y1 - y0);
+    for (let x = 0; x < w; x++) {
+      const ax = ((x + 1) * srcW) / w - (x * srcW) / w;
+      const a = area * ax;
+      const o = x * 4, t = y * w * 4;
+      px[t + o] = rowSum[o] / a;
+      px[t + o + 1] = rowSum[o + 1] / a;
+      px[t + o + 2] = rowSum[o + 2] / a;
+      px[t + o + 3] = rowSum[o + 3] / a;
+    }
+  }
+  return out;
+}
 /**
  * Put a printed raster on the bed.
  *
@@ -976,7 +1047,13 @@ function blit(canvas, source, srcW, srcH, cssW, cssH) {
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(source, 0, 0, srcW, srcH, 0, 0, w, h);
+  // Average down rather than resample down, when the ratio takes the choice away.
+  const ratio = Math.max(srcW / w, srcH / h);
+  if (ratio > DOWNSAMPLE_FROM) {
+    ctx.putImageData(boxAverage(source, srcW, srcH, w, h), 0, 0);
+  } else {
+    ctx.drawImage(source, 0, 0, srcW, srcH, 0, 0, w, h);
+  }
   // The glass magnifies *this*: the same canvas, the same shrink. Recorded here rather than
   // printed again on demand, so what a reader sees through the glass cannot be a different
   // sheet from the one lying under it.
@@ -2422,7 +2499,7 @@ function proofOpening(room, lineW) {
   const all = line ? line.words : [];
   const words = all.slice();
   while (words.length > 1 && lineW(words) * MIN_MAG > room) words.pop();
-  return { text: words.join(' '), words: words.length, of: all.length };
+  return { line: words, text: words.join(' '), words: words.length, of: all.length };
 }
 
 function paintProof() { counters.proof++;
@@ -2441,7 +2518,7 @@ function paintProof() { counters.proof++;
   // The shoulder of metal either side of the words. It is part of what has to fit, and a
   // glyph with no shoulder is a glyph cut in half at the edge of the strip.
   const shoulder = sizePx * 0.3;
-  const lineW = (words) => geom.widthOf(words.join(' ')) + 2 * shoulder;
+  const lineW = (words) => runWidth(words, { widthOf: geom.widthOf, sizePx }) + 2 * shoulder;
   const ctx = els.proof.getContext('2d');
   const toPaper = () => {
     ctx.fillStyle = PAPER_HEX;
@@ -2463,7 +2540,7 @@ function paintProof() { counters.proof++;
   // print over its own bottom edge rather than give up magnification for it. MIN_MAG is what
   // the word count is chosen against, not a floor on this number: at 26 pt the strip is the
   // shorter constraint and the opening prints at 1.4.
-  const textW = geom.widthOf(opening.text);
+  const textW = runWidth(opening.line, { widthOf: geom.widthOf, sizePx });
   const fieldW = textW + 2 * shoulder, fieldH = sizePx * 1.42;
   const mag = Math.min(MAX_MAG, cssW / fieldW, STRIP_H / fieldH);
 
@@ -2474,7 +2551,13 @@ function paintProof() { counters.proof++;
   const fctx = fc.getContext('2d', { willReadFrequently: true });
   fctx.fillStyle = '#000'; fctx.fillRect(0, 0, w, h);
   fctx.fillStyle = '#fff'; fctx.font = `${sizePx * Q}px ${FACE}`; fctx.textBaseline = 'alphabetic';
-  fctx.fillText(opening.text, shoulder * Q, h - sizePx * 0.42 * Q);
+  // Word by word, at the same positions the sheet is set at: the space is the metal mat,
+  // not the fount's advance, so the proof cannot space its words differently from the
+  // page it is a proof of.
+  const proofLine = { words: opening.line, space: spaceOf(sizePx), stretch: 0, indent: 0 };
+  for (const part of wordPositions(proofLine, { widthOf: geom.widthOf })) {
+    fctx.fillText(part.word, (shoulder + part.x) * Q, h - sizePx * 0.42 * Q);
+  }
   const alphaData = fctx.getImageData(0, 0, w, h).data;
 
   const ink8 = new Uint8Array(w * h);

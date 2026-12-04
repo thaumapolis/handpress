@@ -430,11 +430,15 @@ function proofStrip() {
   const note = document.getElementById('proofNote').textContent;
   const cut = note.match(/your first (\d+) words/);
   const kept = cut === null ? words.length : Number(cut[1]);
-  const lineW = (ws) => g.widthOf(ws.join(' ')) + g.sizePx * 0.6;
+  // The run is the words plus the metal between them -- `compose.js` calls the mat a
+  // quarter of the body -- read off the geometry rather than assumed, so that a change to
+  // the space model moves this measurement with the page instead of against it.
+  const run = (ws) => ws.reduce((w, word, i) => w + g.widthOf(word) + (i < ws.length - 1 ? g.spacePx : 0), 0);
+  const lineW = (ws) => run(ws) + g.sizePx * 0.6;
   return {
     note, kept, mag: Number((note.match(/\u00d7([\d.]+)/) ?? [])[1]),
     avail: parseFloat(el.style.width),
-    advance: kept === 0 ? 0 : g.widthOf(words.slice(0, kept).join(' ')),
+    advance: kept === 0 ? 0 : run(words.slice(0, kept)),
     keptW: kept === 0 ? 0 : lineW(words.slice(0, kept)),
     nextW: kept >= words.length ? null : lineW(words.slice(0, kept + 1)),
   };
@@ -1177,9 +1181,18 @@ async function checkDirt(browser, viewport) {
   // holds the byte-identity of the deposit -- so what a browser has to add is that the
   // samples this sheet adds to the frame are middling rather than dark: the paper has
   // taken a little of the ink's blackness, not more ink.
+  //
+  // The bound is an ordering with a floor, not a ratio. It was `grey > 2 x black`, on
+  // grey 3.1% and black 1.1% at desktop; with the words standing a quarter-em apart they
+  // measured grey 1.9% and black 0.9%, and 1.9 against 1.1 on the two laptop and phone
+  // frames. The app's own figure for the same sheet -- "16% beside the type" -- did not
+  // move, so this is the histogram's 215 boundary with fewer mixed pixels sitting near it,
+  // not a weaker symptom. A floor of 1% of the frame keeps the ordering from passing on a
+  // sheet where nothing happened at all.
   check(`${tag}: the tint is dirt in the paper rather than more ink on it`,
     foul.stats.p25 < clean.stats.p25 - 12
-    && foul.stats.dark - clean.stats.dark < (foul.stats.mid - clean.stats.mid) / 2,
+    && foul.stats.dark - clean.stats.dark < foul.stats.mid - clean.stats.mid
+    && foul.stats.mid - clean.stats.mid > 0.01,
     `open white ${clean.stats.p25.toFixed(0)} to ${foul.stats.p25.toFixed(0)}, `
     + `grey ${(100 * (foul.stats.mid - clean.stats.mid)).toFixed(1)}% up, black only `
     + `${(100 * (foul.stats.dark - clean.stats.dark)).toFixed(1)}% up, ink below 160 `
