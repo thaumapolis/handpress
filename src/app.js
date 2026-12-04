@@ -1104,29 +1104,36 @@ function paintGlass() {
   glass.field = { x: at.src.x, y: at.src.y, side: at.src.side, block: at.block, mag: at.mag,
     cross: at.cross };
   els.bednote.textContent = `${at.mag.toFixed(1)}× · ${at.said}`;
-  keepPlateClear();
+  keepPlateClear(at);
 }
 
 /**
- * Keep the plate out from under the lens.
+ * Keep the plate out from under the lens, or take it away.
  *
- * The chip stands on the wood at the foot of the bed, and a lens called from a ring near
- * that foot hangs over the same wood: measured at 1120 x 840 on a sheet pulled short of ink,
- * the glass the ring asked for lay across the chip, so the one sentence that explains
- * `1 sample = 2x2 px` was the one thing the gesture hid. The chip is the lens's own caption,
- * and a caption has to survive being looked at.
+ * The chip stands on the wood at the foot of the bed, and a lens called from the foot of the
+ * paper hangs over the same wood, so the gesture hides the one sentence that explains it.
+ * Measured at 1280 x 800 with the pointer at the bottom of the leaf: 71 px of clear wood to
+ * the lens's left, 71 to its right, against a chip 188 px wide. What the reader got was
+ * `2.7× · 1 sample =` with the rest under brass. A caption cut in half is worse than no
+ * caption -- it states half a claim, and it looks like the app's arithmetic ran out, which is
+ * exactly what it had.
  *
- * The dodge is sideways and the chip is absolutely positioned, which is the whole reason it
- * is allowed here: it cannot move the paper, and `paintGlass` has already been told not to.
- * It is not always possible, and the arithmetic is worth writing down rather than leaving as
- * a rumour: at 1280 x 800 the middle column gives the bed 385 px of wood inside its padding,
- * the lens is 216 px of that and the chip is 188 px, so on that bed the two cannot both lie
- * at the foot and the lens keeps it. The chip steps aside where the bench is wider -- the
- * window this figure is shot in, 1120 x 840, clears with 8 px to spare -- and stands its
- * ground where it cannot, because a chip that jumped to a place the lens also covers would
- * only arrive somewhere unreadable in a different place.
+ * So the plate has three answers, in order, and each is measured against the box the reader
+ * would actually receive rather than against a width written down here:
+ *
+ * 1. its own sentence, wherever the lens is not;
+ * 2. `saidShort` -- `2.7× · 1×1 px`, the same claim with the words taken out -- which clears a
+ *    157 px band and so rescues a window like 1120 x 840, where the full sentence does not fit;
+ * 3. nothing at all, which is what the plate's own opacity fade is for.
+ *
+ * The dodge is sideways and the chip is absolutely positioned, which is the whole reason it is
+ * allowed here: it cannot move the paper, and `paintGlass` has already been told not to. Where
+ * the stylesheet pins the chip between both edges (`press.barmost .bednote`) its width belongs
+ * to the bed rather than to its sentence, so only the last two answers are available -- show it
+ * at home, or withdraw it. Giving a pinned chip a new `left` would stretch it from there to the
+ * old `right`, which is a wider bug than the one being fixed.
  */
-function keepPlateClear() {
+function keepPlateClear(at) {
   const note = els.bednote;
   const wood = note.offsetParent;
   // `.bednote{left:14px}` is the only rule that puts the chip anywhere, so the wood it
@@ -1135,22 +1142,38 @@ function keepPlateClear() {
   // reports the *used* length, so `right` reads `349px` on a chip that was never given one.
   // The width says it instead -- a chip stretched between both edges already has all the wood.
   const pad = 14;
-  const w = note.offsetWidth;
-  if (w >= wood.clientWidth - 2 * pad) { note.style.left = ''; return; }
+  const gap = 8;
+  // A chip pinned between both edges takes its width from the bed, not from its sentence, so
+  // the two moves that remain are showing it at home and withdrawing it -- shortening it would
+  // change nothing, and giving it a new `left` would stretch it from there to the old `right`.
+  // That is the whole of the narrow layouts, where the lens is over the foot of the bed for
+  // most of the leaf: 844 x 390 measures 33 px of clear wood on either side of it.
+  const pinned = note.offsetWidth >= wood.clientWidth - 2 * pad;
   const bed = wood.getBoundingClientRect();
   const lens = els.glass.getBoundingClientRect();
-  const box = note.getBoundingClientRect();
   // Measured from where the chip stands when it has not been moved, not from where it is:
-  // deciding from the moved box makes the next frame find it clear, puts it back, and the
-  // chip flickers between two places along a boundary nobody asked for.
-  const left = bed.left + pad;
-  const hits = (x) => lens.left < x + w && lens.right > x && lens.top < box.bottom && lens.bottom > box.top;
-  if (!hits(left)) { note.style.left = ''; return; }
-  // Past the lens, and still on the bed. Where the bed has no clear wood on the far side, a
-  // push would put the chip under the lens anyway, and one known place beats a second place
-  // that is covered too.
-  const far = Math.min(Math.max(lens.right + 8, bed.left + pad), bed.right - pad - w);
-  note.style.left = hits(far) ? '' : `${Math.round(far - bed.left)}px`;
+  // deciding from the moved box makes the next frame find it clear, puts it back, and the chip
+  // flickers between two places along a boundary nobody asked for. Its bottom is the
+  // stylesheet's, so the vertical pair does not depend on `left` either.
+  const box = note.getBoundingClientRect();
+  const home = bed.left + pad;
+  const hits = (x, w) => lens.left < x + w && lens.right > x
+    && lens.top < box.bottom && lens.bottom > box.top;
+  // Home, then past the lens on either side, clamped to the wood. Where the bed has no clear
+  // strip the clamped candidate is the home again, so "there is nowhere" and "there is a
+  // place" are answered by the same test rather than by a second branch that can drift.
+  const places = (w) => [home,
+    Math.min(Math.max(lens.right + gap, home), bed.right - pad - w),
+    Math.max(Math.min(lens.left - gap - w, bed.right - pad - w), home)];
+  const spot = () => places(note.offsetWidth).find((x) => !hits(x, note.offsetWidth)) ?? null;
+  // A pinned chip has no side to dodge to, so its home is the only place it can be shown.
+  let x = pinned ? (hits(home, note.offsetWidth) ? null : home) : spot();
+  if (x === null && !pinned) {
+    note.textContent = `${at.mag.toFixed(1)}× · ${at.saidShort}`;
+    x = spot();
+  }
+  note.classList.toggle('gone', x === null);
+  note.style.left = x === null || Math.abs(x - home) < 0.5 ? '' : `${Math.round(x - bed.left)}px`;
 }
 
 function raiseGlass(x, y, type, block = 1) {

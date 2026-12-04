@@ -95,6 +95,11 @@ export function glassAt({ x, y, cssW, cssH, srcW, srcH, diameter = GLASS_DIAMETE
     // sheet rather than a number: the same sentence at both magnifications, with the step the
     // ring took visible in it. The words behind it are in the onboarding and in the ring.
     said: `1 sample = ${block}×${block} px`,
+    // The same claim with the words taken out, for the one place the sentence cannot go: a
+    // lens called from the foot of the paper lies across the wood the plate stands on, and at
+    // 1280 x 800 the clear band beside it is 71 px against a sentence 188 px long. See
+    // `keepPlateClear` in `app.js`, which tries this before it gives the plate up.
+    saidShort: `${block}×${block} px`,
     block,
     // Where the asked-for point lies inside the field, in samples from its top-left. Half the
     // field in the ordinary case; anything else means the ring was held back by the paper's

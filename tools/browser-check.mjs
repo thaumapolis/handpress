@@ -2625,31 +2625,21 @@ async function checkRing(page, viewport) {
     const r = document.getElementById('faultMark').getBoundingClientRect();
     const g = document.getElementById('glass').getBoundingClientRect();
     return { covers: r.left >= g.left - 1 && r.right <= g.right + 1
-      && r.top >= g.top - 1 && r.bottom <= g.bottom + 1 };
+      && r.top >= g.top - 1 && r.bottom <= g.bottom + 1,
+      plateShown: !document.getElementById('bednote').classList.contains('gone') };
   })) };
   check(`${tag}: tapping the ring brings the glass over the ring`,
     over.shown === true && over.covers, JSON.stringify(over));
-  // The caption has to survive the gesture it captions. A ring near the foot of the paper
-  // calls a lens that hangs over the same wood the chip stands on, and until the chip was
-  // given a place to go the sentence `1 sample = 2x2 px` was the one thing tapping the ring
-  // hid. Where the stylesheet makes it a chip (`right: auto`) it must be clear of the lens;
-  // where it is a line pinned across a bed narrower than both, the lens keeps the foot of
-  // the bed and this says so instead of pretending otherwise.
-  const plateBox = await page.evaluate(() => {
-    const el = document.getElementById('bednote');
-    const n = el.getBoundingClientRect();
-    const g = document.getElementById('glass').getBoundingClientRect();
-    const b = el.offsetParent.getBoundingClientRect();
-    return { clear: n.left >= g.right || n.right <= g.left || n.top >= g.bottom || n.bottom <= g.top,
-      // Both could lie at the foot only if the bed's wood inside its own padding is wider
-      // than the two of them plus the air between. This is the physical claim, not a copy of
-      // the app's arithmetic: it says when the chip owes the reader a dodge at all.
-      fits: g.width + n.width + 16 <= el.offsetParent.clientWidth - 2,
-      bed: Math.round(el.offsetParent.clientWidth), note: Math.round(n.width),
-      lens: Math.round(g.width) };
-  });
-  check(`${tag}: the plate is clear of its lens wherever the bed has wood for both`,
-    plateBox.clear || !plateBox.fits, JSON.stringify(plateBox));
+  // The caption has to survive the gesture it captions. A lens called from near the foot of
+  // the paper hangs over the same wood the chip stands on, and the plate used to be graded
+  // against what could fit rather than against what the reader receives: `clear || !fits` is
+  // green when the chip is simply buried, and at 1280 x 800 the foot of the leaf is exactly
+  // that case -- 71 px of clear wood on either side of a 216 px lens, against a chip 188 px
+  // wide -- where the reader was handed `2.7x · 1 sample =` with the rest under brass. So the
+  // claim is now about the screen: a plate that is shown is a plate that is clear, wherever the
+  // pointer put the lens, and the app's answer where it cannot be is to withdraw the plate.
+  // The ring is not enough to find this: its lens sits above the foot, and every viewport's
+  // ring case was clean the whole time the foot was cutting sentences in half.
   // The reason the ring is allowed to step in: a silted counter is a handful of samples,
   // and at one pixel per sample the press's answer stays a handful of screen pixels.
   check(`${tag}: and it steps in to twice the scale, halving the field it looks at`,
@@ -2657,8 +2647,14 @@ async function checkRing(page, viewport) {
       && over.field.block === 2 && swept.field.block === 1
       && over.field.side * over.field.block === swept.field.side * swept.field.block,
     `swept ${JSON.stringify(swept.field)} from a ${GLASS_DIAMETER} px glass, ring ${JSON.stringify(over.field)}`);
+  // What the plate says, when it says it: the full sentence, or -- where the lens has taken
+  // the room the sentence needs -- the same claim with the words out. Both state the block the
+  // field reports; neither quotes the bed's shrink, which is the point of the plate.
+  const block = over.field.block;
   check(`${tag}: the plate owns the step instead of quoting a shrink`,
-    /= 2×2 px$/.test(over.plate) && over.plate.startsWith(`${over.field.mag.toFixed(1)}×`)
+    !over.plateShown
+      || (new RegExp(`(=|·) ${block}×${block} px$`).test(over.plate)
+        && over.plate.startsWith(`${over.field.mag.toFixed(1)}×`))
       && Math.abs(over.field.mag - over.field.block * over.mag) < 1e-9,
     `"${over.plate}" against a bed shrink of ${over.mag.toFixed(2)}`);
   check(`${tag}: the bigger glass repeats samples rather than inventing edges`,
@@ -2707,6 +2703,33 @@ async function checkRing(page, viewport) {
   check(`${tag}: and what the glass holds is the print, not the bench`,
     glassInk.mean > 180 && glassInk.dark > 0.02,
     `mean ${glassInk.mean.toFixed(0)}, dark ${(glassInk.dark * 100).toFixed(1)}% ink`);
+
+  // Then the plate's own contract, which needs the pointer to travel and so cannot run
+  // while the checks above still want the lens on the fault.
+  const foot = [];
+  const leaf = await page.evaluate(() => {
+    const r = document.getElementById('sheet').getBoundingClientRect();
+    return { l: r.left, t: r.top, w: r.width, h: r.height };
+  });
+  for (let i = 1; i <= 9; i++) {
+    await page.mouse.move(leaf.l + leaf.w * (i / 10), leaf.t + leaf.h * 0.985);
+    await page.waitForTimeout(120);
+    foot.push(await page.evaluate(() => {
+      const el = document.getElementById('bednote');
+      const n = el.getBoundingClientRect();
+      const g = document.getElementById('glass');
+      const r = g.getBoundingClientRect();
+      return { raised: g.classList.contains('on'), shown: !el.classList.contains('gone'),
+        clear: n.left >= r.right || n.right <= r.left || n.top >= r.bottom || n.bottom <= r.top };
+    }));
+  }
+  const cut = foot.filter((f) => f.shown && !f.clear);
+  check(`${tag}: no plate is ever shown cut in half by its own lens`,
+    cut.length === 0, `${cut.length} of ${foot.length} cut: ${JSON.stringify(cut[0] ?? null)}`);
+  // Vacuity guard, because a sweep that never raised the glass would pass the claim above by
+  // measuring nothing: the plate only has a contract while the lens is up.
+  check(`${tag}: and the sweep really looked through the glass at every one of them`,
+    foot.every((f) => f.raised), JSON.stringify(foot.map((f) => f.raised)));
 
   // The other fault, in its own words. A starved film drops hairlines, and a ring that
   // complained about closed whites over holes in the strokes would teach the opposite cure.
