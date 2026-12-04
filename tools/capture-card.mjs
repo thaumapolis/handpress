@@ -127,10 +127,12 @@ const POSES = {
   // between the letters, and the film the balls laid on both. The linen tester is over it
   // because that is the only way the reversal can be read in a picture -- at the size the
   // bed shows a chase, reversed type is texture -- and reading it backwards is the whole
-  // reason to look. The empty cell at the upper left reads as a bare bright patch -- mean 132
-  // of 255 against 87 to 106 for the three cells carrying type -- because nothing stands there
-  // to hold a film, and because the shop's lamp is on that corner too. The compositor ran out
-  // of copy at page seven.
+  // reason to look.
+  //
+  // The chase is full: this preset runs to eight pages now, where it used to stop at seven and
+  // leave the upper-left cell bare -- bright because nothing stood there to hold a film. A
+  // figure that had outlived its copy kept saying so, which is what a re-run is for: the tool
+  // prints the stick's note beside the frame so the sentence can be checked against the page.
   forme: { out: 'docs/shot-forme.jpg', width: 1280, height: 800, chip: 'A printer', makeUp: 'quarto', formes: 2, ball: true, lift: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 }, glass: [0.62, 0.3] },
   glass: { dry: true, out: 'docs/shot-glass.jpg', width: 1120, height: 840, recipe: { ink: 0.12, pressure: 0.45, damp: 0.2, size: 14, lead: 3 }, ring: true },
   // The fourth fault, and the one that arrives by itself. The type has printed properly --

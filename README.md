@@ -183,7 +183,7 @@ On a phone, where nothing hovers, the invitation is four words in the docket abo
 
 A printer looks at the inked type before paper goes on it, and that is the one view a print cannot give anybody. **`lift the sheet`** takes the paper off the bed and shows the **forme**: the chase mirror-reversed as it stands under the lamp — iron faces and the low metal the sheet was driven against, the packing beyond it, and the film the balls have just rolled over all of it. It costs no paper and no pull, which is the whole reason it is worth having: the fault you are trying to read is one you pay a sheet for. Tapping the sheet, or pulling an impression, lays the paper back down first, so a print never arrives where iron was a frame ago.
 
-![The forme with the paper lifted: iron and wood where the sheet was, the reversal legible on the plate itself, and the cell that ran out of copy lying bare and bright because nothing stands there to hold a film](docs/shot-forme.jpg)
+![The forme with the paper lifted: iron and wood where the sheet was, the film the balls laid over both, and the reversal that only the linen tester makes legible -- at the bed's own scale the chase is texture](docs/shot-forme.jpg)
 
 ![The same chase with a day of dirt rolled into it, and the cause of the grey sheet above: the iron between the letters is fouled deeper than the faces, and the margins of the page are still bright because nothing low stands out there to be touched](docs/shot-iron.jpg)
 
