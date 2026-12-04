@@ -1104,6 +1104,53 @@ function paintGlass() {
   glass.field = { x: at.src.x, y: at.src.y, side: at.src.side, block: at.block, mag: at.mag,
     cross: at.cross };
   els.bednote.textContent = `${at.mag.toFixed(1)}× · ${at.said}`;
+  keepPlateClear();
+}
+
+/**
+ * Keep the plate out from under the lens.
+ *
+ * The chip stands on the wood at the foot of the bed, and a lens called from a ring near
+ * that foot hangs over the same wood: measured at 1120 x 840 on a sheet pulled short of ink,
+ * the glass the ring asked for lay across the chip, so the one sentence that explains
+ * `1 sample = 2x2 px` was the one thing the gesture hid. The chip is the lens's own caption,
+ * and a caption has to survive being looked at.
+ *
+ * The dodge is sideways and the chip is absolutely positioned, which is the whole reason it
+ * is allowed here: it cannot move the paper, and `paintGlass` has already been told not to.
+ * It is not always possible, and the arithmetic is worth writing down rather than leaving as
+ * a rumour: at 1280 x 800 the middle column gives the bed 385 px of wood inside its padding,
+ * the lens is 216 px of that and the chip is 188 px, so on that bed the two cannot both lie
+ * at the foot and the lens keeps it. The chip steps aside where the bench is wider -- the
+ * window this figure is shot in, 1120 x 840, clears with 8 px to spare -- and stands its
+ * ground where it cannot, because a chip that jumped to a place the lens also covers would
+ * only arrive somewhere unreadable in a different place.
+ */
+function keepPlateClear() {
+  const note = els.bednote;
+  const wood = note.offsetParent;
+  // `.bednote{left:14px}` is the only rule that puts the chip anywhere, so the wood it
+  // stands on is the bed's own padding box less that offset twice. `getComputedStyle` is no
+  // use for asking whether the stylesheet pinned the other edge too: for a positioned box it
+  // reports the *used* length, so `right` reads `349px` on a chip that was never given one.
+  // The width says it instead -- a chip stretched between both edges already has all the wood.
+  const pad = 14;
+  const w = note.offsetWidth;
+  if (w >= wood.clientWidth - 2 * pad) { note.style.left = ''; return; }
+  const bed = wood.getBoundingClientRect();
+  const lens = els.glass.getBoundingClientRect();
+  const box = note.getBoundingClientRect();
+  // Measured from where the chip stands when it has not been moved, not from where it is:
+  // deciding from the moved box makes the next frame find it clear, puts it back, and the
+  // chip flickers between two places along a boundary nobody asked for.
+  const left = bed.left + pad;
+  const hits = (x) => lens.left < x + w && lens.right > x && lens.top < box.bottom && lens.bottom > box.top;
+  if (!hits(left)) { note.style.left = ''; return; }
+  // Past the lens, and still on the bed. Where the bed has no clear wood on the far side, a
+  // push would put the chip under the lens anyway, and one known place beats a second place
+  // that is covered too.
+  const far = Math.min(Math.max(lens.right + 8, bed.left + pad), bed.right - pad - w);
+  note.style.left = hits(far) ? '' : `${Math.round(far - bed.left)}px`;
 }
 
 function raiseGlass(x, y, type, block = 1) {
@@ -1130,6 +1177,7 @@ function setGlassDown() {
   glass.field = null;
   els.glass.classList.remove('on');
   els.bednote.classList.add('gone');
+  els.bednote.style.left = '';
   if (glass.quiet) {
     glass.quiet = false;
     paintSlip();

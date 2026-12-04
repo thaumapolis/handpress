@@ -10,7 +10,7 @@
  *   node tools/capture-card.mjs copy       # docs/shot-copy.jpg -- the copy, read across a gathering
  *   node tools/capture-card.mjs wants      # docs/shot-wants.jpg -- a folio nobody has pulled
    node tools/capture-card.mjs spread     # docs/spread.jpg -- the folded sheet opened as a book
-  node tools/capture-card.mjs glass      # docs/shot-glass.jpg -- the linen tester over a short sheet
+  node tools/capture-card.mjs glass      # docs/shot-glass.jpg -- the glass the press's own ring asked for
   node tools/capture-card.mjs forme      # docs/shot-forme.jpg -- the chase with the paper lifted
   node tools/capture-card.mjs tint       # docs/shot-tint.jpg -- a fouled form's tint on the paper
   node tools/capture-card.mjs iron       # docs/shot-iron.jpg -- the same form, lifted and filthy
@@ -117,6 +117,12 @@ const POSES = {
   // paper against the paper, so it is the figure that belongs in the README. 840 px rather than
   // 780 because the shorter frame ran the crop through the middle of the film row at the foot of
   // the ink panel, and a figure that cuts a control in half publishes half a control.
+  //
+  // The glass is raised by tapping the ring, not by aiming at the middle of the leaf, for two
+  // reasons. The caption under this figure ends `see the ring`, and a figure whose lens is
+  // nowhere near the ring is a figure whose caption is a suggestion; and the ring is the only
+  // door to the stepped glass, so this is the one picture that can show a reader what tapping
+  // it does -- the plate inside the frame says `1 sample = 2x2 px`, which is the claim.
   // The same quarto as `sheet`, with the paper off the bed: the forme itself, the iron
   // between the letters, and the film the balls laid on both. The linen tester is over it
   // because that is the only way the reversal can be read in a picture -- at the size the
@@ -126,7 +132,7 @@ const POSES = {
   // to hold a film, and because the shop's lamp is on that corner too. The compositor ran out
   // of copy at page seven.
   forme: { out: 'docs/shot-forme.jpg', width: 1280, height: 800, chip: 'A printer', makeUp: 'quarto', formes: 2, ball: true, lift: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 }, glass: [0.62, 0.3] },
-  glass: { dry: true, out: 'docs/shot-glass.jpg', width: 1120, height: 840, recipe: { ink: 0.12, pressure: 0.45, damp: 0.2, size: 14, lead: 3 }, glass: [0.52, 0.3] },
+  glass: { dry: true, out: 'docs/shot-glass.jpg', width: 1120, height: 840, recipe: { ink: 0.12, pressure: 0.45, damp: 0.2, size: 14, lead: 3 }, ring: true },
   // The fourth fault, and the one that arrives by itself. The type has printed properly --
   // 100% landed, black -- and it is the paper all round it that has greyed, because the
   // balls roll film onto the shoulders of the sorts and the leads as readily as onto the
@@ -463,6 +469,23 @@ if (pose.plate !== undefined) {
   }, pose.plate);
   await page.waitForTimeout(120);
 }
+if (pose.ring) {
+  // Tap the ring the press drew, which is the gesture the caption invites. Posed by
+  // clicking the app's own mark rather than by aiming at a fraction of the leaf: where the
+  // fault is worst is the press's answer, and a figure that guessed it would be a figure
+  // about wherever somebody guessed. The click is also the only way this tool can reach
+  // the stepped glass, because the step belongs to the ring and to nothing else.
+  const where = await page.evaluate(() => {
+    const ring = document.getElementById('faultMark');
+    if (ring.hidden) return null;
+    const b = ring.getBoundingClientRect();
+    ring.click();
+    return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width) };
+  });
+  if (where === null) throw new Error('the pose asks for the ring, and the sheet has none');
+  await page.waitForTimeout(150);
+  console.log(`  the ring at ${where.x},${where.y} (${where.w} px), tapped`);
+}
 if (pose.glass) {
   // A pointer instrument has to be posed with a pointer. Synthetic events rather than
   // `page.mouse`, for the reason given in `tools/browser-check.mjs`: the figure is about
@@ -569,6 +592,6 @@ if (problems.length > 0) throw new Error(`the page did not run clean: ${problems
 
 console.log(`wrote ${pose.out} ${pose.width}x${pose.height} on ${engineName}: ${saidLine}`);
 if (rackWords !== null) console.log(`  the rack says: ${rackWords.join(', ')}`);
-if (pose.glass !== undefined) console.log(`  the plate says: ${saidPlate}`);
+if (pose.glass !== undefined || pose.ring) console.log(`  the plate says: ${saidPlate}`);
 if (pose.makeUp !== undefined) console.log(`  the stick says: ${saidChase}`);
 if (pose.account !== undefined) console.log(`  the paper says: ${saidPaper}`);
