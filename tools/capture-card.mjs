@@ -184,6 +184,13 @@ const POSES = {
       { q: { size: 12, ink: 0.55, pressure: 0.5, damp: 0.1 }, s: { charge: 0.55, wet: 0.1, wear: 0 } },
     ],
     expect: ['clean', 'short ink', 'pale', 'foul', 'set-off'],
+    // Forty seconds after the last pull, not two: see the settle note on `pose.day`. The ten
+    // pulls span about ten seconds, so this is the window where the sheet pulled first is dry
+    // (fifty seconds old) and the one pulled last is not (forty): the figure then shows the
+    // rack's own clock, oldest pale and newest still dark, which is what the blue dot in the
+    // key and a card's own water are both there to say. The claim that survives a slow runner
+    // is the ends, not how many cards fall on each side -- so the caption says only that.
+    settle: 40000,
   },
 };
 
@@ -407,7 +414,12 @@ if (pose.day !== undefined) {
     await page.waitForFunction(() => !window.handpress.busy());
     await page.waitForTimeout(300);
   }
-  await page.waitForTimeout(2600);
+  // Thumbnails are drawn across frames after a pull, so some settle is owed either way. The
+  // rack pays a longer one: its sheets hold water for `DRY_MS` each, and shot immediately the
+  // whole shelf is wet, which is the one thing the panel is not supposed to say. Wait past
+  // `settle` and the rack shows its own clock -- the newest sheet still dark with it, the
+  // oldest pale -- and the figure's gradient is the day's order made visible.
+  await page.waitForTimeout(pose.settle ?? 2600);
 }
 if (pose.bare) {
   // The stick is what you set up once and then stop looking at, and its column is the
@@ -580,9 +592,15 @@ if (pose.focus !== undefined) {
 // A caption can launder a defect, so the figure's own claim is checked against the rack:
 // the words named here have to be printed on cards inside the frame.
 const rackWords = pose.expect === undefined ? null
-  : await page.evaluate(() => [...document.querySelectorAll('#shelves .card .tag')].map((t) => t.textContent));
+  : await page.evaluate(() => [...document.querySelectorAll('#shelves .card')].map((c) => ({
+      word: c.querySelector('.tag').textContent,
+      tone: c.querySelector('.tag').className.slice(4),
+      figure: c.querySelector('.no').textContent.replace(/\s+/g, ' ').trim(),
+      ringed: c.getAttribute('aria-current') === 'true',
+      wet: c.classList.contains('wet'),
+    })));
 if (rackWords !== null) {
-  const missing = pose.expect.filter((w) => !rackWords.includes(w));
+  const missing = pose.expect.filter((w) => !rackWords.some((c) => c.word === w));
   if (missing.length > 0) {
     await browser.close();
     throw new Error(`${pose.out}: the rack holds ${rackWords.join(', ')} -- no card says ${missing.join(' or ')}`);
@@ -593,7 +611,13 @@ await browser.close();
 if (problems.length > 0) throw new Error(`the page did not run clean: ${problems.join(' | ')}`);
 
 console.log(`wrote ${pose.out} ${pose.width}x${pose.height} on ${engineName}: ${saidLine}`);
-if (rackWords !== null) console.log(`  the rack says: ${rackWords.join(', ')}`);
+// Written out in full -- word, tone, figure, whether the card is ringed and whether it still
+// holds water -- because this figure's caption is written from the run that made it, and a
+// caption copied from the last one quotes numbers that have since moved.
+if (rackWords !== null) {
+  console.log(`  the rack says: ${rackWords.map((c) => `${c.word}${c.ringed ? ' (ringed)' : ''}`
+    + `${c.wet ? ' (wet)' : ''} ${c.figure} [${c.tone}]`).join(' | ')}`);
+}
 if (pose.glass !== undefined || pose.ring) console.log(`  the plate says: ${saidPlate}`);
 if (pose.makeUp !== undefined) console.log(`  the stick says: ${saidChase}`);
 if (pose.account !== undefined) console.log(`  the paper says: ${saidPaper}`);
