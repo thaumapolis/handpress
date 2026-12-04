@@ -15,6 +15,7 @@
   node tools/capture-card.mjs tint       # docs/shot-tint.jpg -- a fouled form's tint on the paper
   node tools/capture-card.mjs iron       # docs/shot-iron.jpg -- the same form, lifted and filthy
   node tools/capture-card.mjs day        # docs/shot-day.jpg -- the shop's account of the day, printed
+  node tools/capture-card.mjs rack       # docs/shot-rack.jpg -- the drying rack, one verdict per card
  *
  * Every state goes in through the app's own hook, in the same numbers the browser check
  * uses, so a picture is a fact about the code and not about when somebody pressed a
@@ -147,6 +148,35 @@ const POSES = {
   // mirrored ghost over the lower two thirds of the page.
   day: { out: 'docs/shot-day.jpg', width: 900, height: 1280, account: 3, settle: 45000, chip: 'This day', solo: true, recipe: { ink: 0.6, pressure: 0.55, damp: 0.2 } },
   quires: { out: 'docs/shot-quires.jpg', width: 1280, height: 800, chip: 'A printer', copy: 2, makeUp: 'quarto', formes: 2, step: 1, again: 1, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
+  // The rack, with a day on it. Every card here is a different verdict, and the word plus
+  // the figure underneath it is the thing the panel exists to say, so this is the one figure
+  // whose subject is the grade rather than the ink. The pulls are in the order the press
+  // pulled them, which is the reverse of the order they hang.
+  //
+  // They are not arbitrary: each sheet is posed against the sheet that will be under it,
+  // because a ghost comes off the wet one below and a sheet that has *taken* a ghost lays one
+  // too -- left alone, the whole rack turns into set-off. So the pale, short and foul sheets
+  // sit above gently set paper and the set-off sheet above the fouled one, and the amber card
+  // waits at the end of a chain: a nearly dry spacer to break the cascade, then a 0.40 / 0.25
+  // pull light enough to give back only 0.094 of black on its white (peak 0.103, so visible
+  // under the lens and under the send-back line), then the sheet that catches it. That chain
+  // is the only way the third tone of the docket can be photographed at all.
+  rack: {
+    out: 'docs/shot-rack.jpg', width: 1280, height: 800, focus: 'section.rack',
+    recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 },
+    // Oldest first -- the rack hangs them the other way round. See the chain above.
+    day: [
+      { q: { makeUp: 'leaf', size: 8, ink: 0.28, pressure: 0, damp: 0.1 }, s: { charge: 0.28, wet: 0.1, wear: 0 } },
+      { q: { size: 12, ink: 0.12, pressure: 0.45, damp: 0.2 }, s: { charge: 0.12, wet: 0.2, wear: 0 } },
+      { q: { size: 12, ink: 0.95, pressure: 0.9, damp: 0.9 }, s: { charge: 0.95, wet: 0.9, wear: 0 } },
+      { q: { size: 12, ink: 0.9, pressure: 0.8, damp: 0.85 }, s: { charge: 0.9, wet: 0.85, wear: 0 } },
+      { q: { size: 12, ink: 0.55, pressure: 0.5, damp: 0.1 }, s: { charge: 0.55, wet: 0.1, wear: 0 } },
+      { q: { size: 12, ink: 0.15, pressure: 0.4, damp: 0 }, s: { charge: 0.15, wet: 0, wear: 0 } },
+      { q: { size: 12, ink: 0.4, pressure: 0.5, damp: 0.25 }, s: { charge: 0.4, wet: 0.25, wear: 0 } },
+      { q: { size: 12, ink: 0.55, pressure: 0.5, damp: 0.1 }, s: { charge: 0.55, wet: 0.1, wear: 0 } },
+    ],
+    expect: ['clean', 'short ink', 'pale', 'foul', 'set-off'],
+  },
 };
 
 /*
@@ -356,6 +386,21 @@ if (pose.solo) {
   });
   await page.waitForTimeout(250);
 }
+// A day on the rack: each stop sets the press and the shop, then pulls, so the figure's
+// cards are prints the app made rather than pictures of grades. The thumbnails are drawn
+// across frames after the pull, hence the settle at the end.
+if (pose.day !== undefined) {
+  for (const stop of pose.day) {
+    await page.evaluate((v) => {
+      window.handpress.set(v.q);
+      window.handpress.setShop(v.s);
+    }, stop);
+    await page.evaluate(() => window.handpress.pull());
+    await page.waitForFunction(() => !window.handpress.busy());
+    await page.waitForTimeout(300);
+  }
+  await page.waitForTimeout(2600);
+}
 if (pose.bare) {
   // The stick is what you set up once and then stop looking at, and its column is the
   // dense small text in the frame: a text area of reflowing type and a galley of the same
@@ -463,11 +508,48 @@ if (overhang > 0) {
   });
   await page.waitForTimeout(200);
 }
-await page.screenshot({ path: out, type: 'jpeg', quality: FIGURE_Q });
+// A figure of a panel rather than of the press. The rack lives at the foot of the page, so
+// the frame is taken after a scroll -- the window stays the size a visitor's window is, which
+// matters because the leaf is sized by it, and shrinking it to the panel's height would
+// photograph a different app. The clip is in viewport coordinates, taken after the scroll.
+let focusBox = null;
+if (pose.focus !== undefined) {
+  focusBox = await page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    el.scrollIntoView({ block: 'start' });
+    const r = el.getBoundingClientRect();
+    return {
+      x: Math.max(0, r.x - 14), y: Math.max(0, r.y - 14),
+      width: Math.min(r.width + 28, window.innerWidth), height: r.height + 28,
+    };
+  }, pose.focus);
+  await page.waitForTimeout(200);
+  // The same guard the bed line has, pointed at the thing this figure is made of: a card
+  // whose caption is cut in half publishes half a verdict.
+  const cut = await page.evaluate((box) => [...document.querySelectorAll('#shelves .card .meta, .legend')]
+    .map((el) => Math.round(el.getBoundingClientRect().bottom - (box.y + box.height))).filter((n) => n > 0), focusBox);
+  if (cut.length > 0) {
+    await browser.close();
+    throw new Error(`${pose.out}: ${cut.length} captions hang below the frame, worst by ${Math.max(...cut)} px`);
+  }
+}
+// A caption can launder a defect, so the figure's own claim is checked against the rack:
+// the words named here have to be printed on cards inside the frame.
+const rackWords = pose.expect === undefined ? null
+  : await page.evaluate(() => [...document.querySelectorAll('#shelves .card .tag')].map((t) => t.textContent));
+if (rackWords !== null) {
+  const missing = pose.expect.filter((w) => !rackWords.includes(w));
+  if (missing.length > 0) {
+    await browser.close();
+    throw new Error(`${pose.out}: the rack holds ${rackWords.join(', ')} -- no card says ${missing.join(' or ')}`);
+  }
+}
+await page.screenshot({ path: out, type: 'jpeg', quality: FIGURE_Q, ...(focusBox === null ? {} : { clip: focusBox }) });
 await browser.close();
 if (problems.length > 0) throw new Error(`the page did not run clean: ${problems.join(' | ')}`);
 
 console.log(`wrote ${pose.out} ${pose.width}x${pose.height} on ${engineName}: ${saidLine}`);
+if (rackWords !== null) console.log(`  the rack says: ${rackWords.join(', ')}`);
 if (pose.glass !== undefined) console.log(`  the plate says: ${saidPlate}`);
 if (pose.makeUp !== undefined) console.log(`  the stick says: ${saidChase}`);
 if (pose.account !== undefined) console.log(`  the paper says: ${saidPaper}`);
