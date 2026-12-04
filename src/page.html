@@ -444,8 +444,12 @@ canvas.sheet{background:var(--paper);border-radius:2px;
  * place on the page where paper went back to being bright. Read on the lens's own scale:
  * the lamp is still where it was, so the gloss is on the upper-left of the disc.
  *
- * On `::after` rather than `::before`, for the reason the rim above it learned the hard way:
- * a pseudo-element that comes before a canvas in the box order is painted under the bitmap. */
+ * On `::after`, which is the box that already carries the rim. Box order is not the reason
+ * and was written down as the reason once: an absolutely positioned pseudo-element paints
+ * above a static canvas either way, `observed` 2026-12-04 -- an absolute `::before` laid over
+ * a blue 120x120 bitmap turns its centre red. The rim's earlier failure was a different
+ * mechanism, an inset `box-shadow`, which belongs to the background layer and really does
+ * get covered by the bitmap. */
 .sheetwrap.wet .glass::after{
   background:
     linear-gradient(112deg, rgba(255,255,255,.20) 0%, rgba(255,255,255,.05) 28%,
