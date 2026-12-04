@@ -49,7 +49,7 @@ const browser = await engine.launch({
 });
 
 const VIEWPORTS = [
-  { name: 'desktop', width: 1280, height: 800, goldens: ['firstlook', 'printed', 'foul', 'copy'], spread: true },
+  { name: 'desktop', width: 1280, height: 800, goldens: ['firstlook', 'printed', 'foul', 'copy', 'glass'], spread: true },
   /*
    * The narrow desktop, which neither end of this list could see.
 
@@ -60,7 +60,7 @@ const VIEWPORTS = [
    * changed here is the layout rather than the ink.
    */
   { name: 'narrow-desktop', width: 1024, height: 768, goldens: ['firstlook', 'copy'], spread: true },
-  { name: 'phone-portrait', width: 390, height: 844, isMobile: true, goldens: ['firstlook', 'printed', 'foul', 'copy'], spread: false },
+  { name: 'phone-portrait', width: 390, height: 844, isMobile: true, goldens: ['firstlook', 'printed', 'foul', 'copy', 'glass'], spread: false },
   { name: 'phone-landscape', width: 844, height: 390, isMobile: true, goldens: ['firstlook'], spread: false },
 ];
 
@@ -69,10 +69,32 @@ const VIEWPORTS = [
  *
  * Each is the exact recipe the sliders take, so a golden can be re-made from the
  * numbers in this file and nothing else. `pull` says whether the frame is an
- * impression or only the bed waiting for one.
+ * impression or only the bed waiting for one, and `after` -- the last thing before the
+ * shutter, because a pointer has to be put down *over* the sheet it is reading -- is for
+ * the states that only exist while a pointer is held there.
  */
 const STATES = {
   firstlook: { pull: false },
+  /*
+   * The glass standing on the printed sheet. Every other frame shows the leaf from far
+   * enough off for a hairline to have no pixel of its own, so this is the one frame that
+   * can see the lens itself -- its rim, its shadow on the paper, and the samples at one
+   * screen pixel to a print sample. The rim has been invisible once (a canvas paints its
+   * bitmap over its own inset shadow, `src/page.html`), and a state nobody frames is a
+   * state nobody notices breaking.
+   */
+  glass: {
+    pull: true,
+    recipe: { ink: 0.55, pressure: 0.5, damp: 0.35 },
+    after: async (page) => {
+      const box = await page.locator('canvas.sheet').boundingBox();
+      // Two moves, because the glass comes up on a sweep and not on an arrival: a single
+      // warp there would test a code path no reader takes.
+      await page.mouse.move(box.x + box.width * 0.46, box.y + box.height * 0.32);
+      await page.mouse.move(box.x + box.width * 0.52, box.y + box.height * 0.36, { steps: 6 });
+      await page.waitForTimeout(400);
+    },
+  },
   printed: { pull: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35 } },
   foul: { pull: true, recipe: { ink: 0.95, pressure: 0.9, damp: 0.9 } },
   // A leaf of the copy, read in the second gathering of a two-sheet work. The other
@@ -3210,6 +3232,7 @@ async function captureGolden(page, viewport, name) {
     await page.evaluate(() => window.handpress.pull());
     await page.waitForTimeout(650);
   }
+  if (state.after) await state.after(page);
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForTimeout(150);
   const file = `${viewport.name}-${name}.png`;

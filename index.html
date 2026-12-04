@@ -401,12 +401,20 @@ canvas.sheet{background:var(--paper);border-radius:2px;
   transition:opacity 110ms linear}
 .glass.on{opacity:1}
 .glass canvas{display:block;border-radius:50%;
-  /* Iron rim, brass wire, a lens set a little below both, and a shadow on the paper. The
-   * first of these is dark on purpose: a rim that is lighter than the paper it sits on is
-   * invisible on the sheet, which is where the glass spends its life. */
+  /* Only what falls *outside* the lens. The rim used to live here too, and did nothing:
+   * an inset shadow belongs to the background layer, and a canvas paints its bitmap over
+   * its own background, so the iron ring and the brass wire this asked for were drawn and
+   * then covered. Observed on the published page 2026-12-04 -- the samples just inside the
+   * disc's edge were paper, and the only cue that a lens was on the sheet was the type
+   * suddenly being bigger, which reads as a fault in the print rather than a tool over it. */
+  box-shadow:0 1px 0 rgba(255,240,214,.14),0 16px 28px -13px rgba(0,0,0,.78)}
+/* Iron rim, brass wire, a lens set a little below both. On the wrapper rather than on the
+ * canvas, for the reason above, and the wrapper is the same box: it shrink-wraps the canvas
+ * and nothing else. Dark first and brass second because a rim lighter than the paper it
+ * stands on is invisible on the sheet, which is where the glass spends its life. */
+.glass::after{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;
   box-shadow:inset 0 0 0 3px rgba(16,11,7,.92),inset 0 0 0 5px rgba(226,171,82,.5),
-    inset 0 7px 15px -9px rgba(0,0,0,.5),0 1px 0 rgba(255,240,214,.14),
-    0 16px 28px -13px rgba(0,0,0,.78)}
+    inset 0 7px 15px -9px rgba(0,0,0,.5)}
 /* The plate at the foot of the bed is the glass's readout and nothing else: it comes down
  * with the glass, because a sentence laid on the printed leaf is a sentence laid across the
  * work. Measured before this moved, on the arrival sheet: the chip lay over the last two lines
