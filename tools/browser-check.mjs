@@ -491,7 +491,12 @@ function layout() {
     const el = document.querySelector(sel);
     if (!el) return null;
     const r = el.getBoundingClientRect();
-    return { id: el.id || sel, x0: r.left, y0: r.top + scrollY, x1: r.right, y1: r.bottom + scrollY, w: r.width, h: r.height };
+    // `key` is the question that was asked; `id` is what the element happens to be
+    // called. They used to be the same field, and they are not: giving the three panels
+    // an id -- so the lede could link to them -- silently re-addressed every lookup that
+    // matched on `.stick`, and the phone checks died on an undefined panel. Measure by
+    // the selector, and an element can be renamed without moving a check.
+    return { key: sel, id: el.id || sel, x0: r.left, y0: r.top + scrollY, x1: r.right, y1: r.bottom + scrollY, w: r.width, h: r.height };
   };
   return {
     panels: ['.press', '.stick', '.ink'].map(boxOf),
@@ -916,8 +921,8 @@ async function checkFrame(page, viewport) {
   }
   // The claim the reorder buys: on a phone the ink comes straight after the press.
   if (viewport.width < 1000) {
-    const inkPanel = l.panels.find((p) => p.id === '.ink');
-    const stick = l.panels.find((p) => p.id === '.stick');
+    const inkPanel = l.panels.find((p) => p.key === '.ink');
+    const stick = l.panels.find((p) => p.key === '.stick');
     check(`${tag}: the ink is within reach of the sheet`, inkPanel.y0 < stick.y0,
       `ink at ${Math.round(inkPanel.y0)}, stick at ${Math.round(stick.y0)}`);
   }
@@ -3105,7 +3110,7 @@ async function checkCockpit(page, viewport) {
   check(`${tag}: the lever beside the sheet is the layout the stylesheet offered`,
     lever.aside === (lever.allowed && lever.tall && !lever.madeUp),
     `beside=${lever.aside} stylesheet=${lever.allowed} tall=${lever.tall} madeUp=${lever.madeUp}`);
-  const ink = l.panels.find((p) => p.id === '.ink');
+  const ink = l.panels.find((p) => p.key === '.ink');
   check(`${tag}: the bench sits beside the sheet, not under it`, ink.y0 < l.sheet.y1,
     `ink top ${Math.round(ink.y0)}, paper bottom ${Math.round(l.sheet.y1)}`);
   // What has to be on the screen is the state of the press: it is the thing that
