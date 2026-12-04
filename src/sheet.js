@@ -390,7 +390,10 @@ function chaseCell(w, h, one, at) {
   // not see anything on the iron to account for it. `met` is the print's band, so the two
   // views of one cause agree, and it also says what the surface *is* -- metal the paper
   // pressed against, rather than packing -- which the ball's reach got wrong between the
-  // words of every line, since a word space is three millimetres of spaceband.
+  // words of every line. A word space is the shop's quarter-em mat, three points or
+  // 1.13 mm on the copy's 12-point body, so its middle stands 0.57 mm off the next
+  // face: outside the ball's half millimetre of film, inside the three the pressed
+  // sheet meets. Keyed on the film, the metal between two words was packing wood.
   const meetPx = SOIL.BAND_MM * PX_PER_MM * s;
   // `dirtness` says how black the low metal stands, from the ball's glancing third on a
   // wiped form up to as black as the faces on a fouled one. Split here because the two
