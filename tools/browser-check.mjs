@@ -926,6 +926,73 @@ async function checkFrame(page, viewport) {
     check(`${tag}: the ink is within reach of the sheet`, inkPanel.y0 < stick.y0,
       `ink at ${Math.round(inkPanel.y0)}, stick at ${Math.round(stick.y0)}`);
   }
+
+  /*
+   * The lede promises three stations, and the grid can put only two of them on the first
+   * screen: at 1024 x 768 the stick panel begins 312 px below the fold, and at 1150 x 800
+   * 249 px. A promise with no address is the failure being watched here -- the sentence
+   * over the bench says "Set the type" as if it were standing on it -- so the sentence is
+   * asked to be an index instead: one link per station, and each link asked to deliver the
+   * panel it names, which is what a visitor believes when they tap it.
+   *
+   * The count comes before the behaviour for the reason this file has learned it six times:
+   * a selector that silently matches nothing turns a removed feature into a passing test.
+   */
+  /*
+   * Whether the index is shown decides what is promised, so it is asked first and asked
+   * of the computed style. Reading the DOM instead -- the first version -- reported three
+   * links on a window too short for the lede, because `querySelectorAll` answers for a
+   * subtree `display:none` hides, and each hidden anchor's own box is a zero at the top of
+   * the page. The count passed, and the click that followed timed out on an element no
+   * visitor can see. A list of things that exist is not a list of things on screen.
+   */
+  const index = await page.evaluate(() => {
+    const lede = document.querySelector('.lede');
+    if (lede === null) return { shown: false, links: [] };
+    const shown = getComputedStyle(lede).display !== 'none';
+    const links = shown ? [...lede.querySelectorAll('a')].map((a) => {
+      const own = a.getBoundingClientRect();
+      const panel = a.hash === '' ? null : document.querySelector(a.hash);
+      const r = panel === null ? null : panel.getBoundingClientRect();
+      return {
+        text: a.textContent,
+        href: a.getAttribute('href'),
+        // A link with no box is not on the page, whatever the DOM says.
+        painted: own.width > 0 && own.height > 0,
+        // Absolute, like every other box in `layout`, so `fold` is the same line.
+        panelY0: r === null ? null : Math.round(r.top + scrollY),
+      };
+    }) : [];
+    return { shown, links };
+  });
+  if (!index.shown) {
+    // A window under 520 px tall hides the sentence to keep the paper, so it never makes
+    // the promise this check holds. Say which case this is rather than let an empty list
+    // look like a pass: at 844 x 390 the stick is 777 px down with nothing to jump with.
+    check(`${tag}: the lede indexes its stations`, true,
+      'no lede in this window, so no promise to keep -- the stations are scroll-only');
+  } else {
+    check(`${tag}: the lede names where all three stations are`,
+      index.links.length === 3 && index.links.every((l) => l.painted && l.panelY0 !== null),
+      index.links.map((l) => `"${l.text}" -> ${l.href}`).join('  ') || 'the lede links to nothing');
+    for (const station of index.links) {
+      // On the first screen already, so the promise is kept without a journey.
+      if (station.panelY0 === null || station.panelY0 <= fold) continue;
+      await page.click(`.lede a[href="${station.href}"]`);
+      // Viewport-relative from here: the jump moves the page, so the document coordinate
+      // that named the off-screen distance is the one number that cannot show the arrival.
+      const landed = await page.evaluate((sel) => Math.round(
+        document.querySelector(sel).getBoundingClientRect().top), station.href);
+      // The panel's own heading in view, not merely some pixel of a box 1,010 px tall:
+      // landing flush with the bottom edge would put the top border on screen and the name
+      // under it, which is the failure the `scroll-margin-top` is there to prevent.
+      check(`${tag}: "${station.text}" reaches the station that is off the first screen`,
+        landed >= 0 && landed <= viewport.height - 24,
+        `panel top ${landed} px below the top of a ${viewport.height} px window`);
+    }
+  }
+  // Every check after this one reads the page from the top, as arrival left it.
+  await page.evaluate(() => window.scrollTo(0, 0));
 }
 
 /**

@@ -61,6 +61,37 @@ h1{font:600 26px/1.1 var(--book);letter-spacing:.10em;text-transform:uppercase;m
 h1 em{font-style:normal;color:var(--brass)}
 .lede{margin:0;color:var(--muted);flex:1 1 34ch;min-width:26ch;font-size:14.5px}
 .lede b{color:var(--cream);font-weight:600}
+/*
+ * The three verbs are the three stations, and on a 1024 x 768 window only two of them
+ * stand on the first screen: the grid gives the press the window and the ink its 340 px
+ * beside it, and the stick -- set up once and then left alone -- goes under both, which
+ * is the trade documented on that grid. What the trade did not settle is whether a
+ * visitor can tell that the first verb in the sentence has a home at all. Measured at
+ * 1024 x 768 and 1150 x 800, the stick panel begins 312 px and 249 px below the fold, so
+ * the sentence is now also the index to it: each verb jumps to its own panel.
+ *
+ * One mechanism, not a second control. The panel keeps the only copy of every dial and
+ * every preset; the link moves the viewport and nothing else, so there is no state to
+ * keep in step, and a plain anchor works for a keyboard, a stylus and a screen reader on
+ * the same terms as a mouse.
+ *
+ * The underline is the dim brass that already marks the chosen chip, the pressed verb and
+ * the filled gauge, brightening to lit brass under the pointer. It is a mark the shop has
+ * always used for a thing that answers, rather than the browser default: the first try put
+ * `--hair` there, and in a screenshot the three verbs looked like emphasis that had lost
+ * its sentence.
+ */
+/* The padding buys a thumb something to hit -- measured 16 px tall at 390 px wide, which
+ * is a target you aim at rather than touch -- and the equal negative margin hands the
+ * height straight back, so the sentence does not move. Vertical only: the verbs are
+ * separated by a comma and a space, and padding between them would make "the," ambiguous.
+ */
+.lede a{color:var(--cream);font-weight:600;text-decoration:underline;text-decoration-color:#8a6a2c;
+  text-underline-offset:3px;text-decoration-thickness:1.5px;padding:8px 0;margin:-8px 0}
+.lede a:hover{text-decoration-color:var(--brass)}
+.lede a:focus-visible{outline:2px solid var(--brass);outline-offset:2px;border-radius:3px}
+/* So that a jump lands with the panel's own name in view rather than tucked under the edge. */
+main>.panel{scroll-margin-top:12px}
 
 .how{display:grid;gap:8px}
 /* The nine moves had a region name for a screen reader and nothing for an eye: the list
@@ -1014,12 +1045,12 @@ footer a{color:var(--brass)}
 
 <header>
   <h1>Hand<em>press</em></h1>
-  <p class="lede">Metal type, an ink ball, a damp sheet, a platen. <b>Set the type, judge the ink, pull.</b> The print is computed, not painted: too little ink breaks the hairlines, too much fills up the counters.</p>
+  <p class="lede">Metal type, an ink ball, a damp sheet, a platen. <a href="#station-stick">Set the type</a>, <a href="#station-ink">judge the ink</a>, <a href="#station-press">pull</a>. The print is computed, not painted: too little ink breaks the hairlines, too much fills up the counters.</p>
 </header>
 
 
 <main>
-  <section class="panel press">
+  <section class="panel press" id="station-press">
     <div class="pressbar">
       <div class="pager">
         <button id="prevPage" type="button" aria-label="Previous page">&#8249;</button>
@@ -1108,7 +1139,7 @@ footer a{color:var(--brass)}
     </div>
   </section>
 
-  <section class="panel stick">
+  <section class="panel stick" id="station-stick">
     <h2>The stick</h2>
     <div class="ctl">
       <div class="lab"><span>Made up as</span><output id="oMakeUp">a leaf</output></div>
@@ -1144,7 +1175,7 @@ footer a{color:var(--brass)}
     <p class="stat" id="setStat"></p>
   </section>
 
-  <section class="panel ink">
+  <section class="panel ink" id="station-ink">
     <h2>Ink &amp; paper</h2>
     <p class="why">A leather ball charged with lamp black, a platen that comes down once per sheet, and paper wetted so it will take the film.</p>
     <div class="ctl">
