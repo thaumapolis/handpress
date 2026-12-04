@@ -220,22 +220,7 @@ async function openPage(browser, viewport) {
   // press to stand down is also the only way to keep a baseline out of the plate's travel:
   // a fixed pause would be too long on a laptop and a race on a runner.
   await page.waitForFunction(() => window.handpress !== undefined && !window.handpress.busy());
-  // The wet sheen fades over its own second and a half, and the press raises it as it
-  // paints the arrival proof -- so a baseline taken at a fixed pause after `busy()` can
-  // land anywhere inside that fade. `observed` 2026-12-04: CI caught `desktop-firstlook`
-  // at 1.45% of pixels while the same commit painted a settled frame locally, the whole
-  // difference on ink pixels, because a white wash over paper moves a bright pixel by two
-  // of luma and a dark one by thirty. The fade is worth keeping -- the moment it leaves is
-  // the teaching -- so what moves is the capture: wait for it to reach the end the page's
-  // own state says it is heading for. Testing the endpoint rather than `opacity === 1`
-  // would hang on a dry sheet; testing only "not mid-fade" would screenshot a dry sheet
-  // before the class lands and call it settled.
-  await page.waitForFunction(() => {
-    const sheet = document.querySelector('.sheetwrap');
-    const asked = sheet.classList.contains('wet');
-    const painted = parseFloat(getComputedStyle(sheet, '::before').opacity);
-    return asked ? painted >= 1 : painted <= 0;
-  });
+  await awaitSheen(page);
   await page.waitForTimeout(200);
   return { ctx, page, problems };
 }
@@ -3317,16 +3302,115 @@ async function checkWet(page, viewport) {
   const again = await seen();
   check(`${viewport.name}: a line that says a sheet is wet finds a wet sheet`,
     !/sheet below is wet/.test(again.said) || again.sheen, again.said);
+  // The class is not the claim. A wash a reader cannot see teaches nothing whatever the DOM
+  // says, and the first version of this one could not be seen: a veil of white at 14% over
+  // paper at 244 of luma adds one and a half, inside the 3.4 the paper's texture already
+  // moves. Damp paper scatters less, so the honest cue is a darker sheet with a gloss on it,
+  // and that is measurable off the composited pixels -- with the direction pinned as well as
+  // the size, because a regression back to a lighter wash has to be caught by something.
+  await awaitSheen(page);
+  const wetLeaf = await leafFrame(page);
   // The part nothing else can reach: no click, no repaint, only the tick and the press's
   // own seconds. Six more than the window, because the tick that takes the sheen off runs
   // on five, and a claim about expiry has to wait for the machinery that expires it.
   await page.waitForTimeout(dryMs + 6000);
   const dry = await seen();
+  await awaitSheen(page);
+  const tones = await compareLeaves(page, wetLeaf, await leafFrame(page));
+  if (tones.mismatch) {
+    check(`${viewport.name}: the leaf can be photographed twice at one size`, false, tones.mismatch);
+  } else {
+    check(`${viewport.name}: and the paper itself reads wet, then reads dry again`,
+      tones.wet < tones.dry - 10 && tones.darkerShare > 0.9,
+      `wet ${tones.wet.toFixed(1)} against dry ${tones.dry.toFixed(1)} of luma, `
+      + `${(100 * tones.darkerShare).toFixed(1)}% of the leaf darker while it was wet`);
+  }
   // The present-tense warning, not the word: a sheet that took a set-off says "the sheet
   // below was still wet and marked this one" for the rest of the day, and it is right to.
   check(`${viewport.name}: and the sheen goes when the water does, with nothing touched`,
     !dry.sheen && !/sheet below is wet/.test(dry.said) && dry.wetCards === 0,
     `after ${dryMs / 1000} s: sheen ${dry.sheen}, ${dry.wetCards} wet on the shelf, line "${dry.said}"`);
+}
+
+/**
+ * Wait for the wet sheen to finish the fade it is in.
+ *
+ * The press raises the sheen as it paints a sheet and the fade takes 1.4 s, so a frame
+ * taken at a fixed pause afterwards lands anywhere inside it. `observed` 2026-12-04: CI
+ * caught `desktop-firstlook` at 1.45% of pixels while the same commit painted a green frame
+ * here, and a probe of three loads found the overlay at 0.56, 0.43 and 0.55 of its opacity
+ * at the moment the capture used to fire -- which means every arrival baseline had been
+ * painted to whatever depth the clock happened to allow. The fade is worth keeping, because
+ * the moment it leaves is the teaching, so what moves is the capture.
+ *
+ * The endpoint is taken from the page's own state rather than from a number: `>= 1` where
+ * the sheet says it is wet, `<= 0` where it does not. Waiting for `opacity === 1` hangs on
+ * a dry sheet; waiting only for "not mid-fade" screenshots a dry sheet before the class has
+ * landed and calls that settled, which is an unanswered question wearing a green check.
+ */
+async function awaitSheen(page) {
+  await page.waitForFunction(() => {
+    const sheet = document.querySelector('.sheetwrap');
+    const asked = sheet.classList.contains('wet');
+    const painted = parseFloat(getComputedStyle(sheet, '::before').opacity);
+    return asked ? painted >= 1 : painted <= 0;
+  });
+}
+
+/**
+ * The leaf as a reader's eye receives it, rather than as the raster holds it.
+ *
+ * The wet wash is paint over the print, so nothing that reads the canvas can see it -- that
+ * is the design, and it is why the wash had to be caught by a screenshot and not by the
+ * ink statistics. Returns base64 PNG of the sheet's own box.
+ */
+async function leafFrame(page) {
+  return (await page.locator('.sheetwrap').screenshot()).toString('base64');
+}
+
+/**
+ * Two frames of the same leaf, compared the way the claim about them is made: the first is
+ * the paper while wet, the second after it has given its water up, and nothing else changes
+ * between them -- no pull, no fold, no pointer. So the difference is the wash, and the two
+ * numbers worth having are how much darker the sheet is overall and whether that darkness
+ * is the leaf or a corner of it.
+ */
+async function compareLeaves(page, wet, dry) {
+  return page.evaluate(async ([a, b]) => {
+    const load = (data) => new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('could not decode a PNG'));
+      img.src = `data:image/png;base64,${data}`;
+    });
+    const [ia, ib] = await Promise.all([load(a), load(b)]);
+    if (ia.width !== ib.width || ia.height !== ib.height) {
+      return { mismatch: `${ia.width}x${ia.height} vs ${ib.width}x${ib.height}` };
+    }
+    const grab = (img) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const g = canvas.getContext('2d');
+      g.drawImage(img, 0, 0);
+      return g.getImageData(0, 0, canvas.width, canvas.height).data;
+    };
+    const da = grab(ia);
+    const db = grab(ib);
+    const luma = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+    let sumWet = 0;
+    let sumDry = 0;
+    let darker = 0;
+    for (let i = 0; i < da.length; i += 4) {
+      const la = luma(da, i);
+      const lb = luma(db, i);
+      sumWet += la;
+      sumDry += lb;
+      if (la < lb - 1) darker += 1;
+    }
+    const n = da.length / 4;
+    return { wet: sumWet / n, dry: sumDry / n, darkerShare: darker / n };
+  }, [wet, dry]);
 }
 
 for (const viewport of VIEWPORTS) {

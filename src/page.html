@@ -358,8 +358,18 @@ canvas.sheet{background:var(--paper);border-radius:2px;
 .sheetwrap::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:2px;
   background:linear-gradient(135deg,rgba(255,255,255,.05) 0%,rgba(255,255,255,0) 38%,rgba(22,15,9,.06) 100%)}
 /* A sheet still wet from the press. The window is the press's own -- `DRY_MS` in `app.js` --
- * and while it holds, paper that has not given up its water carries the lamp differently: a
- * broad soft sheen across the leaf and a little more depth in the shadow under its far edge.
+ * and while it holds, paper that has not given up its water carries the lamp differently in
+ * two ways, and this paints both. Water stands in the pores, so the sheet scatters less and
+ * reads darker and cooler; and a film over it mirrors the lamp instead of diffusing it, so
+ * the lit quarter comes back up as gloss while the rest of the leaf sinks. A pool of the
+ * darker tone gathers at the low edge, where the water goes.
+ *
+ * The first version of this was a white veil alone, and it was invisible where a reader is
+ * looking. A veil of white at 14% over paper at 244 of luma adds one and a half -- inside
+ * the 3.4 that the paper's own texture already moves -- and the same veil over ink at 30 adds
+ * thirty. So it brightened the letters and left the sheet alone, which is the opposite of
+ * wet paper: water in the pores takes light away before any film gives a highlight back.
+ *
  * The overlay is there always and transparent until it is wanted, so what a reader sees is
  * the moment it *leaves*: that is when the next sheet may lie on this one without taking a
  * mirrored copy of it back. Paint over the print like the falloff below it, never in it --
@@ -368,9 +378,10 @@ canvas.sheet{background:var(--paper);border-radius:2px;
   opacity:0;transition:opacity 1.4s linear}
 .sheetwrap.wet::before{opacity:1;
   background:
-    linear-gradient(112deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,0) 33%,
-      rgba(255,255,255,.07) 56%, rgba(255,255,255,0) 76%),
-    radial-gradient(130% 78% at 50% 118%, rgba(26,38,52,.12), rgba(26,38,52,0) 60%)}
+    linear-gradient(112deg, rgba(255,255,255,.26) 0%, rgba(255,255,255,.05) 24%,
+      rgba(255,255,255,0) 44%, rgba(255,255,255,.10) 68%, rgba(255,255,255,0) 90%),
+    radial-gradient(130% 78% at 50% 118%, rgba(24,34,48,.16), rgba(24,34,48,0) 62%),
+    linear-gradient(rgba(30,42,56,.11), rgba(30,42,56,.11))}
 /* Reading the copy: a leaf of a bound book, not a sheet laid on a board. The rest of the
  * gathered copy shows at the fore-edge as a few slivers of paper and the gutter side
  * carries the shadow the fold casts, and which side is which follows the folio -- a recto
@@ -427,6 +438,19 @@ canvas.sheet{background:var(--paper);border-radius:2px;
 .glass::after{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;
   box-shadow:inset 0 0 0 3px rgba(16,11,7,.92),inset 0 0 0 5px rgba(226,171,82,.5),
     inset 0 7px 15px -9px rgba(0,0,0,.5)}
+/* A lens laid on a wet sheet shows a wet sheet. The glass paints the sheet's own samples,
+ * which carry water the way everything else on the bed does -- it is paint over the print,
+ * not the print -- and without this the loupe was a dry hole punched in a damp leaf, the one
+ * place on the page where paper went back to being bright. Read on the lens's own scale:
+ * the lamp is still where it was, so the gloss is on the upper-left of the disc.
+ *
+ * On `::after` rather than `::before`, for the reason the rim above it learned the hard way:
+ * a pseudo-element that comes before a canvas in the box order is painted under the bitmap. */
+.sheetwrap.wet .glass::after{
+  background:
+    linear-gradient(112deg, rgba(255,255,255,.20) 0%, rgba(255,255,255,.05) 28%,
+      rgba(255,255,255,0) 56%),
+    linear-gradient(rgba(30,42,56,.11), rgba(30,42,56,.11))}
 /* The plate at the foot of the bed is the glass's readout and nothing else: it comes down
  * with the glass, because a sentence laid on the printed leaf is a sentence laid across the
  * work. Measured before this moved, on the arrival sheet: the chip lay over the last two lines
