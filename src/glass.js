@@ -7,11 +7,18 @@
  * setting: the press lays 982 samples across a leaf the bed draws 353 pixels wide. Every
  * screen pixel of the bed is therefore the average of 2.78 samples, and a hairline in
  * twelve-point type is 0.07 mm -- half a sample -- so it has no pixel of its own to live
- * in. No filter fixes that. Measured on the same source through the same two paths: a
- * single `drawImage` and a stepped halving agree to 0.03 of edge energy per pixel and to
- * 0.0 of mean luma, because Chromium's `imageSmoothingQuality: 'high'` is already doing
- * the box filter properly. The loss is information, not resampling, and the only honest
- * answer is to stop averaging: to put the reader somewhere the samples are not collapsed.
+ * in. No filter fixes that.
+ *
+ * What the filters do, measured on that source at that bed, on three paths: a single
+ * `drawImage`, a stepped halving, and a box average of every sample a pixel covers (the
+ * last is what `app.js`'s `blit` does now). The first two agree -- 0.03 of edge energy per
+ * pixel -- because `imageSmoothingQuality: 'high'` is two-point bilinear and a halving
+ * hands it the same two points again; they are one measurement, not two. The box is the
+ * one that differs: bilinear arrives 0.438 of luma darker than the sheet and closes 17
+ * word spaces on the way, the box 0.001 off. So the shrink is not innocent either, and
+ * that is settled elsewhere; what it does *not* change is the reason this file exists.
+ * A hairline half a sample wide has no pixel to live in at any ratio, and the honest
+ * answer to that is not a better filter but a place where the samples are not collapsed.
  *
  * WHY EXACTLY ONE PIXEL PER SAMPLE
  * It is the one magnification with a definition behind it rather than a taste. Further out,
