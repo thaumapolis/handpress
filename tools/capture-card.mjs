@@ -47,7 +47,7 @@ const POSES = {
   // 1600 x 800 rather than 1500 x 750: the leaf grew with the commission slip, and at
   // 750 the line under the bed hung below the frame. The frame guard at the foot of this
   // file is what keeps that from happening again.
-  card: { out: 'docs/thumb.jpg', width: 1600, height: 800, strip: true, chip: 'Caxton', recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 22, lead: 6 }, bare: true },
+  card: { dry: true, out: 'docs/thumb.jpg', width: 1600, height: 800, strip: true, chip: 'Caxton', recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 22, lead: 6 }, bare: true },
   // The README's opening picture: the folded sheet opened at its first real opening, so
   // type faces type across the gutter. A leaf is taller than it is wide and the bench grows
   // around it -- measured, the printed paper is 480 px of a 1600 px frame -- which reads as
@@ -63,8 +63,8 @@ const POSES = {
   // Both of these quote the proof strip in the README -- it is the one place the pale and
   // fouled ink can be read as letters rather than as a grey wash -- so both are tall enough
   // to hold it whole, and `strip: true` makes the frame guard check that.
-  pale: { out: 'docs/shot-pale.jpg', width: 1280, height: 910, strip: true, recipe: { ink: 0.1, pressure: 0.45, damp: 0.2 } },
-  foul: { out: 'docs/shot-foul.jpg', width: 1280, height: 910, strip: true, recipe: { ink: 0.95, pressure: 0.9, damp: 0.9 } },
+  pale: { dry: true, out: 'docs/shot-pale.jpg', width: 1280, height: 910, strip: true, recipe: { ink: 0.1, pressure: 0.45, damp: 0.2 } },
+  foul: { dry: true, out: 'docs/shot-foul.jpg', width: 1280, height: 910, strip: true, recipe: { ink: 0.95, pressure: 0.9, damp: 0.9 } },
   // The third ink fault, and the one a visitor has to go looking for. Pale needs the
   // three causes together -- a thin film, a light screw, and paper too dry to take it --
   // and small type, because a page of broad stems holds its black whatever the balls
@@ -73,14 +73,14 @@ const POSES = {
   // is laid away here on purpose, because a mark one sample wide reads blacker when the
   // lens gives it three pixels, and a figure about a page that is not black should not
   // carry a band of it that looks black.
-  weak: { out: 'docs/shot-weak.jpg', width: 1280, height: 800, recipe: { ink: 0.24, pressure: 0, damp: 0.2, size: 9, lead: 2 } },
+  weak: { dry: true, out: 'docs/shot-weak.jpg', width: 1280, height: 800, recipe: { ink: 0.24, pressure: 0, damp: 0.2, size: 9, lead: 2 } },
   // The two figures for making up a sheet. The first is the thing itself: eight pages of
   // type on one sheet, four of them set upside down because the fold will bring them up.
   // The second is the reason: the same sheet folded, one leaf of a book at a time.
   // The copy for both is the press's own notes, which is the one preset long enough to
   // fill a quarter sheet -- so the figure shows a full chase rather than a half-empty
   // one, and what the reader can see printed is the instruction sheet for doing it.
-  sheet: { out: 'docs/shot-sheet.jpg', width: 1280, height: 800, chip: 'A printer', makeUp: 'quarto', formes: 2, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
+  sheet: { dry: true, out: 'docs/shot-sheet.jpg', width: 1280, height: 800, chip: 'A printer', makeUp: 'quarto', formes: 2, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
   book: { out: 'docs/shot-book.jpg', width: 1280, height: 800, chip: 'A printer', makeUp: 'quarto', formes: 2, fold: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
   // The second sheet. The copy runs past one quire, so the press is now printing a book
   // rather than a broadside, and the figure has to show the three things that say so: the
@@ -88,7 +88,7 @@ const POSES = {
   // rack is out of frame at this height: two formes of the first sheet are on it.
   // The back of a hammered leaf. This one is here because the ridge used to be a number
   // and a sentence; the picture is the same fact with the light in it.
-  bite: { out: 'docs/shot-bite.jpg', width: 880, height: 700, recipe: { ink: 0.62, pressure: 0.95, damp: 0.5, size: 24, lead: 6 }, flip: true, solo: true, glass: [0.3, 0.62] },
+  bite: { dry: true, out: 'docs/shot-bite.jpg', width: 880, height: 700, recipe: { ink: 0.62, pressure: 0.95, damp: 0.5, size: 24, lead: 6 }, flip: true, solo: true, glass: [0.3, 0.62] },
   // The copy, open at the first leaf of the work while the press stands on the second
   // sheet: the book read across a gathering, which is the thing the shop is for. The leaf
   // is drawn with its gutter shadow and the fore-edge of the sheets under it, and the line
@@ -109,7 +109,7 @@ const POSES = {
   // cannot be photographed by waiting for it -- the shutter lands wherever it likes, or
   // after the whole thing -- so the figure asks the stylesheet how long the phase is and
   // parks the animation there, which is the same frame every time.
-  plate: { out: 'docs/shot-plate.jpg', width: 1000, height: 760, plate: 0.34, recipe: { ink: 0.62, pressure: 0.7, damp: 0.4, size: 18, lead: 4 } },
+  plate: { dry: true, out: 'docs/shot-plate.jpg', width: 1000, height: 760, plate: 0.34, recipe: { ink: 0.62, pressure: 0.7, damp: 0.4, size: 18, lead: 4 } },
   // The glass over the sheet it is for. The bed has to average 2.8 print samples into each
   // screen pixel at this size, so out there a page set short of ink looks merely faint;
   // under the lens, where one pixel is one sample, the thin strokes are visibly broken out
@@ -126,14 +126,14 @@ const POSES = {
   // to hold a film, and because the shop's lamp is on that corner too. The compositor ran out
   // of copy at page seven.
   forme: { out: 'docs/shot-forme.jpg', width: 1280, height: 800, chip: 'A printer', makeUp: 'quarto', formes: 2, ball: true, lift: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 }, glass: [0.62, 0.3] },
-  glass: { out: 'docs/shot-glass.jpg', width: 1120, height: 840, recipe: { ink: 0.12, pressure: 0.45, damp: 0.2, size: 14, lead: 3 }, glass: [0.52, 0.3] },
+  glass: { dry: true, out: 'docs/shot-glass.jpg', width: 1120, height: 840, recipe: { ink: 0.12, pressure: 0.45, damp: 0.2, size: 14, lead: 3 }, glass: [0.52, 0.3] },
   // The fourth fault, and the one that arrives by itself. The type has printed properly --
   // 100% landed, black -- and it is the paper all round it that has greyed, because the
   // balls roll film onto the shoulders of the sorts and the leads as readily as onto the
   // faces, and nothing prints that off again. The platen is hard (0.8) because the sheet
   // has to be pressed down onto the low metal for the tint to arrive at all: a soft pull
   // off the same fouled form prints clean paper, which is how a printer finds out late.
-  tint: { out: 'docs/shot-tint.jpg', width: 1280, height: 820, grime: 0.85, recipe: { ink: 0.62, pressure: 0.8, damp: 0.35, size: 16, lead: 5 } },
+  tint: { dry: true, out: 'docs/shot-tint.jpg', width: 1280, height: 820, grime: 0.85, recipe: { ink: 0.62, pressure: 0.8, damp: 0.35, size: 16, lead: 5 } },
   // The cause, with the paper lifted: the same chase as `forme` above, with a day's dirt
   // rolled into it. Iron between the letters where that one was iron-and-film, and the
   // margins of the page still bright because nothing low stands out there to be touched.
@@ -146,8 +146,8 @@ const POSES = {
   // sheet's drying time before *every* pull -- see the `settle` step below -- because the
   // first cut of this figure had the account lying on a wet sheet and came back with a
   // mirrored ghost over the lower two thirds of the page.
-  day: { out: 'docs/shot-day.jpg', width: 900, height: 1280, account: 3, settle: 45000, chip: 'This day', solo: true, recipe: { ink: 0.6, pressure: 0.55, damp: 0.2 } },
-  quires: { out: 'docs/shot-quires.jpg', width: 1280, height: 800, chip: 'A printer', copy: 2, makeUp: 'quarto', formes: 2, step: 1, again: 1, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
+  day: { dry: true, out: 'docs/shot-day.jpg', width: 900, height: 1280, account: 3, settle: 45000, chip: 'This day', solo: true, recipe: { ink: 0.6, pressure: 0.55, damp: 0.2 } },
+  quires: { dry: true, out: 'docs/shot-quires.jpg', width: 1280, height: 800, chip: 'A printer', copy: 2, makeUp: 'quarto', formes: 2, step: 1, again: 1, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 } },
   // The rack, with a day on it. Every card here is a different verdict, and the word plus
   // the figure underneath it is the thing the panel exists to say, so this is the one figure
   // whose subject is the grade rather than the ink. The pulls are in the order the press
@@ -412,7 +412,12 @@ if (pose.bare) {
   // to look at.
   await page.evaluate(() => {
     document.querySelector('.stick').style.display = 'none';
-    document.querySelector('.actions').style.display = 'none';
+    // `visibility`, not `display`: the leaf is sized from the room the column has, and the
+    // row that takes the pull also takes the sentence under the bed. Removing it from the
+    // flow gave that room to the paper, which ran the caption 151 px below a frame the guard
+    // then refused -- and the published card, shot before that layout change, is why nobody
+    // noticed until the command was run again. Invisible, still standing there.
+    document.querySelector('.actions').style.visibility = 'hidden';
     // The sentence over the shop rows is the one piece of prose in the frame, and it
     // is four lines of grey small text: unreadable at card scale, and the most
     // expensive thing in it. The card went over the front page's card budget the day
@@ -428,6 +433,20 @@ if (pose.bare) {
     window.dispatchEvent(new Event('resize'));
   });
   await page.waitForTimeout(250);
+}
+// A figure shows the paper dry. The damp wash is paint over the print, it leaves on the
+// press's own clock, and a picture taken a second after the pull both darkens the thing the
+// caption is measuring -- "a page of grey that has to be read with an effort" is a claim
+// about dry paper -- and puts "the sheet below is wet, about 45 s" into the line several
+// captions quote verbatim. The wait is on the fact rather than on a number copied from
+// `app.js`: the class going off is what a reader sees end, and the 1.4 s after it is the fade.
+// The rack and the two lifted-chase figures are not asked to wait: the bed is not in their
+// frames, and a folded leaf shows no wash at all.
+if (pose.dry) {
+  const windowMs = await page.evaluate(() => window.handpress.dryMs());
+  await page.waitForFunction(() => !document.querySelector('.sheetwrap').classList.contains('wet'),
+    null, { timeout: windowMs + 30_000 });
+  await page.waitForTimeout(1600);
 }
 await page.waitForTimeout(800);
 await page.evaluate(() => window.scrollTo(0, 0));
