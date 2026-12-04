@@ -1006,13 +1006,16 @@ function blit(canvas, source, srcW, srcH, cssW, cssH) {
 // and a wrapped sentence is a line the leaf pays for and then takes back, which is paper
 // moving under a reader's hands.
 const GLASS_NOTE = 'drag for the glass';
-const glass = { on: false, tried: false, at: null, quiet: false };
+const glass = { on: false, tried: false, at: null, quiet: false, block: 1, field: null };
+/** How big a print sample is drawn when the glass was raised from the fault's ring. */
+const RING_GLASS_BLOCK = 2;
 
 function paintGlass() {
   const bed = view.bed;
   if (!bed || glass.at === null) return;
   const at = glassAt({
     x: glass.at.x, y: glass.at.y, cssW: bed.cssW, cssH: bed.cssH, srcW: bed.srcW, srcH: bed.srcH,
+    block: glass.block,
   });
   els.glass.style.transform = `translate(${at.css.x}px, ${at.css.y}px)`;
   drawGlass(els.glassCanvas, bed.source, at, deviceScale());
@@ -1021,11 +1024,17 @@ function paintGlass() {
   // second line, which shortened the sheet's height budget, which resized the paper under
   // the glass as it was being dragged (found by a phone probe tapping at a sheet that had
   // quietly moved out from under the finger). Nothing the glass says may move the paper.
-  els.bednote.textContent = `${at.mag.toFixed(1)}× · 1 screen px = 1 print sample`;
+  glass.field = { x: at.src.x, y: at.src.y, side: at.src.side, block: at.block, mag: at.mag,
+    cross: at.cross };
+  els.bednote.textContent = `${at.mag.toFixed(1)}× · ${at.said}`;
 }
 
-function raiseGlass(x, y, type) {
+function raiseGlass(x, y, type, block = 1) {
   glass.at = { x, y };
+  // The step in is the ring's to ask for, and it is asked for every time the glass is
+  // raised from there rather than remembered: a pointer sweeping the sheet after a ring is
+  // somebody reading a page, not somebody still hunting for a fault.
+  glass.block = block;
   els.glass.classList.add('on');
   els.bednote.classList.remove('gone');
   glass.on = true;
@@ -1041,6 +1050,7 @@ function setGlassDown() {
   if (!glass.on) return;
   glass.on = false;
   glass.at = null;
+  glass.field = null;
   els.glass.classList.remove('on');
   els.bednote.classList.add('gone');
   if (glass.quiet) {
@@ -1188,7 +1198,7 @@ function markFault(kind, box) {
   ring.style.top = `${Math.round(top)}px`;
   ring.style.width = `${Math.round(width)}px`;
   ring.style.height = `${Math.round(height)}px`;
-  const said = `The press says ${FAULT_WORDS[kind]}. Activate to look at it through the glass.`;
+  const said = `The press says ${FAULT_WORDS[kind]}. Activate to bring the glass over this at ${RING_GLASS_BLOCK} × ${RING_GLASS_BLOCK} pixels a sample.`;
   ring.setAttribute('aria-label', said);
   ring.title = said;
   ring.hidden = false;
@@ -2824,7 +2834,7 @@ function init() {
   els.faultMark.addEventListener('click', () => {
     if (els.faultMark.hidden) return;
     raiseGlass(els.faultMark.offsetLeft + els.faultMark.offsetWidth / 2,
-      els.faultMark.offsetTop + els.faultMark.offsetHeight / 2, 'click');
+      els.faultMark.offsetTop + els.faultMark.offsetHeight / 2, 'click', RING_GLASS_BLOCK);
   });
   // The arrows sit at the head of the bed and the leaf is under your hand, so on a touch
   // screen a leaf also turns with a swipe across it. A swipe is not a tap: the click that
@@ -3121,8 +3131,13 @@ function init() {
     // this rather than reading a transform off an element.
     glass: () => ({
       shown: glass.on, used: glass.tried, plate: els.bednote.textContent,
+      // Where the glass is looking, in the sheet's own samples, and how big a sample is
+      // drawn there. A check that the ring aims the glass asks this rather than measuring
+      // the picture, because "is the fault under the lens" is a fact about the press.
+      field: glass.field ?? null,
       mag: view.bed === null ? null : view.bed.srcW / view.bed.cssW,
-      source: view.bed === null ? null : { w: view.bed.srcW, h: view.bed.srcH, cssW: view.bed.cssW },
+      source: view.bed === null ? null
+        : { w: view.bed.srcW, h: view.bed.srcH, cssW: view.bed.cssW, cssH: view.bed.cssH },
     }),
   };
 }

@@ -113,7 +113,9 @@ const POSES = {
   // screen pixel at this size, so out there a page set short of ink looks merely faint;
   // under the lens, where one pixel is one sample, the thin strokes are visibly broken out
   // of the letters. This is the one place the app lets a reader check the words under the
-  // paper against the paper, so it is the figure that belongs in the README.
+  // paper against the paper, so it is the figure that belongs in the README. 840 px rather than
+  // 780 because the shorter frame ran the crop through the middle of the film row at the foot of
+  // the ink panel, and a figure that cuts a control in half publishes half a control.
   // The same quarto as `sheet`, with the paper off the bed: the forme itself, the iron
   // between the letters, and the film the balls laid on both. The linen tester is over it
   // because that is the only way the reversal can be read in a picture -- at the size the
@@ -123,7 +125,7 @@ const POSES = {
   // to hold a film, and because the shop's lamp is on that corner too. The compositor ran out
   // of copy at page seven.
   forme: { out: 'docs/shot-forme.jpg', width: 1280, height: 800, chip: 'A printer', makeUp: 'quarto', formes: 2, ball: true, lift: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35, size: 12, lead: 2 }, glass: [0.62, 0.3] },
-  glass: { out: 'docs/shot-glass.jpg', width: 1120, height: 780, recipe: { ink: 0.12, pressure: 0.45, damp: 0.2, size: 14, lead: 3 }, glass: [0.52, 0.3] },
+  glass: { out: 'docs/shot-glass.jpg', width: 1120, height: 840, recipe: { ink: 0.12, pressure: 0.45, damp: 0.2, size: 14, lead: 3 }, glass: [0.52, 0.3] },
   // The fourth fault, and the one that arrives by itself. The type has printed properly --
   // 100% landed, black -- and it is the paper all round it that has greyed, because the
   // balls roll film onto the shoulders of the sorts and the leads as readily as onto the

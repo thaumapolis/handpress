@@ -14,11 +14,24 @@
  * answer is to stop averaging: to put the reader somewhere the samples are not collapsed.
  *
  * WHY EXACTLY ONE PIXEL PER SAMPLE
- * It is the one magnification with a definition behind it rather than a taste. Closer, and
- * the screen invents pixels the press never laid; further, and it is averaging again --
- * which is what the bed is doing and what this is for. So the glass does not have a zoom
- * control: it has one setting, and the number it reports is measured off the blit that put
- * the sheet on the bed in the first place.
+ * It is the one magnification with a definition behind it rather than a taste. Further out,
+ * and the screen is averaging again -- which is what the bed is doing and what this is for.
+ * So the glass does not have a zoom control: it has one setting, and the number it reports
+ * is measured off the blit that put the sheet on the bed in the first place.
+ *
+ * ONE STEP FURTHER IN, AND WHY IT IS STILL NOT INVENTING ANYTHING
+ * A fault is small: the silted white inside an `e` at twelve point is a handful of samples,
+ * and a handful of screen pixels is not a thing a reader can settle. So `block` draws each
+ * print sample as a `block` x `block` square of screen pixels instead of one. Nothing is
+ * invented, because the copy is nearest neighbour at every `block`: the screen repeats the
+ * sample it was given rather than mixing neighbours into edges the press did not leave --
+ * which is the same argument the copy already makes at device scale, where a 2x screen has
+ * always drawn each sample as a 2 x 2 block of device pixels. What changes is that the
+ * steps are big enough to see, and the plate says so instead of quoting a shrink.
+ *
+ * It is reached from one place: tapping the ring the press draws round its complaint, where
+ * the question on the screen is precisely "which handful of samples?". A glass raised any
+ * other way is at one pixel per sample, and `block` is not a control.
  *
  * WHAT IT COSTS
  * Nothing drawn: the glass is a second `drawImage` out of the same canvas the bed is
@@ -39,24 +52,47 @@ export const GLASS_DIAMETER = 216;
  * Returns the box to draw the glass at, the square of the source to copy, and what the
  * glass magnifies -- which is not a choice but the ratio the bed is already shrinking by.
  */
-export function glassAt({ x, y, cssW, cssH, srcW, srcH, diameter = GLASS_DIAMETER }) {
+export function glassAt({ x, y, cssW, cssH, srcW, srcH, diameter = GLASS_DIAMETER, block = 1 }) {
   const d = Math.max(64, Math.min(diameter, cssW, cssH));
+  // The brass ring stays on the paper. That is a constraint on the drawing of the glass, and
+  // it is the reason a glass near an edge is not centred where the reader asked.
   const cx = Math.min(Math.max(x, d / 2), cssW - d / 2);
   const cy = Math.min(Math.max(y, d / 2), cssH - d / 2);
-  // One print sample per CSS pixel of glass, so the field is `d` samples on a side --
-  // capped by the raster itself, which is smaller than the glass only for a sheet that is
-  // barely a leaf at all.
-  const side = Math.max(1, Math.min(Math.round(d), srcW, srcH));
+  // One print sample per `block` CSS pixels of glass, so the field is `d / block` samples on
+  // a side -- capped by the raster itself, which is smaller than the glass only for a sheet
+  // that is barely a leaf at all.
+  const side = Math.max(1, Math.min(Math.round(d / block), srcW, srcH));
+  // The field is centred on the point that was asked for, NOT on the ring's centre, and
+  // clamped only against the raster. Those two are the same place everywhere except near the
+  // edge of a leaf, where the ring has been held back: taking the field from `cx` there throws
+  // the request away, and on a phone lying on its side -- a glass 142 px over a leaf 224 px
+  // tall -- it throws away the fault the reader tapped the ring to be shown. A real linen
+  // tester slid to a letter near the gutter still shows that letter, off centre, and so does
+  // this; `cross` says where under the glass it landed.
+  const ax = (x / cssW) * srcW;
+  const ay = (y / cssH) * srcH;
   // Whole samples, so the copy lands on the glass's own pixel grid rather than astride it.
-  const sx = Math.min(Math.max(Math.round((cx / cssW) * srcW - side / 2), 0), srcW - side);
-  const sy = Math.min(Math.max(Math.round((cy / cssH) * srcH - side / 2), 0), srcH - side);
+  const sx = Math.min(Math.max(Math.round(ax - side / 2), 0), srcW - side);
+  const sy = Math.min(Math.max(Math.round(ay - side / 2), 0), srcH - side);
   return {
     css: { x: Math.round(cx - d / 2), y: Math.round(cy - d / 2), d },
     src: { x: sx, y: sy, side },
     // Times the sheet on the bed: the bed shows `cssW` pixels for `srcW` samples, and the
-    // glass shows one pixel for one sample. Stated in samples rather than in `px` because
-    // that is the fact a reader can check against the print.
-    mag: srcW / cssW,
+    // glass shows `block` pixels for one sample. Stated in samples rather than in `px`
+    // because that is the fact a reader can check against the print.
+    mag: (block * srcW) / cssW,
+    // What the plate says. It is a chip standing on the foot of the bed, and at 844 x 390 --
+    // a phone lying on its side -- that bed is 157 px wide, so the sentence that reads best on
+    // a desktop (`1 print sample = 2 × 2 px`) arrived there as a pill wrapped over two lines with
+    // the lens cutting through it. This is the shortest wording that is still a claim about the
+    // sheet rather than a number: the same sentence at both magnifications, with the step the
+    // ring took visible in it. The words behind it are in the onboarding and in the ring.
+    said: `1 sample = ${block}×${block} px`,
+    block,
+    // Where the asked-for point lies inside the field, in samples from its top-left. Half the
+    // field in the ordinary case; anything else means the ring was held back by the paper's
+    // edge, and the crosshair has to say so rather than sit in the middle telling a story.
+    cross: { x: ax - sx, y: ay - sy },
   };
 }
 
@@ -79,13 +115,24 @@ export function drawGlass(canvas, source, at, q) {
   ctx.clearRect(0, 0, backing, backing);
   ctx.drawImage(source, at.src.x, at.src.y, at.src.side, at.src.side, 0, 0, backing, backing);
   // The crosshair of a linen tester, which is what this is: without it there is nothing
-  // to aim a letter against, and the whole point is one letter at a time.
-  const c = backing / 2;
+  // to aim a letter against, and the whole point is one letter at a time. It marks the point
+  // that was asked for, which is the centre whenever the ring had room to be centred and is
+  // not when the paper's edge held the ring back.
+  const px = (at.cross.x * backing) / at.src.side;
+  const py = (at.cross.y * backing) / at.src.side;
   const arm = Math.max(6, Math.round(backing * 0.055));
   const gap = Math.max(3, Math.round(backing * 0.028));
-  ctx.fillStyle = 'rgba(196,124,64,.5)';
-  ctx.fillRect(c - 0.5 * q, c - arm - gap, q, arm);
-  ctx.fillRect(c - 0.5 * q, c + gap, q, arm);
-  ctx.fillRect(c - arm - gap, c - 0.5 * q, arm, q);
-  ctx.fillRect(c + gap, c - 0.5 * q, arm, q);
+  // Difference rather than a colour. The hairline spends its life running out of the paper and
+  // into a letter, and any one colour is invisible on whichever of the two it is darkest
+  // against: the copper this was drew over black ink and vanished, which is precisely the
+  // place a reader needs an aim. Against white it subtracts, so it sits dark on the sheet and
+  // pale inside the ink, and the point it marks is legible on both.
+  ctx.save();
+  ctx.globalCompositeOperation = 'difference';
+  ctx.fillStyle = 'rgba(255,255,255,.88)';
+  ctx.fillRect(px - 0.5 * q, py - arm - gap, q, arm);
+  ctx.fillRect(px - 0.5 * q, py + gap, q, arm);
+  ctx.fillRect(px - arm - gap, py - 0.5 * q, arm, q);
+  ctx.fillRect(px + gap, py - 0.5 * q, arm, q);
+  ctx.restore();
 }

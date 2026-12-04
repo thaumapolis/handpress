@@ -24,6 +24,7 @@ import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { comparePng, goldenDir, listGoldens, shouldUpdate, writeBaseline } from './golden.mjs';
 import { FAULT } from '../src/grade.js';
+import { GLASS_DIAMETER } from '../src/glass.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = path.resolve(root, process.argv[2] ?? '.tmp/shots');
@@ -2210,6 +2211,12 @@ async function checkGlass(page, viewport) {
   });
   check(`${tag}: and it stays on the bed's own wood while it says it`,
     plateBox.shown && plateBox.inBed && plateBox.h >= 12, JSON.stringify(plateBox));
+  // One line, at every width the bed comes in. The chip used to fold in half on a phone lying
+  // on its side -- 157 px of bed for a sentence twice that long -- and the lens then painted
+  // over the top of it. `white-space:nowrap` moves that cost out of the picture and into this
+  // number: a sentence too long for the bed now fails here instead of arriving bent.
+  check(`${tag}: and it says it on one line`, plateBox.h <= 26,
+    `${plateBox.h} px tall: ${g.plate}`);
 
   const ink = await page.evaluate(canvasStats, 'glassCanvas');
   // A page of twelve-point type seen at one sample to a pixel is mostly paper and about an
@@ -2326,6 +2333,39 @@ const AGREE = (held) => {
 };
 
 /**
+ * Whether the glass is drawing whole samples, measured off its own pixels.
+ *
+ * Every pixel has to equal the top-left corner of the `block` x `block` square it lies in.
+ * The corner, not the pixel one block away: comparing `at(x)` with `at(x - block)` walks
+ * into the *neighbouring* sample, which on a print page differs almost everywhere, so that
+ * metric reports 11% on a render measured to be exact blocks -- a plausible-looking number
+ * from a test that had silently stopped testing anything.
+ *
+ * Asked of the ordinary one-pixel-per-sample glass at `block` 2, the same count comes out
+ * below 1, because nothing forces a pixel to look like its neighbour. That contrast is the
+ * claim: one glass repeats the sample it was given, the other does not, and only one of
+ * them is inventing edges.
+ */
+const blocky = (block) => {
+  const c = document.getElementById('glassCanvas');
+  const d = c.width;
+  const px = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, d, d).data;
+  const at = (x, y) => {
+    const i = (y * d + x) * 4;
+    return `${px[i]},${px[i + 1]},${px[i + 2]}`;
+  };
+  let same = 0;
+  let n = 0;
+  for (let y = 0; y < d / 2 - 2; y++) {
+    for (let x = 0; x < d / 2 - 2; x++) {
+      n++;
+      if (at(x, y) === at(x - (x % block), y - (y % block))) same++;
+    }
+  }
+  return n === 0 ? null : same / n;
+};
+
+/**
  * The ring the press draws round its own complaint.
  *
  * A readout can say 61% of the counters have closed while the leaf sits at a fifth of the
@@ -2390,17 +2430,93 @@ async function checkRing(page, viewport) {
   // at which "where" means anything. Covering is the claim, not centring -- the glass is
   // clamped to the paper, so a fault near an edge sits under a glass that hangs off the
   // other way and still has the fault inside it.
+  // The glass's own answer, with whether it is drawing whole samples. `blocky` runs in the
+  // page -- it reads the glass canvas -- so it goes through `evaluate` rather than being
+  // called from here.
+  const glassNow = async () => {
+    const g = await page.evaluate(() => window.handpress.glass());
+    const blocks = g.field === null ? null : await page.evaluate(blocky, 2);
+    return { ...g, blocky: blocks };
+  };
+
+  // What an ordinary sweep shows first, so the step the ring takes is measured against the
+  // glass it stepped from rather than against a number written down here. A sweep, not a
+  // tap: a tap would spend a sheet of paper to learn what the glass shows.
+  // Raised with the arrows rather than by sweeping: the sweep's fractions are fractions of a
+  // leaf, and at 844 x 390 a leaf is 157 px wide, so two of them land on one pixel and the
+  // browser calls it a tap. The keys are the route that works on every viewport, which is
+  // what `checkGlass` already asserts.
+  await page.focus('#sheet');
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(200);
+  const swept = await glassNow();
+  await page.focus('#sheet');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+
   await page.click('#faultMark');
   await page.waitForTimeout(250);
-  const over = await page.evaluate(() => {
+  const over = { ...(await glassNow()), ...(await page.evaluate(() => {
     const r = document.getElementById('faultMark').getBoundingClientRect();
     const g = document.getElementById('glass').getBoundingClientRect();
-    return { shown: window.handpress.glass().shown,
-      covers: r.left >= g.left - 1 && r.right <= g.right + 1
-        && r.top >= g.top - 1 && r.bottom <= g.bottom + 1 };
-  });
+    return { covers: r.left >= g.left - 1 && r.right <= g.right + 1
+      && r.top >= g.top - 1 && r.bottom <= g.bottom + 1 };
+  })) };
   check(`${tag}: tapping the ring brings the glass over the ring`,
     over.shown === true && over.covers, JSON.stringify(over));
+  // The reason the ring is allowed to step in: a silted counter is a handful of samples,
+  // and at one pixel per sample the press's answer stays a handful of screen pixels.
+  check(`${tag}: and it steps in to twice the scale, halving the field it looks at`,
+    swept.field !== null && over.field !== null
+      && over.field.block === 2 && swept.field.block === 1
+      && over.field.side * over.field.block === swept.field.side * swept.field.block,
+    `swept ${JSON.stringify(swept.field)} from a ${GLASS_DIAMETER} px glass, ring ${JSON.stringify(over.field)}`);
+  check(`${tag}: the plate owns the step instead of quoting a shrink`,
+    /= 2×2 px$/.test(over.plate) && over.plate.startsWith(`${over.field.mag.toFixed(1)}×`)
+      && Math.abs(over.field.mag - over.field.block * over.mag) < 1e-9,
+    `"${over.plate}" against a bed shrink of ${over.mag.toFixed(2)}`);
+  check(`${tag}: the bigger glass repeats samples rather than inventing edges`,
+    over.blocky === 1 && swept.blocky !== null && swept.blocky < 1,
+    `blocks: ring ${(over.blocky * 100).toFixed(1)}%, swept ${(swept.blocky * 100).toFixed(1)}%`);
+  // Aimed, not merely bigger: the box the press measured has to be inside the patch the
+  // glass shows, and big enough inside it to be the subject of the picture.
+  const aimed = await page.evaluate(() => {
+    const f = window.handpress.glass().field;
+    const box = window.handpress.audit().where?.fouled;
+    if (!f || !box) return null;
+    const [x, y, w, h] = box;
+    return { inside: x + w / 2 >= f.x && x + w / 2 <= f.x + f.side && y + h / 2 >= f.y && y + h / 2 <= f.y + f.side,
+      share: (w * h) / (f.side * f.side), box, field: f };
+  });
+  check(`${tag}: and it is the fault the glass is looking at`,
+    aimed !== null && aimed.inside && aimed.share <= 0.25,
+    JSON.stringify(aimed));
+  // The hairline on the letter, not the middle of the lens. Where the paper's edge holds the
+  // brass ring back the two are different places, and the field is taken from the ask rather
+  // than from the ring -- which is the whole of what this claim distinguishes.
+  const onFault = await page.evaluate(() => {
+    const f = window.handpress.glass().field;
+    const box = window.handpress.audit().where?.fouled;
+    if (!f || !box) return null;
+    const [x, y, w, h] = box;
+    return { dx: Math.abs(f.x + f.cross.x - (x + w / 2)), dy: Math.abs(f.y + f.cross.y - (y + h / 2)),
+      side: f.side, cross: f.cross, box };
+  });
+  // Two CSS pixels of slack, in samples: the ring's box is rounded to whole pixels and has a
+  // 44 px floor, so its centre stands a couple of pixels from the middle of the fault it was
+  // built round -- 28 samples on a leaf 157 px wide, 5 on a desktop one. Anything wider than
+  // that is the lens aimed at the wrong place, which is what this caught before the field was
+  // taken from the ask. Measured by replaying the previous `glassAt` on the geometry this
+  // viewport reports (a 157 px leaf over the 982 x 1395 raster): its field was centred 89.5
+  // samples below the fault and spanned y 413-570 of the raster, and the fault sat at y 392-412
+  // -- outside the patch copied, on the ring's own route to the glass.
+  const slack = await page.evaluate(() => {
+    const s = window.handpress.glass().source;
+    return { x: 1 + 2 * (s.w / s.cssW), y: 1 + 2 * (s.h / s.cssH) };
+  });
+  check(`${tag}: with the hairline on the fault rather than the middle of the lens`,
+    onFault !== null && onFault.dx <= slack.x && onFault.dy <= slack.y,
+    `${onFault === null ? 'null' : `${onFault.dx.toFixed(1)},${onFault.dy.toFixed(1)} samples`} against ${slack.x.toFixed(1)},${slack.y.toFixed(1)}`);
   const glassInk = await page.evaluate(canvasStats, 'glassCanvas');
   check(`${tag}: and what the glass holds is the print, not the bench`,
     glassInk.mean > 180 && glassInk.dark > 0.02,
