@@ -3260,6 +3260,59 @@ async function captureGolden(page, viewport, name) {
   check(`golden ${file}`, diff === null, diff === null ? `matches on ${engineName}` : `${diff} (on ${engineName})`);
 }
 
+/**
+ * The minute a sheet spends wet.
+ *
+ * The press says "the sheet below is wet" in words; the paper now says it too, with a sheen
+ * (`src/page.html`). What is worth a check is that they are one fact and that the sheen goes
+ * on its own: drying is the only thing in this shop that happens while a visitor touches
+ * nothing, and a sheen that outlived the water would teach the opposite of what it means.
+ *
+ * Its own page, and the desktop only. The wait is the press's own window rather than a
+ * timeout someone picked, and paying it in four aspects buys nothing a viewport could
+ * disagree about -- the sheen is a class on one element and the window is one clock.
+ */
+async function checkWet(page, viewport) {
+  const seen = () => page.evaluate(() => ({
+    sheen: document.querySelector('.sheetwrap').classList.contains('wet'),
+    said: document.getElementById('bedHint').textContent.toLowerCase(),
+    // The cards, not the ring inside each card: a bare `.wet` sweep counts both.
+    wetCards: document.querySelectorAll('#shelves > *.wet').length,
+  }));
+  const dryMs = await page.evaluate(() => window.handpress.dryMs());
+  // Before anybody touches anything: the arrival sheet is the shop's own proof, printed
+  // seconds ago, and the rack already says so. The bed used to be the one view that kept
+  // quiet about it.
+  const arrival = await seen();
+  check(`${viewport.name}: the proof the shop pulls itself arrives wet`,
+    arrival.sheen && arrival.wetCards > 0, `${arrival.wetCards} wet on the shelf`);
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForTimeout(700);
+  const fresh = await seen();
+  check(`${viewport.name}: a sheet fresh off the platen carries the wet sheen`, fresh.sheen,
+    `the line under it reads "${fresh.said}"`);
+  check(`${viewport.name}: and the rack agrees that a sheet is still wet`, fresh.wetCards > 0,
+    `${fresh.wetCards} wet on the shelf`);
+  // A second pull is when the warning is actually earned -- the paper below is wet and the
+  // new sheet comes down on it. The implication runs one way only, because the line also
+  // asks whether the next sheet lands on wet ink, which the sheen does not care about.
+  await page.evaluate(() => window.handpress.pull());
+  await page.waitForTimeout(700);
+  const again = await seen();
+  check(`${viewport.name}: a line that says a sheet is wet finds a wet sheet`,
+    !/sheet below is wet/.test(again.said) || again.sheen, again.said);
+  // The part nothing else can reach: no click, no repaint, only the tick and the press's
+  // own seconds. Six more than the window, because the tick that takes the sheen off runs
+  // on five, and a claim about expiry has to wait for the machinery that expires it.
+  await page.waitForTimeout(dryMs + 6000);
+  const dry = await seen();
+  // The present-tense warning, not the word: a sheet that took a set-off says "the sheet
+  // below was still wet and marked this one" for the rest of the day, and it is right to.
+  check(`${viewport.name}: and the sheen goes when the water does, with nothing touched`,
+    !dry.sheen && !/sheet below is wet/.test(dry.said) && dry.wetCards === 0,
+    `after ${dryMs / 1000} s: sheen ${dry.sheen}, ${dry.wetCards} wet on the shelf, line "${dry.said}"`);
+}
+
 for (const viewport of VIEWPORTS) {
   for (const name of viewport.goldens) {
     const { ctx, page, problems } = await openPage(browser, viewport);
@@ -3273,6 +3326,15 @@ for (const viewport of VIEWPORTS) {
   await checkGlass(glass.page, viewport);
   check(`${viewport.name}: the glass left its page able to draw`, glass.problems.length === 0, glass.problems.join(' | '));
   await glass.ctx.close();
+
+  // Its own page, and one aspect: it waits out the press's drying window on purpose.
+  if (viewport.name === 'desktop') {
+    const wet = await openPage(browser, viewport);
+    await checkWet(wet.page, viewport);
+    check(`${viewport.name}: the wet sheet left its page able to draw`, wet.problems.length === 0,
+      wet.problems.join(' | '));
+    await wet.ctx.close();
+  }
 
   // Its own page: it spends sheets at both ends of the ink, and a sheet pulled wrong on
   // purpose is a state none of the checks above should inherit.

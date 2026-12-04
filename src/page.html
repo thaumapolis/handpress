@@ -357,6 +357,20 @@ canvas.sheet{background:var(--paper);border-radius:2px;
  * raster does not know this gradient exists. */
 .sheetwrap::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:2px;
   background:linear-gradient(135deg,rgba(255,255,255,.05) 0%,rgba(255,255,255,0) 38%,rgba(22,15,9,.06) 100%)}
+/* A sheet still wet from the press. The window is the press's own -- `DRY_MS` in `app.js` --
+ * and while it holds, paper that has not given up its water carries the lamp differently: a
+ * broad soft sheen across the leaf and a little more depth in the shadow under its far edge.
+ * The overlay is there always and transparent until it is wanted, so what a reader sees is
+ * the moment it *leaves*: that is when the next sheet may lie on this one without taking a
+ * mirrored copy of it back. Paint over the print like the falloff below it, never in it --
+ * the raster does not know this exists, and neither does any measurement of the ink. */
+.sheetwrap::before{content:"";position:absolute;inset:0;pointer-events:none;border-radius:2px;
+  opacity:0;transition:opacity 1.4s linear}
+.sheetwrap.wet::before{opacity:1;
+  background:
+    linear-gradient(112deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,0) 33%,
+      rgba(255,255,255,.07) 56%, rgba(255,255,255,0) 76%),
+    radial-gradient(130% 78% at 50% 118%, rgba(26,38,52,.12), rgba(26,38,52,0) 60%)}
 /* Reading the copy: a leaf of a bound book, not a sheet laid on a board. The rest of the
  * gathered copy shows at the fore-edge as a few slivers of paper and the gutter side
  * carries the shadow the fold casts, and which side is which follows the folio -- a recto
@@ -939,6 +953,8 @@ footer a{color:var(--brass)}
 @media (prefers-reduced-motion:reduce){
   .platen.down,.platen.up,.pladim.down,.pladim.up{animation:none;opacity:0}
   .platen{transform:none}
+  /* The wet sheet still says so; it simply says it without fading. */
+  .sheetwrap::before{transition:none}
 }
 </style>
 </head>

@@ -1320,6 +1320,10 @@ function paintBed() {
   els.sheetwrap.classList.toggle('spread', open !== null);
   els.sheetwrap.classList.toggle('verso', isVerso);
   els.sheetwrap.classList.toggle('recto', folded && !isVerso && open === null);
+  // A leaf of the copy is not a wet sheet, and a bed with the paper lifted off it shows
+  // iron rather than paper: the sheen belongs to the one case where there is fresh work
+  // lying under the reader's hands.
+  els.sheetwrap.classList.toggle('wet', sheetWet() && !folded && !state.lifted);
   // A ring left over from the last sheet would accuse this one, so every path out of here
   // begins with none and only the two that show ink this shop pulled put one back.
   hideFault();
@@ -1642,6 +1646,23 @@ async function stepPager(delta) {
 function clearReadout() {
   for (const el of [els.rLanded, els.rDensity, els.rSilt, els.rSoil, els.rBite]) el.innerHTML = '\u2014';
   verdict('Nothing on the bed', 'Print a forme and these four numbers are measured off the ink that landed, not read back off the dials.');
+}
+
+/**
+ * Whether the paper on the bed is wet enough to mark the next sheet laid on it.
+ *
+ * One number with the drying rack, which rings the same sheet: `wetUntil` is stamped when
+ * the paper comes off the platen and nothing else puts it right, so the sheen on the leaf
+ * under a reader's hands and the ring on its card cannot disagree -- including on arrival,
+ * where the sheet is the shop's own proof and was printed seconds ago.
+ *
+ * The warning line's question is narrower, and deliberately so: it also asks whether the
+ * next sheet lands on wet ink at all, which a plain wet sheet does not answer. So the two
+ * are asserted one way round -- a sentence about a sheet still under the press always finds
+ * a wet sheet -- and not the reverse.
+ */
+function sheetWet() {
+  return run.length > 0 && run[0].wetUntil > Date.now();
 }
 
 /**
@@ -2822,6 +2843,10 @@ function refreshWet() {
     const item = run[i];
     if (item) card.classList.toggle('wet', item.wetUntil > now);
   }
+  // The bed's sheen is the same fact told without words, and it needs this tick for the
+  // same reason the sentence does: drying is the one thing that goes on while a visitor
+  // touches nothing, and a sheen that outlived the water would be the same lie by inertia.
+  els.sheetwrap.classList.toggle('wet', sheetWet() && !reading() && !state.lifted);
   // The set-off warning carries a countdown, so the tick restates it -- and when the
   // seconds run out this is what turns the line back into the plain grade, which is the
   // other half of the claim: a warning that outlives the wet sheet is a lie by inertia.
@@ -3196,6 +3221,9 @@ function init() {
     // The two lines the shop judges its own rows against, for the checks that have to know
     // where a notch should sit without keeping a second copy of the numbers here.
     lines: () => ({ aim: IN_TRUE, wipeAt: SHOP.WIPE_AT }),
+    // How long a sheet stays wet enough to mark the next one laid on it. The check that
+    // watches the sheen go away needs the press's number, not a copy that can drift.
+    dryMs: () => DRY_MS,
     // The order book: which commission is up, and what it is owed. `order` is the terms the
     // ledger is being measured against, so a check that drives the whole book can ask which
     // make-up is wanted instead of restating the list and drifting from it.
