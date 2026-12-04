@@ -1228,6 +1228,16 @@ async function checkReading(page, viewport) {
   check(`${tag}: the instructions are set in a column an eye can carry`,
     m.step !== null && m.step.ch <= 80 && m.step.ch >= 24,
     m.step === null ? 'no instructions found' : `${m.step.ch.toFixed(0)} characters to a line`);
+  // The numbers are the only thing that makes reading down a column and back across safe,
+  // and they are typed by hand, so a split that leaves two 4s or skips one is exactly the
+  // defect a reader never sees: they start where they meant to and the list has simply lied.
+  // The count is a floor, not a pin -- nine moves today is not a contract -- but an empty
+  // selection would satisfy `every` vacuously, so a list that stopped existing must fail.
+  const numbers = await page.evaluate(
+    () => [...document.querySelectorAll('.how ol li > i')].map((el) => Number(el.textContent.trim())),
+  );
+  check(`${tag}: every move is numbered once, in order`,
+    numbers.length >= 8 && numbers.every((n, i) => n === i + 1), numbers.join(', '));
   check(`${tag}: and the small print clears a legible margin`,
     m.foot !== null && m.foot.contrast >= 4.5 && m.foot.ch <= 90,
     m.foot === null ? 'no footer found' : `${m.foot.contrast.toFixed(2)}:1 at ${m.foot.ch.toFixed(0)} characters`);
