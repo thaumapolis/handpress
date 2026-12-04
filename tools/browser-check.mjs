@@ -220,6 +220,22 @@ async function openPage(browser, viewport) {
   // press to stand down is also the only way to keep a baseline out of the plate's travel:
   // a fixed pause would be too long on a laptop and a race on a runner.
   await page.waitForFunction(() => window.handpress !== undefined && !window.handpress.busy());
+  // The wet sheen fades over its own second and a half, and the press raises it as it
+  // paints the arrival proof -- so a baseline taken at a fixed pause after `busy()` can
+  // land anywhere inside that fade. `observed` 2026-12-04: CI caught `desktop-firstlook`
+  // at 1.45% of pixels while the same commit painted a settled frame locally, the whole
+  // difference on ink pixels, because a white wash over paper moves a bright pixel by two
+  // of luma and a dark one by thirty. The fade is worth keeping -- the moment it leaves is
+  // the teaching -- so what moves is the capture: wait for it to reach the end the page's
+  // own state says it is heading for. Testing the endpoint rather than `opacity === 1`
+  // would hang on a dry sheet; testing only "not mid-fade" would screenshot a dry sheet
+  // before the class lands and call it settled.
+  await page.waitForFunction(() => {
+    const sheet = document.querySelector('.sheetwrap');
+    const asked = sheet.classList.contains('wet');
+    const painted = parseFloat(getComputedStyle(sheet, '::before').opacity);
+    return asked ? painted >= 1 : painted <= 0;
+  });
   await page.waitForTimeout(200);
   return { ctx, page, problems };
 }
