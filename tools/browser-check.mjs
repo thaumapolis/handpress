@@ -476,6 +476,7 @@ function layout() {
     }),
     sheet: boxOf('#sheet'),
     pull: boxOf('#pull'), keep: boxOf('#keep'), proof: boxOf('#proof'), shopRow: boxOf('#rowBalls'),
+    damp: boxOf('#damp'), beatInk: boxOf('#beatInk'), wetPile: boxOf('#wetPile'),
     gauge: boxOf('#gauge'),
     order: [...document.querySelectorAll('main > section')].map((el) => el.className.replace('panel ', '')),
     scrollY,
@@ -862,14 +863,29 @@ async function checkFrame(page, viewport) {
     l.gauge.w === 0 || l.proof.y1 <= l.gauge.y0 + 1,
     l.gauge.w === 0 ? 'the gauge gives its height to the sheet here'
       : `proof bottom ${Math.round(l.proof.y1)}, gauge top ${Math.round(l.gauge.y0)}`);
-  // Moving the gauge below the strip is what brings the strip on to the first screen of the
-  // commonest laptop -- it used to begin at 812 in a window 800 tall, so a visitor met the
-  // press without ever seeing the print the shop was already making. The budget is the
-  // strip's own top edge, which leaves 89 px at 1280 x 800: enough for a caption to be
-  // added above it, not enough for another panel to be.
+  // The strip used to begin at 812 in a window 800 tall, so a visitor met the press without
+  // ever seeing the print the shop was already making. Moving the gauge below it got the
+  // strip's *top* over the line, and the claim was written to that top edge -- which is how
+  // it stayed green for a month while 45 px of a 74 px strip, and the lower half of every
+  // letter in it, hung below the fold at 1280 x 800. Two things are wanted, not one: the
+  // whole of the strip above the line, and the strip where the dials that change it are.
   if (viewport.width >= 1000) {
-    check(`${tag}: the proof is on the first screen`, l.proof.y0 < fold,
-      `proof top ${Math.round(l.proof.y0)}, fold at ${Math.round(fold)}`);
+    check(`${tag}: the whole proof is on the first screen`, l.proof.y1 <= fold + 1,
+      `proof bottom ${Math.round(l.proof.y1)}, fold at ${Math.round(fold)}`);
+    // Adjacency, not proximity: the strip answers the slider under the finger, and a strip
+    // two screens away would be a different panel with the same name on it.
+    check(`${tag}: the proof sits under the slider that moves it`,
+      l.proof.y0 > l.damp.y1 && l.proof.y0 - l.damp.y1 <= 24,
+      `${Math.round(l.proof.y0 - l.damp.y1)} px below the damp slider`);
+    // The trade that bought the two above: the verbs a day actually uses stay on the screen
+    // with the print they change, and the one that casts a new fount -- a reset, once a day
+    // at most -- asks for a scroll. What this does not claim to fix is 1024 x 768, where a
+    // 71 px row pitch and a 32 px difference between two laptop heights means the fold
+    // falls inside a row for one of them whichever way the panel is ordered.
+    check(`${tag}: working the balls is on the print's own screen`,
+      l.beatInk.y1 <= fold + 1 && l.wetPile.y1 <= fold + 1,
+      `balls ${Math.round(l.beatInk.y0)}-${Math.round(l.beatInk.y1)}, pile`
+      + ` ${Math.round(l.wetPile.y0)}-${Math.round(l.wetPile.y1)}, fold ${Math.round(fold)}`);
   }
   // The claim the reorder buys: on a phone the ink comes straight after the press.
   if (viewport.width < 1000) {
