@@ -125,10 +125,18 @@ export function drawGlass(canvas, source, at, q) {
   // to aim a letter against, and the whole point is one letter at a time. It marks the point
   // that was asked for, which is the centre whenever the ring had room to be centred and is
   // not when the paper's edge held the ring back.
+  // Whole device pixels. `fillRect` antialiases a fractional rect even with
+  // `imageSmoothingEnabled` off, and the old arithmetic put the hairline at `px - 0.5 * q`:
+  // one CSS pixel of aim spread over two columns at half coverage, which is why it read as two
+  // stray ticks rather than as an instrument. The same rounding that stops the blur keeps the
+  // mark honest to within half a device pixel of the point it claims.
   const px = (at.cross.x * backing) / at.src.side;
   const py = (at.cross.y * backing) / at.src.side;
-  const arm = Math.max(6, Math.round(backing * 0.055));
-  const gap = Math.max(3, Math.round(backing * 0.028));
+  const t = Math.max(1, Math.round(q));
+  const hx = Math.round(px) - Math.round(t / 2);
+  const hy = Math.round(py) - Math.round(t / 2);
+  const arm = Math.max(12, Math.round(backing * 0.16));
+  const gap = Math.max(3, Math.round(backing * 0.02));
   // Difference rather than a colour. The hairline spends its life running out of the paper and
   // into a letter, and any one colour is invisible on whichever of the two it is darkest
   // against: the copper this was drew over black ink and vanished, which is precisely the
@@ -137,9 +145,9 @@ export function drawGlass(canvas, source, at, q) {
   ctx.save();
   ctx.globalCompositeOperation = 'difference';
   ctx.fillStyle = 'rgba(255,255,255,.88)';
-  ctx.fillRect(px - 0.5 * q, py - arm - gap, q, arm);
-  ctx.fillRect(px - 0.5 * q, py + gap, q, arm);
-  ctx.fillRect(px - arm - gap, py - 0.5 * q, arm, q);
-  ctx.fillRect(px + gap, py - 0.5 * q, arm, q);
+  ctx.fillRect(hx, hy - arm - gap, t, arm);
+  ctx.fillRect(hx, hy + gap, t, arm);
+  ctx.fillRect(hx - arm - gap, hy, arm, t);
+  ctx.fillRect(hx + gap, hy, arm, t);
   ctx.restore();
 }
