@@ -22,7 +22,7 @@
  */
 
 import { layout, pull, raster, typeField, paintSetting, dilateMax, coverageOf, FACE, PRINT_Q, PAPER_HEX } from './forme.js';
-import { DEFAULTS, SEEABLE, printModel, printSheet, distanceField } from './press.js';
+import { DEFAULTS, READABLE, SEEABLE, printModel, printSheet, distanceField } from './press.js';
 import { IN_TRUE, SHOP, WORTH_A_WORD, afterPull, dampPile, needsWork, openShop, wantsWiping, wipeForm, workBalls } from './shop.js';
 import { MAKE_UP, impose, signature } from './impose.js';
 import { cropLeaf, inkedForme, printForme, sheetOf } from './sheet.js';
@@ -2519,9 +2519,51 @@ function addCard(item) {
   refreshWet();
 }
 
+/**
+ * The figure a card prints: the one measurement its grade is actually made of.
+ *
+ * The rack used to print the inked area for every sheet, which decides one fault out of
+ * five and says nothing about the others -- measured on the rack itself, a clean sheet, a
+ * sheet fouled at ink 0.95 and damp 0.9, and a sheet short of ink all read the same two
+ * fields, and two of them read `100%`. A rack that is the record of when you did not has to
+ * be able to show which sheets failed, so each card prints the measurement its own word is
+ * counted from, in the unit the readout under the bed uses for it: a count of an area for
+ * three faults, a ratio for `pale`, and for a ghost whichever of its two depths crossed its
+ * bound -- `isSetOff` in grade.js tests both, and `observed` 2026-12-04, at the shop's own
+ * defaults it is the one counted across the open paper. A clean sheet has no complaint to
+ * measure, so it prints the number a clean sheet earns, which is the same one as before.
+ */
+function decider(item) {
+  const r = item.report;
+  const kind = grade(item);
+  if (kind === GRADE.SHORT) return pct(r.inked);
+  if (kind === GRADE.FOUL) return pct(r.fouled);
+  if (kind === GRADE.PALE) return `${r.contrast.toFixed(1)}:1`;
+  if (kind === GRADE.TINT) return pct(r.soiled);
+  if (kind === GRADE.SETOFF) return pct(item.ghostPeak > READABLE ? item.ghostPeak : item.ghostPaper);
+  return pct(r.inked);
+}
+
+/**
+ * The colour of that word: the docket's three-way, not a second opinion about severity.
+ *
+ * Rust for anything the shop refuses; sage for a clean pull; brass for the sheet whose own
+ * ink is sound but which took a ghost off the one below -- the same distinction `summary`
+ * draws under the bed, where brass means precisely *not* a refusal, so a rack of amber
+ * cards should not read as a rack of spoilt sheets, nor as a rack of good ones.
+ */
+function cardTone(item) {
+  if (grade(item) !== GRADE.CLEAN) return 'bad';
+  return item.ghostShows ? 'warn' : 'good';
+}
+
 function cardFor(item) {
-  const card = document.createElement('div');
+  // A card is a control -- it puts a sheet back on the bed -- and a div with a click handler
+  // is nothing to a keyboard. A button brings its own activation, so Enter and Space do what
+  // a tap does with no second handler to keep in step with the first.
+  const card = document.createElement('button');
   card.className = 'card';
+  card.type = 'button';
   // A card is the shape of what was printed: a leaf for a proof, the whole sheet for a
   // forme, which is why an octavo card is a wide strip and a proof card is a page.
   const grid = item.makeUp && item.makeUp !== 'leaf' ? signature(item.makeUp) : { cols: 1, rows: 1 };
@@ -2529,17 +2571,36 @@ function cardFor(item) {
   const cv = document.createElement('canvas');
   cv.style.width = `${cssW}px`; cv.style.height = `${cssH}px`;
   card.append(cv);
+  const number = run.length - run.indexOf(item);
+  const kind = grade(item);
+  const figure = decider(item);
   const meta = document.createElement('div');
   meta.className = 'meta';
-  const what = item.makeUp && item.makeUp !== 'leaf'
-    ? `${MAKE_UP[item.makeUp].short} \u00b7 ${pct(item.report.inked)}`
-    : `${item.recipe.size}/${item.recipe.size + item.recipe.lead} \u00b7 ${pct(item.report.inked)}`;
-  meta.innerHTML = `<b>#${run.length - run.indexOf(item)}</b><span>${what}</span>`;
+  // Pinned to the width of the print it hangs under. Left to itself the caption sizes the
+  // card, because a flex item will not shrink below its own text: measured at 1280 px, a
+  // `12/14 \u00b7 100%` card came out 116 px wide and a `12/14 \u00b7 59%` card 109 px, which is a
+  // rack whose sheets do not line up on the same peg. `JS owns THUMB_W`, so the width is
+  // written here rather than copied into a stylesheet that would drift from it.
+  meta.style.width = `${cssW}px`;
+  const tag = document.createElement('div');
+  tag.className = `tag ${cardTone(item)}`;
+  tag.textContent = kind;
+  const line = document.createElement('div');
+  line.className = 'no';
+  line.innerHTML = `<b>#${number}</b> \u00b7 ${figure}`;
+  meta.append(tag, line);
   card.append(meta);
   const dot = document.createElement('span');
   dot.className = 'wet';
   card.append(dot);
-  card.title = `Impression pulled ${new Date(item.t).toLocaleTimeString()} \u00b7 ink ${item.recipe.ink.toFixed(2)}, pressure ${item.recipe.pressure.toFixed(2)}, damp ${item.recipe.damp.toFixed(2)}${isSetOff(item) ? ' \u00b7 marked by set-off' : ''}`;
+  // The word and the figure are said out loud, because the caption is the whole of what a
+  // card shows and a screen reader gets nothing from a thumbnail. The recipe stays in the
+  // tooltip, which is where the numbers a borrowed sheet already puts back on the sliders
+  // belong; the make-up is said too, since a forme's picture is a plan and not an ink.
+  const madeUp = item.makeUp && item.makeUp !== 'leaf' ? `, a ${MAKE_UP[item.makeUp].short} forme` : '';
+  card.setAttribute('aria-label',
+    `Impression ${number}, graded ${kind} at ${figure}${madeUp}. Activate to put this sheet back on the bed.`);
+  card.title = `${kind} \u00b7 ${figure} \u00b7 pulled ${new Date(item.t).toLocaleTimeString()} \u00b7 ink ${item.recipe.ink.toFixed(2)}, pressure ${item.recipe.pressure.toFixed(2)}, damp ${item.recipe.damp.toFixed(2)}${isSetOff(item) ? ' \u00b7 marked by set-off' : ''}`;
   card.addEventListener('click', () => inspect(item, card));
   renderThumb(cv, item, cssW, cssH);
   return card;

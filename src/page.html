@@ -22,6 +22,10 @@
   --brass:#e2ab52;
   --rust:#c76b4a;
   --sage:#9db48f;
+  /* Damp, not good: the wet-sheet dot used to be `--sage`, the same green as a clean pull, and once
+   * the word under a sheet was colour-coded too the two greens sat twenty pixels apart on one
+   * card meaning opposite things. */
+  --damp:#84a9bc;
   --paper:#f4eede;
   --book:"Handpress Roman","DejaVu Serif","Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
   --ui:"DejaVu Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -747,15 +751,38 @@ canvas.proof{width:100%;height:74px;display:block;background:var(--paper);border
 .card::before{content:"";position:absolute;top:-3px;left:50%;margin-left:-4px;width:8px;height:8px;
   border-radius:50%;background:radial-gradient(circle at 35% 30%,#c8a45c,#7a5a25);
   box-shadow:0 1px 2px rgba(0,0,0,.55)}
-.card{position:relative;flex:0 0 auto;background:var(--panel);border:1px solid var(--hair);border-radius:8px;padding:7px;cursor:pointer}
+.card{position:relative;flex:0 0 auto;display:flex;flex-direction:column;appearance:none;-webkit-appearance:none;
+  font:inherit;color:inherit;text-align:left;background:var(--panel);border:1px solid var(--hair);border-radius:8px;
+  padding:7px;cursor:pointer}
 .card[aria-current=true]{border-color:#8a6a2c;box-shadow:0 0 0 1px #8a6a2c}
+.card:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
 .card canvas{display:block;background:var(--paper);border-radius:2px;box-shadow:0 4px 10px -6px #000}
-.card .meta{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:11px;margin-top:5px;font-variant-numeric:tabular-nums}
-.card .meta b{color:#d9cbb4;font-weight:600}
-.card .wet{position:absolute;top:-5px;right:-5px;width:13px;height:13px;border-radius:50%;background:var(--sage);
+/* Two lines, both inside the width of the print above them: the word the shop gave the
+ * sheet, then which impression it was and the figure that decided the word. The tones are
+ * the same three the line under the bed uses (see .hint), so the rack and the press cannot
+ * disagree about a sheet by colour alone.
+ * Pinned to the bottom of the card, because a forme's picture is a short strip and a leaf's
+ * is a whole page: measured at 390 px, a rack holding both put the formes' words in the
+ * middle of their cards and the leaves' words under their prints, so the row had no line to
+ * be read along. */
+.card .meta{margin-top:auto;padding-top:5px;font-variant-numeric:tabular-nums}
+.card .tag{font-size:11px;font-weight:600;line-height:1.3}
+.card .tag.good{color:var(--sage)}
+.card .tag.warn{color:var(--brass)}
+.card .tag.bad{color:var(--rust)}
+.card .no{font-size:11px;line-height:1.3;color:var(--muted)}
+.card .no b{color:#d9cbb4;font-weight:600}
+.card .wet{position:absolute;top:-5px;right:-5px;width:13px;height:13px;border-radius:50%;background:var(--damp);
   border:2px solid var(--panel);display:none}
 .card.wet .wet{display:block}
 .empty{color:#8d7c67;font-size:13px;padding:14px;border:1px dashed var(--hair);border-radius:8px}
+.legend{display:flex;flex-wrap:wrap;gap:3px 14px;margin:7px 0 0;color:var(--muted);font-size:11.5px;line-height:1.45}
+.legend i{font-style:normal;font-weight:600}
+.legend i.good{color:var(--sage)}
+.legend i.bad{color:var(--rust)}
+.legend i.warn{color:var(--brass)}
+.legend i.wetmark::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;
+  background:var(--damp);margin-right:5px;vertical-align:-1px}
 
 /*
  * A phone on its side is 844 x 390, and the leaf is taller than it is wide, so 390 px
@@ -1079,8 +1106,12 @@ footer a{color:var(--brass)}
 
 <section class="rack panel">
   <h2>Drying rack</h2>
-  <p id="rackNote">Every impression you pull goes up here. A green dot means the sheet is still wet: pull the next one too soon and it will take ink off this one. <span class="dayline" id="dayline" hidden></span></p>
+  <p id="rackNote">Every impression you pull goes up here, newest first. Tap a sheet to put it back on the bed. <span class="dayline" id="dayline" hidden></span></p>
   <div class="shelves" id="shelves"><p class="empty" id="rackEmpty">Nothing printed yet.</p></div>
+  <!-- The key goes under the rack rather than over it: on a phone the prose was measured at
+       eleven lines, which put the sheets themselves below the fold, and a key for a picture
+       belongs under the picture anyway. -->
+  <p class="legend">Under each sheet, the shop's word and the figure that decided it: <span><i class="good">green</i> clean</span><span><i class="bad">rust</i> a fault</span><span><i class="warn">amber</i> a ghost, not a fault</span><span><i class="wetmark"></i>still wet</span></p>
 </section>
 
 <footer id="foot"></footer>

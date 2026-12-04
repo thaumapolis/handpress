@@ -536,6 +536,31 @@ const tallied = (text) => [...text.split('\u2014').slice(1).join('').matchAll(/\
   .reduce((n, m) => n + Number(m[0]), 0);
 const overlaps = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 
+/*
+ * What the rack prints, newest first, with the two facts about its shape a visitor notices
+ * before any of the words: whether a caption wrapped, and whether it ran off the mount it is
+ * printed on. The tone is matched by colour against the key under the rack rather than by
+ * class name, because the claim worth pinning is that a card and the key are the same colour.
+ */
+function rackCards() {
+  const key = {};
+  for (const cls of ['good', 'bad', 'warn']) {
+    const el = document.querySelector(`.legend i.${cls}`);
+    key[cls] = el === null ? null : getComputedStyle(el).color;
+  }
+  return [...document.querySelectorAll('#shelves .card')].map((c) => {
+    const tag = c.querySelector('.tag');
+    const colour = getComputedStyle(tag).color;
+    return {
+      word: tag.textContent,
+      tone: Object.keys(key).find((cls) => key[cls] === colour) ?? 'unknown',
+      figure: c.querySelector('.no').textContent,
+      lines: c.querySelector('.meta').getClientRects().length,
+      escapes: Math.round(c.querySelector('.meta').getBoundingClientRect().right - c.getBoundingClientRect().right),
+    };
+  });
+}
+
 async function checkFrame(page, viewport) {
   const l = await page.evaluate(layout);
   const g = await page.evaluate(canvasStats, 'galley');
@@ -1426,6 +1451,17 @@ async function checkPull(page, viewport) {
     && percent(l1.readout.silt) === Math.round(a.fouled * 100),
     `${l1.readout.landed.match(/\d+%/)} vs ${Math.round(a.inked * 100)}% audited`);
   check(`${tag}: the impression goes up on the rack`, l1.cards === l0.cards + 1, `${l0.cards} to ${l1.cards}`);
+  // A card is the day's record of the sheet, so it has to be able to say which sheets failed.
+  // The rack used to print the inked area for every one of them, which is the number behind
+  // one fault out of five: measured on a rack of seven, a clean sheet and a sheet fouled at
+  // ink 0.95 and damp 0.9 both read `12/14 - 100%` while the line above counted spoilt sheets
+  // the pictures could not show. Each card now says the shop's word, and the figure that word
+  // is counted from. For a clean sheet -- which is what this pull was -- that figure is the
+  // same share the readout under the bed is holding up.
+  const first = (await page.evaluate(rackCards))[0];
+  check(`${tag}: the card says what the sheet is, in the readout's own figure`,
+    first.word === 'clean' && percent(first.figure) === percent(l1.readout.landed),
+    `"${first.word}" at ${first.figure} against ${l1.readout.landed}`);
   // The terms are worth reading before the first sheet and not afterwards: once the order is
   // under way the slot belongs to what the last pull did. The standing invitation to the
   // glass may still be in it, so what this watches is the height -- a sentence that costs a
@@ -1464,6 +1500,14 @@ async function checkPull(page, viewport) {
   check(`${tag}: and the ghost the line names is on the sheet as well`,
     ghostAfter.p25 < ghostBefore.p25 - 3,
     `the quarter-dark point went from ${ghostBefore.p25.toFixed(1)} to ${ghostAfter.p25.toFixed(1)}`);
+  // The rack's copy of the same judgement. Both of the bounds a ghost is tested against
+  // (`READABLE` for a ghost that reads as type, `FAULT.soiled` for one that simply greys the
+  // white) are at or above the send-back line for soiled paper, so whatever the card picked,
+  // a sheet it calls set-off has a figure past this number.
+  const ghosted = (await page.evaluate(rackCards))[0];
+  check(`${tag}: and the card on the rack calls it the same fault, past the bound`,
+    ghosted.word === 'set-off' && percent(ghosted.figure) >= Math.round(FAULT.soiled * 100),
+    `"${ghosted.word}" at ${ghosted.figure}, where the send-back line is ${Math.round(FAULT.soiled * 100)}%`);
   // The way out, measured: a thin predecessor still leaves a ghost past SEEABLE, so the
   // eye finds something and the line says what it is in brass, but under the send-back
   // line, so the sheet goes into the order. A fault with no cure is a lecture.
@@ -1475,6 +1519,12 @@ async function checkPull(page, viewport) {
   check(`${tag}: a thin film leaves a ghost the line names without sending the sheet back`,
     /clean pull/.test(cured.hint) && /set-off from the wet sheet below/.test(cured.hint),
     cured.hint.slice(0, 100));
+  // The third tone, and the only one of the three the key under the rack has to explain in
+  // words rather than by the word on the card: brass says the pull was sound and something
+  // else marked it. Same colour as the key's amber chip, or the key is lying.
+  const amber = (await page.evaluate(rackCards))[0];
+  check(`${tag}: a clean sheet with a ghost on it is keyed in the rack's own amber`,
+    amber.word === 'clean' && amber.tone === 'warn', `"${amber.word}" in ${amber.tone}`);
   // Heavy ink, only lightly dressed paper, and a body big enough that the film has
   // nowhere near enough travel to shut the counters: otherwise the sheet is fouled, and
   // a fouled sheet is reported as fouled -- correctly, and ahead of set-off in the
@@ -1489,6 +1539,59 @@ async function checkPull(page, viewport) {
   check(`${tag}: a ghost you can see is`, /set-off/.test(marked.hint), marked.hint.slice(0, 66));
   await page.evaluate(() => window.handpress.set({ size: 12 }));
   await rig(page, { ink: 0.55, pressure: 0.5, damp: 0.35 });
+
+  // Every caption on show, not just the newest. A card's width used to be set by its own
+  // text, which is how a rack came out 116 px and 109 px wide for two different sheets; a
+  // caption that wraps costs the panel a line at 390 px, where the strip is the width of the
+  // screen already. One line, inside its own mount, on every card, in every window here.
+  const all = await page.evaluate(rackCards);
+  check(`${tag}: every card is one line inside its own mount`,
+    all.length > 1 && all.every((c) => c.lines === 1 && c.escapes <= 0),
+    `${all.length} cards, ${Math.max(...all.map((c) => c.lines))} lines, widest ${Math.max(...all.map((c) => c.escapes))} px past the edge`);
+
+  // And the rack is a control rather than a wall of pictures. A tap has put a borrowed sheet
+  // back on the bed since the first rack; a keyboard could not reach the rack at all, because
+  // a card was a div with a listener on it. Enter two sheets down has to put *that* sheet on
+  // the bed and have the bed say the word the card said -- the agreement above, read from the
+  // other end, and through the key rather than the finger.
+  await page.evaluate(() => document.activeElement?.blur());
+  let hops = 0;
+  let seen = 0;
+  let picked = null;
+  while (hops < 60 && picked === null) {
+    await page.keyboard.press('Tab');
+    hops++;
+    const focused = await page.evaluate(() => {
+      const a = document.activeElement;
+      if (a === null || !a.classList.contains('card')) return null;
+      return { word: a.querySelector('.tag').textContent, label: a.getAttribute('aria-label') };
+    });
+    if (focused === null) continue;
+    seen++;
+    // The second card the keyboard reaches, so that the bed cannot pass by merely still
+    // showing whatever the last pull left there.
+    if (seen === 2) picked = focused;
+  }
+  check(`${tag}: a keyboard can reach the drying rack`, seen >= 2, `${seen} cards in ${hops} tabs`);
+  if (picked !== null) {
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(300);
+    // The verdict rather than the line under the paper. The line has its own true thing to
+    // say about a borrowed sheet -- that it came off other settings than the dials are now
+    // showing, which it says instead of grading the sheet -- and the verdict is where the
+    // press judges the paper itself, sheet by sheet, whoever pulled it.
+    // Which sheet the press now judges, twice over: the rack marks the card it has put on
+    // the bed, and the verdict -- not the line under the paper, which has its own true thing
+    // to say about a borrowed sheet -- names the fault the card names.
+    const shown = await page.evaluate(() => ({
+      current: (document.querySelector('#shelves .card[aria-current=true]') ?? null) === null
+        ? null : document.querySelector('#shelves .card[aria-current=true]').getAttribute('aria-label'),
+      verdict: document.getElementById('verdict').textContent.toLowerCase(),
+    }));
+    check(`${tag}: Enter on a card puts that sheet on the bed, and the verdict says its word`,
+      shown.current === picked.label && shown.verdict.includes(picked.word),
+      `${shown.current === picked.label ? 'that sheet' : 'a different sheet'} on the bed; "${picked.word}" against "${shown.verdict.slice(0, 38)}"`);
+  }
   return { after, a };
 }
 
