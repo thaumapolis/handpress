@@ -575,7 +575,14 @@ function layout() {
       beatable: !document.getElementById('beatInk').disabled,
       said: document.getElementById('ballsN').textContent.trim(),
       pileSaid: document.getElementById('pileN').textContent.trim(),
-      grime: window.handpress.shop().grime,
+      grime: window.handpress.shop().grime, wear: window.handpress.shop().wear,
+      // The step each row carries from the last sheet, as the browser has it: whether the
+      // mark is up at all, how wide it is in screen pixels, and how wide the track is.
+      steps: ['charge', 'wet', 'grime', 'wear'].map((k) => {
+        const was = document.querySelector(`.row[data-state=${JSON.stringify(k)}] .was`);
+        return { k, shown: !was.hidden, px: was.hidden ? 0 : was.getBoundingClientRect().width,
+                 track: was.parentElement.getBoundingClientRect().width };
+      }),
       formWant: document.getElementById('rowForm').classList.contains('want'),
       wipeReady: !document.getElementById('wipeForm').disabled,
       formSaid: document.getElementById('formN').textContent.trim(),
@@ -1140,6 +1147,27 @@ async function checkShop(page, viewport) {
   check(`${tag}: the pull spends what ink there was, and the row shows it`,
     spent.shop.charge < 0.12 - 0.005 && spent.shop.said.includes(spent.shop.charge.toFixed(2)),
     `0.12 to ${spent.shop.charge.toFixed(3)}, read out as ·${spent.shop.said}·`);
+
+  // The bill, on the row it was spent from. The four numbers do change while the plate is
+  // over the bed, but a row reading 0.44 when the light comes back is no news to anybody
+  // who did not remember 0.49, and the whole economy of the press is in that gap. So each
+  // row keeps a step between the value the sheet left and the value it found. Two things
+  // are worth pinning: that the step is there exactly when the row moved far enough to see
+  // it, and that its width *is* the distance rather than a mark parked somewhere plausible.
+  const spentRow = { charge: spent.shop.charge, wet: spent.shop.wet,
+                     grime: spent.shop.grime, wear: spent.shop.wear };
+  const shortRow = { charge: short.shop.charge, wet: short.shop.wet,
+                     grime: short.shop.grime, wear: short.shop.wear };
+  const min = await page.evaluate(() => window.handpress.spendMin());
+  for (const k of ['charge', 'wet', 'grime', 'wear']) {
+    const step = spent.shop.steps.find((s) => s.k === k);
+    const moved = Math.abs(shortRow[k] - spentRow[k]);
+    check(`${tag}: the ${k} row marks the step the sheet took, and only that far`,
+      step.shown === (moved >= min)
+      && (moved < min || Math.abs(step.px - moved * step.track) <= 1.5),
+      `${k} ${shortRow[k].toFixed(3)} to ${spentRow[k].toFixed(3)}: step ${step.shown}`
+      + ` at ${step.px.toFixed(1)} px of a ${step.track.toFixed(0)} px track, bar at ${min}`);
+  }
   check(`${tag}: the rack keeps an account of the day, and it adds up`,
     spent.day.startsWith('Today:') && tallied(spent.day) === spent.cards,
     `${spent.day.trim()} against ${spent.cards} cards`);
@@ -1148,16 +1176,36 @@ async function checkShop(page, viewport) {
   // slate (you cannot lift more ink off a table than is lying on it), and worth doing.
   await page.click('#beatInk');
   const beat = await page.evaluate(layout);
+  // A step is a remark about one sheet. The moment the row moves for another reason it is
+  // a remark about a sheet nobody is looking at, so working the balls retires the mark the
+  // last pull left -- and the rows that did *not* just move keep theirs.
+  const othersKept = ['wet', 'grime', 'wear']
+    .every((k) => beat.shop.steps.find((s) => s.k === k).shown === spent.shop.steps.find((s) => s.k === k).shown);
+  check(`${tag}: and putting the press right retires that row's mark and no other`,
+    beat.shop.steps.find((s) => s.k === 'charge').shown === false && othersKept,
+    `standing after working: ${beat.shop.steps.filter((s) => s.shown).map((s) => s.k).join(', ') || 'none'}`);
   check(`${tag}: working the balls brings them most of the way to the slate, and never past it`,
     beat.shop.charge > 0.12 + (beat.shop.aim - 0.12) * 0.5 && beat.shop.charge <= beat.shop.aim + 1e-12,
     `0.12 to ${beat.shop.charge.toFixed(2)} of ${beat.shop.aim.toFixed(2)}`);
   await page.click('#beatInk');
+  const charged = await page.evaluate(() => window.handpress.shop().charge);
   await page.evaluate(() => window.handpress.pull());
   await page.waitForTimeout(350);
   const worked = await page.evaluate(() => window.handpress.audit());
+  const workedLayout = await page.evaluate(layout);
   check(`${tag}: and the same press, worked, puts the type on the sheet`,
     worked.inked > shortInk + 0.15,
     `${(shortInk * 100).toFixed(0)}% of the type landed short, ${(worked.inked * 100).toFixed(0)}% after working`);
+
+  // The loop above lets a row off with drawing nothing when the row barely moved, which is
+  // right and also a rule that could be satisfied by never drawing a step at all. On a press
+  // that has just been worked the ink row moves by a twentieth of a charge or more, so here
+  // the mark has to be on the screen -- and still the same length as the distance.
+  const full = workedLayout.shop.steps.find((s) => s.k === 'charge');
+  check(`${tag}: a worked press leaves a step a visitor can see`,
+    full.shown && Math.abs(full.px - Math.abs(charged - workedLayout.shop.charge) * full.track) <= 1.5,
+    `${charged.toFixed(3)} to ${workedLayout.shop.charge.toFixed(3)}: ${full.px.toFixed(1)} px of a `
+    + `${full.track.toFixed(0)} px track, ${full.shown ? 'drawn' : 'not drawn'}`);
 
   // The honesty of the whole interface, in one assertion: a sheet prints with the ink
   // the press has, so moving the ink you *want* must change nothing until something

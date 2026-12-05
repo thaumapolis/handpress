@@ -153,10 +153,10 @@ const els = {
   makeUp: $('makeUp'), oMakeUp: $('oMakeUp'), makeUpNote: $('makeUpNote'),
   rLanded: $('rLanded'), rDensity: $('rDensity'), rSilt: $('rSilt'), rSoil: $('rSoil'),
   rBite: $('rBite'), verdict: $('verdict'), keep: $('keep'), kept: $('kept'),
-  rowBalls: $('rowBalls'), ballsBar: $('ballsBar'), ballsLine: $('ballsLine'), ballsN: $('ballsN'), beatInk: $('beatInk'),
-  rowPile: $('rowPile'), pileBar: $('pileBar'), pileLine: $('pileLine'), pileN: $('pileN'), wetPile: $('wetPile'),
-  rowForm: $('rowForm'), formBar: $('formBar'), formLine: $('formLine'), formN: $('formN'), wipeForm: $('wipeForm'),
-  rowWear: $('rowWear'), wearBar: $('wearBar'), wearLine: $('wearLine'), wearN: $('wearN'), recast: $('recast'),
+  rowBalls: $('rowBalls'), ballsBar: $('ballsBar'), ballsLine: $('ballsLine'), ballsWas: $('ballsWas'), ballsN: $('ballsN'), beatInk: $('beatInk'),
+  rowPile: $('rowPile'), pileBar: $('pileBar'), pileLine: $('pileLine'), pileWas: $('pileWas'), pileN: $('pileN'), wetPile: $('wetPile'),
+  rowForm: $('rowForm'), formBar: $('formBar'), formLine: $('formLine'), formWas: $('formWas'), formN: $('formN'), wipeForm: $('wipeForm'),
+  rowWear: $('rowWear'), wearBar: $('wearBar'), wearLine: $('wearLine'), wearWas: $('wearWas'), wearN: $('wearN'), recast: $('recast'),
   dayline: $('dayline'), shelves: $('shelves'), rackEmpty: $('rackEmpty'), foot: $('foot'),
 };
 
@@ -2042,6 +2042,10 @@ async function pullImpression() {
   }
   pulling = true;
   els.pull.disabled = true;
+  // Where every row stands before this sheet. Read here, at the top, rather than at the
+  // moment of printing: the shop is spent somewhere inside the arithmetic below, and the
+  // price is only knowable as the distance across all of it.
+  const was = { charge: shop.charge, wet: shop.wet, grime: shop.grime, wear: shop.wear };
   // Nobody pulls with the paper off the bed. If the forme is standing naked under the lamp
   // the sheet goes back down first, so that what a visitor watches is paper being printed
   // rather than a print arriving where iron was a moment ago.
@@ -2206,6 +2210,10 @@ async function pullImpression() {
   // pays for it in the same instant, which is the only moment the two can be seen to
   // belong to one another.
   await until(started, down);
+  // The shop's proof is not the visitor's sheet: on arrival nobody has seen a row yet to
+  // watch it move, and four unexplained marks over the first screen are a worse teacher
+  // than the sentence the proof already prints under the paper.
+  if (!opening) payFor(was);
   paintBed();
   paintPager();
   readout(shown() ?? item);
@@ -2396,6 +2404,42 @@ function paintGauge() {
 }
 
 /**
+ * Where each shop row stood before the last sheet, keyed by the row's own `data-state`.
+ *
+ * A pull spends ink and water and gains grime and wear in the same instant that it prints,
+ * and the page has always said so -- in its own instructions, and in four numbers that
+ * change while the plate is over the bed. The numbers were never enough: a row reading 0.44
+ * when the light comes back carries no news for anybody who did not remember 0.49, and
+ * remembering is not something a first visitor can be asked to do while watching a press.
+ * So each row keeps the distance the last sheet moved it, drawn as a step on its own track.
+ *
+ * Deliberately not a timer. The step stands until that row moves for some other reason --
+ * then it is a remark about a sheet nobody is looking at -- and a mark that faded on its own
+ * would make every picture of this shop depend on the second it was taken in.
+ */
+let paid = {};
+let paidAt = {};
+
+/** Below about a pixel of track a step is invisible, and an invisible mark is just noise. */
+const SPEND_MIN = 0.01;
+
+/** Say what this sheet left behind, for as long as it stays the last thing that moved the rows. */
+function payFor(was) {
+  paid = was;
+  paidAt = { charge: shop.charge, wet: shop.wet, grime: shop.grime, wear: shop.wear };
+}
+
+/** Drop any step whose row has since moved for a reason that is not the sheet it marks. */
+function settleSpend() {
+  for (const key of Object.keys(paid)) {
+    if (shop[key] !== paidAt[key]) {
+      delete paid[key];
+      delete paidAt[key];
+    }
+  }
+}
+
+/**
  * The three states of the shop, as three rows you can act on.
  *
  * Each row answers two questions in one place: what the press has, and what you asked
@@ -2404,10 +2448,11 @@ function paintGauge() {
  * The markup is static so the buttons keep their listeners; this only moves numbers.
  */
 function paintShop() {
-  shopRow(els.rowBalls, els.ballsBar, els.ballsLine, els.ballsN, shop.charge, 'ink', { at: state.ink, kind: 'aim' });
-  shopRow(els.rowPile, els.pileBar, els.pileLine, els.pileN, shop.wet, 'damp', { at: state.damp, kind: 'aim' });
-  shopRow(els.rowForm, els.formBar, els.formLine, els.formN, shop.grime, 'grime', { at: SHOP.WIPE_AT, kind: 'worst' });
-  shopRow(els.rowWear, els.wearBar, els.wearLine, els.wearN, shop.wear, 'wear', { at: IN_TRUE, kind: 'worst' });
+  settleSpend();
+  shopRow(els.rowBalls, els.ballsBar, els.ballsLine, els.ballsWas, els.ballsN, shop.charge, 'ink', { at: state.ink, kind: 'aim' });
+  shopRow(els.rowPile, els.pileBar, els.pileLine, els.pileWas, els.pileN, shop.wet, 'damp', { at: state.damp, kind: 'aim' });
+  shopRow(els.rowForm, els.formBar, els.formLine, els.formWas, els.formN, shop.grime, 'grime', { at: SHOP.WIPE_AT, kind: 'worst' });
+  shopRow(els.rowWear, els.wearBar, els.wearLine, els.wearWas, els.wearN, shop.wear, 'wear', { at: IN_TRUE, kind: 'worst' });
   els.beatInk.disabled = !needsWork(shop.charge, state.ink);
   els.wetPile.disabled = !needsWork(shop.wet, state.damp);
   // No aim to be out of true with, so the row asks its own question -- deep enough to
@@ -2426,8 +2471,21 @@ function paintShop() {
  * than passing in a pre-decided boolean, is what keeps a notch from pointing at one line while
  * the colour lights up at another.
  */
-function shopRow(row, bar, mark, num, have, kind, line) {
+function shopRow(row, bar, mark, was, num, have, kind, line) {
   bar.style.width = `${(Math.max(0, Math.min(1, have)) * 100).toFixed(0)}%`;
+  // The step, as the distance between the two values it joins: the fill's own edge is one
+  // end and this mark is the other, so the bar says what the sheet took without a number
+  // having to be read. Clamped like the fill, because a row clamps and a step that did not
+  // would be a line drawn past the end of the thing it measures.
+  const from = paid[row.dataset.state];
+  const moved = from !== undefined && Math.abs(from - have) >= SPEND_MIN;
+  was.hidden = !moved;
+  if (moved) {
+    const near = Math.max(0, Math.min(1, Math.min(from, have)));
+    const far = Math.max(0, Math.min(1, Math.max(from, have)));
+    was.style.left = `${(near * 100).toFixed(2)}%`;
+    was.style.width = `${((far - near) * 100).toFixed(2)}%`;
+  }
   const lit = line.kind === 'aim' ? needsWork(have, line.at) : have > line.at;
   row.classList.toggle('want', lit);
   num.innerHTML = `${have.toFixed(2)} &middot; ${wordFor(kind, have)}`;
@@ -3312,6 +3370,9 @@ function init() {
     // The two lines the shop judges its own rows against, for the checks that have to know
     // where a notch should sit without keeping a second copy of the numbers here.
     lines: () => ({ aim: IN_TRUE, wipeAt: SHOP.WIPE_AT }),
+    // The least distance a row will mark. A check that decides whether a step *should* be
+    // there has to ask the press where its own bar is, rather than keep a second copy.
+    spendMin: () => SPEND_MIN,
     // How long a sheet stays wet enough to mark the next one laid on it. The check that
     // watches the sheen go away needs the press's number, not a copy that can drift.
     dryMs: () => DRY_MS,

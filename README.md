@@ -32,7 +32,7 @@ A hand press you can work: set type in a stick, lock it up, ink a leather ball, 
 
 ## The press keeps its own accounts
 
-Three dials would make this a filter. A press is not three dials: it is a shop with a state, and the state is what prints. The sliders say what you want; the four rows under them say what the shop **has**, and the sheet is printed from the second, never the first.
+Three dials would make this a filter. A press is not three dials: it is a shop with a state, and the state is what prints. The sliders say what you want; the four rows under them say what the shop **has**, and the sheet is printed from the second, never the first. Each row also keeps what the last sheet took: a pale step on the bar between where the row stood and where the pull left it, standing until that row moves for another reason.
 
 | | What you set | What the press has | What puts it right |
 | --- | --- | --- | --- |

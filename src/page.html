@@ -836,6 +836,23 @@ canvas.proof{width:100%;height:74px;display:block;background:var(--paper);border
  */
 .shop .bar b{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;border-radius:1px;
   background:var(--cream);box-shadow:0 0 3px rgba(0,0,0,.55)}
+
+/*
+ * The step the last sheet took along this row, drawn as the distance it is.
+ *
+ * A pull spends ink and water and gains grime and wear in the same instant it prints -- the
+ * instructions under "Pull, and see what it cost" have always promised this -- and the four
+ * numbers do change while the plate is over the bed. What they could not show was the gap: a
+ * row reading 0.44 when the light comes back says nothing to anybody who did not remember
+ * 0.49. So the bar keeps the piece this sheet took as a paler stump of itself, one end at the
+ * fill's edge and the other where the row stood.
+ *
+ * Full height and dim rather than a thin bright line, which is the second attempt: at 2px
+ * high and half opacity the mark read as a glint along the top of the fill, and a glint is
+ * not a bill. The notch above it stays the louder of the two -- bright, 2px, and a judgement
+ * about where the row ought to be -- so nothing here is left to compete with it.
+ */
+.shop .bar .was{position:absolute;top:0;bottom:0;border-radius:1px;background:var(--cream);opacity:.2}
 .shop .ghost{grid-column:2;grid-row:2;min-height:40px;padding:0 11px;font-size:12.5px;
   white-space:nowrap}
 /* Out of true with what you asked for. The bar takes the colour the rest of the page
@@ -1218,25 +1235,25 @@ footer a{color:var(--brass)}
       aria-label="A proof of the opening words, printed as the shop stands right now"></canvas>
     <p class="proofnote" id="proofNote"></p>
     <div class="shop">
-      <p class="shopnote">The sliders are what you want; these four are what the shop <i>has</i>: every pull spends ink, dries the pile and fouls the form. The notch is that row's line.</p>
+      <p class="shopnote">The sliders are what you want; these four are what the shop <i>has</i>: every pull spends ink, dries the pile and fouls the form. The notch is that row's line; the pale step is what the last sheet took.</p>
       <div class="row" id="rowBalls" data-state="charge" title="What the leather balls carry: lamp black worked into leather with linseed., so it falls as the day goes on. The notch is the ink you set on the slate.">
         <div class="top"><span class="k">On the balls</span><output class="n" id="ballsN">0.55 &middot; fair</output></div>
-        <div class="bar"><i id="ballsBar" style="width:55%"></i><b id="ballsLine" aria-hidden="true"></b></div>
+        <div class="bar"><i id="ballsBar" style="width:55%"></i><b id="ballsLine" aria-hidden="true"></b><span class="was" id="ballsWas" aria-hidden="true" hidden></span></div>
         <button class="ghost" id="beatInk" type="button">work the balls</button>
       </div>
       <div class="row" id="rowPile" data-state="wet" title="The pile of paper, dressed with a wet cloth so it will take the film. It dries sheet by sheet. The notch is the dampness you dressed the pile for.">
         <div class="top"><span class="k">The pile</span><output class="n" id="pileN">0.35 &middot; damp</output></div>
-        <div class="bar"><i id="pileBar" style="width:35%"></i><b id="pileLine" aria-hidden="true"></b></div>
+        <div class="bar"><i id="pileBar" style="width:35%"></i><b id="pileLine" aria-hidden="true"></b><span class="was" id="pileWas" aria-hidden="true" hidden></span></div>
         <button class="ghost" id="wetPile" type="button">damp the paper</button>
       </div>
       <div class="row" id="rowForm" data-state="grime" title="Ink ground into the shoulders of the sorts, the spacebands and the leads, where nothing prints it off again. Lay a sheet hard enough and the paper takes it: the whites grey over. The cloth puts this right. The notch is the fouling worth getting up to wipe for.">
         <div class="top"><span class="k">The form</span><output class="n" id="formN">0.00 &middot; wiped clean</output></div>
-        <div class="bar"><i id="formBar" style="width:0%"></i><b id="formLine" aria-hidden="true"></b></div>
+        <div class="bar"><i id="formBar" style="width:0%"></i><b id="formLine" aria-hidden="true"></b><span class="was" id="formWas" aria-hidden="true" hidden></span></div>
         <button class="ghost" id="wipeForm" type="button" disabled>wipe the form</button>
       </div>
       <div class="row" id="rowWear" data-state="wear" title="The face of the type, battered by use: a worn sort leaves less of itself behind. Only fresh metal puts this right. The notch is the wear worth casting a new face for.">
         <div class="top"><span class="k">Face worn</span><output class="n" id="wearN">0.00 &middot; as cast</output></div>
-        <div class="bar"><i id="wearBar" style="width:0%"></i><b id="wearLine" aria-hidden="true"></b></div>
+        <div class="bar"><i id="wearBar" style="width:0%"></i><b id="wearLine" aria-hidden="true"></b><span class="was" id="wearWas" aria-hidden="true" hidden></span></div>
         <button class="ghost" id="recast" type="button">new fount</button>
       </div>
     </div>
