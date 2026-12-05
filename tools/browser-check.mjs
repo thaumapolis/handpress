@@ -660,7 +660,7 @@ function layout() {
     // stations, `#station-stick` being 777 px down an 844-tall window -- so they are
     // measured beside the buttons rather than exempted for being prose.
     targets: ['#pull', '#keep', '#flip', '#lift', '#prevPage', '#nextPage', '#presets button',
-      '#beatInk', '#wetPile', '#wipeForm', '#recast'].map((s) => {
+      '#beatInk', '#wetPile', '#wipeForm', '#recast', '#voice'].map((s) => {
       const el = document.querySelector(s);
       const r = el.getBoundingClientRect();
       return { s, w: Math.round(r.width), h: Math.round(r.height) };
@@ -983,24 +983,34 @@ async function checkFrame(page, viewport) {
   // and each action sits under its own reading, which is what keeps a button tied to the
   // thing it mends once it no longer shares the number's line.
   const columns = await page.evaluate(() => [...document.querySelectorAll('.shop .row')].map((row) => {
-    const box = (sel) => row.querySelector(sel).getBoundingClientRect();
+    // The voice row belongs to this table and has no scale to draw: it says sounding or
+    // silent, and a bar on a two-state thing would advertise a continuum that does not
+    // exist. So the bar is read where one exists, and every other column rule is asked of
+    // all five rows -- the button box, the right edge, the height, the wrap.
+    const box = (sel) => {
+      const el = row.querySelector(sel);
+      return el === null ? null : el.getBoundingClientRect();
+    };
     const action = box('button');
     const value = box('.n');
+    const bar = box('.bar');
     return {
       id: row.id,
-      flushRight: Math.round(value.right) === Math.round(row.getBoundingClientRect().right),
-      bar: Math.round(box('.bar').width),
+      barred: bar !== null,
+      flushRight: value !== null && Math.round(value.right) === Math.round(row.getBoundingClientRect().right),
+      bar: bar === null ? null : Math.round(bar.width),
       action: Math.round(action.width),
       clipped: action.width < action.scrollWidth - 1,
       under: action.top >= value.bottom - 1,
       height: Math.round(row.getBoundingClientRect().height),
     };
   }));
-  const distinct = (key) => new Set(columns.map((c) => c[key])).size;
-  check(`${tag}: the state rows are one table`, columns.length === 4
-    && distinct('bar') === 1 && distinct('action') === 1 && distinct('height') === 1
+  const distinct = (key, rows = columns) => new Set(rows.map((c) => c[key])).size;
+  const barred = columns.filter((c) => c.barred);
+  check(`${tag}: the state rows are one table`, columns.length === 5 && barred.length === 4
+    && distinct('bar', barred) === 1 && distinct('action') === 1 && distinct('height') === 1
     && columns.every((c) => c.flushRight && c.under && !c.clipped),
-    columns.length === 4 ? JSON.stringify(columns) : `${columns.length} rows found`);
+    columns.length === 5 ? JSON.stringify(columns) : `${columns.length} rows found`);
   // The copy box is the one place the app shows a run of text it did not lay out
   // itself, so it can cut a line of type in half -- and a sliced line reads as a
   // broken frame rather than as more text above. Measured the way the slice happens:
@@ -3897,6 +3907,153 @@ async function checkWet(page, viewport) {
 }
 
 /**
+ * The press's voice, measured rather than heard.
+ *
+ * Nobody in this loop has ears, and a screenshot cannot see a sound, so the claim is made
+ * the way every other claim here is made: off the numbers. `src/sound.js` exports the two
+ * graph builders it uses, and the check renders them through an `OfflineAudioContext` --
+ * which needs no sound device, no speaker and no audio policy, renders at a fixed sample
+ * rate from a fixed noise bed, and therefore answers with the same figure every run. What
+ * is asserted is what the README says the voice *is*: a rendering of the platen's force and
+ * the paper's dampness, in the direction a body would get louder or duller.
+ *
+ * Its own page, because it is the only check that switches the sound on, and a page with a
+ * live AudioContext is a state nothing else here should inherit.
+ */
+async function checkVoice(page, viewport) {
+  const tag = viewport.name;
+  const render = (kind, options) => page.evaluate(async ([k, o]) => {
+    const sr = 44100;
+    const oc = new OfflineAudioContext(1, Math.round(sr * 0.8), sr);
+    window.handpress.sound[k](oc, { ...o, at: 0.02 });
+    const d = (await oc.startRendering()).getChannelData(0);
+    let peak = 0, energy = 0, last = 0, winPeak = 0, winStart = 0;
+    for (let i = 0; i < d.length; i++) {
+      const a = Math.abs(d[i]);
+      if (a > peak) peak = a;
+      energy += d[i] * d[i];
+      if (a > 0.0005 * Math.max(1, peak)) last = i;
+      if (a > winPeak) { winPeak = a; winStart = i; }
+    }
+    // Crossings inside the loudest 40 ms: a cheap proxy for "where did the ear put this".
+    let sign = 0, crossings = 0;
+    for (let i = winStart; i < Math.min(d.length, winStart + Math.round(sr * 0.04)); i++) {
+      const s = d[i] >= 0 ? 1 : -1;
+      if (sign !== 0 && s !== sign) crossings++;
+      sign = s;
+    }
+    // And how much of the energy a 300 Hz one-pole keeps, which is the difference between a
+    // thud and a hiss.
+    const k2 = 1 - Math.exp(-2 * Math.PI * 300 / sr);
+    let lp = 0, lpEnergy = 0;
+    for (let i = 0; i < d.length; i++) { lp += k2 * (d[i] - lp); lpEnergy += lp * lp; }
+    return {
+      peak: Math.round(peak * 1000) / 1000,
+      tailMs: Math.round((last / sr) * 1000),
+      lowShare: Math.round((lpEnergy / Math.max(energy, 1e-12)) * 100) / 100,
+      approxHz: Math.round(crossings / 2 / 0.04),
+    };
+  }, [kind, options]);
+
+  // Before anything is clicked: the page must not own an audio context. A context created
+  // without a gesture is either a policy violation or a silent tab, and both are the app's
+  // problem, not the browser's.
+  const quiet = await page.evaluate(() => window.handpress.voice());
+  check(`${tag}: the press opens no audio device before a hand moves`,
+    quiet.active === false && quiet.on === true, JSON.stringify(quiet));
+
+  const soft = await render('impression', { force: 0.2, damp: 0.35 });
+  const shop = await render('impression', { force: 0.5, damp: 0.35 });
+  const hard = await render('impression', { force: 0.95, damp: 0.35 });
+  check(`${tag}: a harder throw is a louder press`,
+    hard.peak >= 2 * soft.peak && shop.peak > soft.peak && hard.peak > shop.peak,
+    `peak ${soft.peak} at 0.2, ${shop.peak} at 0.5, ${hard.peak} at 0.95`);
+  check(`${tag}: and what it makes is a thud, not a hiss`,
+    shop.lowShare >= 0.6 && shop.approxHz > 60 && shop.approxHz < 500 && shop.tailMs < 400,
+    `${(100 * shop.lowShare).toFixed(0)}% of the energy under 300 Hz, about ${shop.approxHz} Hz, `
+    + `gone by ${shop.tailMs} ms`);
+
+  const soggy = await render('impression', { force: 0.95, damp: 0.9 });
+  const crispPull = await render('impression', { force: 0.95, damp: 0.05 });
+  check(`${tag}: a damp sheet cushions the iron`,
+    soggy.peak < crispPull.peak && soggy.approxHz < crispPull.approxHz,
+    `damp ${soggy.peak} at about ${soggy.approxHz} Hz against dry `
+    + `${crispPull.peak} at about ${crispPull.approxHz} Hz`);
+
+  // The paper's own voice, which is the sound the app's copy has always promised: "the
+  // sheets begin to sound different when you turn them over".
+  const dryPaper = await render('handling', { damp: 0 });
+  const wetPaper = await render('handling', { damp: 1 });
+  check(`${tag}: a dry sheet crackles and a wet one flops`,
+    dryPaper.approxHz > wetPaper.approxHz && dryPaper.tailMs < wetPaper.tailMs,
+    `dry about ${dryPaper.approxHz} Hz over ${dryPaper.tailMs} ms against wet `
+    + `about ${wetPaper.approxHz} Hz over ${wetPaper.tailMs} ms`);
+  check(`${tag}: and the paper never drowns the press`,
+    dryPaper.peak < shop.peak && wetPaper.peak < shop.peak,
+    `handling peaks ${dryPaper.peak} and ${wetPaper.peak} against the pull's ${shop.peak}`);
+
+  // The device opens on a *hand*, not on a call. The shop pulls its own proof before there
+  // is anybody to hear it, and a page that opens an audio device before a visitor has decided
+  // anything has got the ask wrong, however quiet its intentions. So this is clicked rather
+  // than evaluated -- and every `handpress.pull()` in the rest of this file stays silent,
+  // which is what makes the assertion below a fact about gestures rather than about pulls.
+  await page.click('#pull');
+  await page.waitForTimeout(900);
+  const pulled = await page.evaluate(() => window.handpress.voice());
+  check(`${tag}: a hand on the press opens its voice, and the shop's own proof does not`,
+    pulled.active === true && pulled.state !== 'off' && pulled.on === true,
+    JSON.stringify(pulled));
+
+  // The sentence the code assembles is not automatically the sentence the page shows: an
+  // expression short in a `+`-joined footer ends early by automatic semicolon insertion, and
+  // the rest of the string becomes a statement that does nothing. This pin is the cheapest
+  // thing that can see that, and it saw one the day it was written.
+  const foot = await page.evaluate(() => document.getElementById('foot').textContent);
+  check(`${tag}: and the footer says what happens to your copy and to your ears`,
+    /Nothing is fetched/.test(foot) && /heard as well as seen/.test(foot), foot.slice(-150));
+
+  // The footer quotes the row by name, in quotation marks, so it has to quote the words that
+  // are on the button. `observed` the day the voice shipped: the sentence promised "ring the
+  // press" on a page whose row said "silence the press", because the sound starts wanted and
+  // nobody had looked at the two of them together. A page that describes its own control in
+  // the wrong words teaches the reader that the copy is decoration.
+  const namesRow = () => page.evaluate(() => {
+    const label = document.getElementById('voice').textContent;
+    return { label, quoted: document.getElementById('foot').textContent.includes(`\u201c${label}\u201d`) };
+  });
+  const sounding = await namesRow();
+  check(`${tag}: and the footer names the row that is on the page`, sounding.quoted,
+    `the row says "${sounding.label}", quoted in the footer: ${sounding.quoted}`);
+
+  await page.click('#voice');
+  const silenced = await namesRow();
+  check(`${tag}: the row takes the sound away and both words say so`,
+    (await page.evaluate(() => window.handpress.voice())).on === false
+    && silenced.label === 'ring the press'
+    && (await page.textContent('#voiceN')) === 'silent',
+    `"${silenced.label}" / "${await page.textContent('#voiceN')}"`);
+  check(`${tag}: and the footer follows the row down to silence`, silenced.quoted,
+    `the row says "${silenced.label}", quoted in the footer: ${silenced.quoted}`);
+
+  // Silenced has to mean silenced: the context stays open -- a browser does not hand the
+  // device back -- so what can be watched is that the press is not wanted any more and that
+  // a pull still does everything else it does.
+  const pulls = await page.evaluate(() => window.handpress.counters.pull);
+  await page.click('#pull');
+  await page.waitForTimeout(900);
+  check(`${tag}: and a silenced press still prints a sheet`,
+    await page.evaluate(() => window.handpress.counters.pull) === pulls + 1
+    && (await page.evaluate(() => window.handpress.voice())).on === false,
+    `${pulls} pulls before, ${await page.evaluate(() => window.handpress.counters.pull)} after`);
+
+  await page.click('#voice');
+  check(`${tag}: ringing it back is the same door on the way round`,
+    (await page.evaluate(() => window.handpress.voice())).on === true
+    && (await page.textContent('#voiceN')) === 'sounding',
+    await page.textContent('#voice'));
+}
+
+/**
  * Wait for the wet sheen to finish the fade it is in.
  *
  * The press raises the sheen as it paints a sheet and the fade takes 1.4 s, so a frame
@@ -3994,6 +4151,15 @@ for (const viewport of VIEWPORTS) {
   await checkGlass(glass.page, viewport);
   check(`${viewport.name}: the glass left its page able to draw`, glass.problems.length === 0, glass.problems.join(' | '));
   await glass.ctx.close();
+
+  // Its own page, one aspect, and the only place the sound is switched on.
+  if (viewport.name === 'desktop') {
+    const sounding = await openPage(browser, viewport);
+    await checkVoice(sounding.page, viewport);
+    check(`${viewport.name}: the voice left its page able to draw`, sounding.problems.length === 0,
+      sounding.problems.join(' | '));
+    await sounding.ctx.close();
+  }
 
   // Its own page, and one aspect: it waits out the press's drying window on purpose.
   if (viewport.name === 'desktop') {

@@ -33,6 +33,7 @@ import { FAULT, GRADE, WORST, grade, isSetOff } from './grade.js';
 import { COMMISSIONS, OUTCOME, credit, newJob, nextJob, orderOf, reason, servedAll } from './orders.js';
 import { colophon } from './colophon.js';
 import { drawGlass, glassAt } from './glass.js';
+import { handling, impression, makeVoice } from './sound.js';
 
 // v3: a report saved by an older press has no `contrast` in it, and a sheet whose
 // blackness cannot be measured must not be graded as though it were. The rack is only
@@ -142,7 +143,7 @@ const els = {
   copy: $('copy'), presets: $('presets'),
   measure: $('measure'), size: $('size'), lead: $('lead'),
   oMeasure: $('oMeasure'), oSize: $('oSize'), oLead: $('oLead'),
-  ink: $('ink'), pressure: $('pressure'), damp: $('damp'),
+  ink: $('ink'), pressure: $('pressure'), damp: $('damp'), voice: $('voice'), voiceN: $('voiceN'),
   oInk: $('oInk'), oPressure: $('oPressure'), oDamp: $('oDamp'),
   gauge: $('gauge'), proof: $('proof'), galley: $('galley'), setStat: $('setStat'),
   glass: $('glass'), glassCanvas: $('glassCanvas'), bednote: $('bednote'), faultMark: $('faultMark'),
@@ -2115,7 +2116,7 @@ const paintPullInvite = () => els.pull.classList.toggle('invite', pullInvite);
 /** Set while the shop pulls its own opening proof, so that sheet does not retire the ask. */
 let proofPull = false;
 
-async function pullImpression() {
+async function pullImpression(gestured = false) {
   // The ask goes before the plate moves, so the ring is gone by the time the press has
   // anything to say about the sheet.
   if (!proofPull && pullInvite) {
@@ -2304,6 +2305,11 @@ async function pullImpression() {
   // pays for it in the same instant, which is the only moment the two can be seen to
   // belong to one another.
   bedLocked = false;
+  // The press makes this noise here, at the instant the plate reaches the bed, rather than
+  // on a timer beside the animation: the gate above is the app's own notion of contact, and
+  // a second clock next to the descent is how a thunk ends up ahead of the blow that makes
+  // it. See knowledge/method.md, "A timer beside an animation is a second clock".
+  if (!opening) voice.play('impression', { force: state.pressure, damp: shop.wet }, gestured);
   // The shop's proof is not the visitor's sheet: on arrival nobody has seen a row yet to
   // watch it move, and four unexplained marks over the first screen are a worse teacher
   // than the sentence the proof already prints under the paper.
@@ -3032,6 +3038,8 @@ function renderPlanThumb(canvas, item, cssW, cssH) {
 }
 
 function inspect(item, card) {
+  // Only reachable from a card's own click, which is the gesture the audio device waits for.
+  voice.play('handling', { damp: heldWater(item) }, true);
   // Tapping a card puts that sheet back on the bed, and the controls come round to
   // match it: a forme card is a different sheet of paper from a proof, and pretending
   // the make-up was still whatever was chosen last would show one thing and call it
@@ -3078,6 +3086,25 @@ function inspect(item, card) {
   readout(item);
   for (const c of els.shelves.children) c.removeAttribute('aria-current');
   card.setAttribute('aria-current', 'true');
+}
+
+/*
+ * The shop's voice, and the reason it is a module-level const rather than a bare `voice`:
+ * `<button id="voice">` hands the world a global called `voice`, so a name that collides
+ * with an element id resolves to the element and quietly answers with DOM properties.
+ */
+const voice = makeVoice();
+
+/**
+ * How much water a sheet is holding right now, as the same 0..1 the pile is measured in.
+ *
+ * A printer's test for dryness is the sheet's own body -- its weight, its sound -- and the
+ * app's prose already says so. This is the number behind the sound: a sheet that has just
+ * come off the platen holds all of it, and one that has hung an hour holds none.
+ */
+function heldWater(item) {
+  if (item === undefined || item === null) return 0;
+  return Math.max(0, Math.min(1, (item.wetUntil - Date.now()) / DRY_MS));
 }
 
 /*
@@ -3319,10 +3346,10 @@ function init() {
       stepPager(e.clientX - box.left < box.width * 0.45 ? -1 : 1);
       return;
     }
-    pullImpression();
+    pullImpression(true);
   });
   els.sheet.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pullImpression(); return; }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pullImpression(true); return; }
     // The glass is an instrument you point at a letter, and a pointer is not the only way
     // to do that: the arrows bring it up over the middle of the paper and walk it about,
     // and Escape lays it down. Without this the closest look at a fault is available to
@@ -3346,9 +3373,37 @@ function init() {
     els.flip.setAttribute('aria-pressed', String(state.side === 'verso'));
     paintBed();
   });
+  // The voice is wanted from the start, but the audio device is not opened until a hand
+  // pulls the press -- so the first sound a visitor hears is the first thing they asked for,
+  // and a page sitting in somebody else's tab has opened nothing on its own. This row's
+  // first job is therefore to take the sound away; the label and the figure say which way it
+  // is, and the app keeps nothing, so it is wanted again next visit.
+  els.voice.addEventListener('click', () => {
+    const on = els.voice.getAttribute('aria-pressed') !== 'true';
+    if (on) {
+      if (!voice.enable(true)) {
+        els.voice.disabled = true;
+        els.voice.textContent = 'no audio here';
+        els.voiceN.textContent = 'no audio here';
+        return;
+      }
+    } else voice.disable();
+    els.voice.setAttribute('aria-pressed', on ? 'true' : 'false');
+    els.voice.textContent = on ? 'silence the press' : 'ring the press';
+    els.voiceN.textContent = on ? 'sounding' : 'silent';
+    paintFoot();
+    // Say what was just changed, in the words the sound itself will bear out: the two things
+    // a listener can check are the weight of the throw and the damp of the sheet.
+    hint(on
+      ? ['the press speaks again \u2014 pull harder and the thud lands heavier; damp paper dulls it', '']
+      : ['the press is silent again \u2014 the platen still lands, without the sound', '']);
+  });
   els.lift.addEventListener('click', async () => {
     if (reading()) return;
     state.lifted = !state.lifted;
+    // Taking the sheet off the bed by one corner is the other half of the paper's voice,
+    // and it is heard from the sheet's own water, not from the pile's.
+    voice.play('handling', { damp: heldWater(shown()) }, true);
     if (state.lifted) {
       // The chase has to be printed to be looked at: every sample of the film is worked
       // out before it can be coloured, so this costs the press an impression's arithmetic
@@ -3423,7 +3478,7 @@ function init() {
   });
 
   document.addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); pullImpression(); }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); pullImpression(true); }
     const t = e.target;
     if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT')) return;
     if (e.key === 'ArrowLeft') els.prevPage.click();
@@ -3464,11 +3519,26 @@ function init() {
   }
   setInterval(refreshWet, 5000);
 
-  els.foot.textContent =
-    'Type is set in Didot points (0.376065 mm), twelve to a pica, at true size on this screen. ' +
-    'The ink is a craft-qualitative model -- threshold over a spread coverage field -- and the numbers under the bed are measured off the printed raster, not read back from the sliders. ' +
-    'The sheet is set in EB Garamond (Georg Duffner, SIL Open Font License 1.1), subset and embedded. '
-    'Nothing is fetched and nothing is uploaded: your copy stays in this tab.';
+  // The last sentence names the control a reader is meant to go and find, so it has to name
+  // the one that is on the page. The voice starts wanted, which means this row reads
+  // "silence the press" until a hand takes the sound away, and a sentence that told a first
+  // visitor to look for "ring the press" pointed at a label that does not exist yet.
+  const footLine = (on) => 'The press can be heard as well as seen'
+    + (on ? ', and it answers your hand: \u201csilence the press\u201d, at the foot of the ink column, takes it away.'
+      : ', and it is quiet now: \u201cring the press\u201d, at the foot of the ink column, lets it back in.')
+    + ' What you hear is the platen\u2019s own force and the sheet\u2019s damp, rendered from those two numbers rather than recorded from anything.';
+  const paintFoot = () => {
+    // Four sentences used to be one expression short here: without the `+`, automatic
+    // semicolon insertion ends the assignment at "embedded." and the rest is a statement
+    // that does nothing -- a footer that quietly loses a sentence nobody looks for.
+    els.foot.textContent =
+      'Type is set in Didot points (0.376065 mm), twelve to a pica, at true size on this screen. ' +
+      'The ink is a craft-qualitative model -- threshold over a spread coverage field -- and the numbers under the bed are measured off the printed raster, not read back from the sliders. ' +
+      'The sheet is set in EB Garamond (Georg Duffner, SIL Open Font License 1.1), subset and embedded. ' +
+      'Nothing is fetched and nothing is uploaded: your copy stays in this tab. ' +
+      footLine(voice.wanted());
+  };
+  paintFoot();
 
   // A hook for the browser tests: the state, the model it implies, and a way to pull
   // without a mouse.
@@ -3478,6 +3548,8 @@ function init() {
   // other state directly. Keeping the two verbs apart is what lets a test ask whether
   // the page really prints the ink the balls carry rather than the ink the slider does.
   window.handpress = {
+    voice: () => ({ active: voice.active(), state: voice.state(), on: voice.wanted() }),
+    sound: { impression, handling },
     state, counters, geom: () => geom, run: () => run, shop: () => shop,
     // The two lines the shop judges its own rows against, for the checks that have to know
     // where a notch should sit without keeping a second copy of the numbers here.
