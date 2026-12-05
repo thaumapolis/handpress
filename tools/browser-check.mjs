@@ -49,7 +49,7 @@ const browser = await engine.launch({
 });
 
 const VIEWPORTS = [
-  { name: 'desktop', width: 1280, height: 800, goldens: ['firstlook', 'printed', 'foul', 'copy', 'glass', 'plate'], spread: true },
+  { name: 'desktop', width: 1280, height: 800, goldens: ['firstlook', 'printed', 'foul', 'copy', 'glass', 'forme', 'plate'], spread: true },
   /*
    * The narrow desktop, which neither end of this list could see.
 
@@ -60,7 +60,7 @@ const VIEWPORTS = [
    * changed here is the layout rather than the ink.
    */
   { name: 'narrow-desktop', width: 1024, height: 768, goldens: ['firstlook', 'copy'], spread: true },
-  { name: 'phone-portrait', width: 390, height: 844, isMobile: true, goldens: ['firstlook', 'printed', 'foul', 'copy', 'glass', 'plate'], spread: false },
+  { name: 'phone-portrait', width: 390, height: 844, isMobile: true, goldens: ['firstlook', 'printed', 'foul', 'copy', 'glass', 'forme', 'plate'], spread: false },
   { name: 'phone-landscape', width: 844, height: 390, isMobile: true, goldens: ['firstlook'], spread: false },
 ];
 
@@ -124,6 +124,31 @@ const STATES = {
           a.currentTime = a.effect.getTiming().duration * 0.55;
         }
       });
+    },
+  },
+  /*
+   * The chase with the paper lifted off it -- the only frame of the plate this file owns.
+   *
+   * It exists because of what shipped the day before it was written: the forme's palette
+   * changed hue and all sixteen baselines stayed green at zero tolerance, because not one
+   * of them had the plate in the picture. The mirror image of a golden that matches
+   * without pinning the change is a golden that was never asked. This frame is the one the
+   * line under the bed makes a promise about -- iron between the letters, dirtier than the
+   * faces -- and the palette is exactly the thing that can move without any other frame
+   * noticing, because the plate is drawn by its own cells.
+   *
+   * The wait is on the bed's own paint counter, as in `checkForme`, because the chase is
+   * printed sample by sample before it can be coloured and a fixed pause is a baseline
+   * that records half a plate on a slow machine.
+   */
+  forme: {
+    pull: true,
+    recipe: { ink: 0.55, pressure: 0.5, damp: 0.35 },
+    after: async (page) => {
+      const bed = () => page.evaluate(() => window.handpress.counters.bed);
+      const before = await bed();
+      await page.click('#lift');
+      for (let w = 0; w < 60 && (await bed()) === before; w++) await page.waitForTimeout(60);
     },
   },
   printed: { pull: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35 } },
