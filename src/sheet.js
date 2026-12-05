@@ -271,7 +271,9 @@ export function inkedForme({ geom, makeUp, placements, recipe }) {
   octx.setTransform(1, 0, 0, 1, 0, 0);
   const lamp = octx.createLinearGradient(0, 0, w, h);
   lamp.addColorStop(0, 'rgb(255,255,255)');
-  lamp.addColorStop(1, 'rgb(186,180,172)');
+  // Cool at the far end. A warm multiply over a cool plate brings the cream back, and the
+  // cream is the whole reading this palette is against; a window is not a candle.
+  lamp.addColorStop(1, 'rgb(178,180,188)');
   octx.globalCompositeOperation = 'multiply';
   octx.fillStyle = lamp;
   octx.fillRect(0, 0, w, h);
@@ -356,9 +358,30 @@ const GRIME = 0.34;
  */
 const dirtness = (soil) => GRIME + (1 - GRIME) * Math.max(0, Math.min(1, soil));
 
-const FACE = { r: 202, g: 200, b: 196 };
-const SHOULDER = { r: 132, g: 126, b: 120 };
-const FURNITURE = { r: 172, g: 148, b: 119 };
+/*
+ * The three surfaces, in the one place their colour can be argued with.
+ *
+ * `observed` 2026-12-05, before this: 202/200/196, 132/126/120, 172/148/119 -- three warm
+ * neutrals, the packing the lightest of them. At the bed's own scale the chase read as a
+ * **faded page of type, mirrored, on cream**: the reversal was the only thing saying it was
+ * metal, and a reader who has not reached the caption thinks the app has broken. Candidates
+ * were rendered side by side from one build (see knowledge/ideas/flagship.md), and the one
+ * that fixed the reading was the **hue**, not the lightness: iron is the only cool object on
+ * a warm bench, and every luminance was left where it was.
+ *
+ * Lightness is not free here, which is the other half of what the study measured. Pushing the
+ * furniture dark -- the way a photograph of a real chase shows it -- took the plate's own
+ * relief from 40 to 35 of 255 and put 83% of it under luma 110, where the ink already lives,
+ * so the dirt stopped having anywhere to go: `the iron under your hands looks the change`
+ * is a delta on that band. Darkening the metal buys an object and spends the symptom.
+ *
+ * The furniture is therefore neutral rather than tan, which says metal furniture -- brass and
+ * steel reglet, which is what a good shop chases up with -- rather than the pine a photograph
+ * shows. That is a staging choice and it is stated here rather than left to the next reader.
+ */
+const FACE = { r: 194, g: 200, b: 208 };
+const SHOULDER = { r: 126, g: 132, b: 142 };
+const FURNITURE = { r: 150, g: 146, b: 144 };
 
 function chaseCell(w, h, one, at) {
   const canvas = scratch('chaseCell', w, h);
