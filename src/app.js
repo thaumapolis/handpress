@@ -1352,7 +1352,28 @@ function markFault(kind, box) {
   ring.hidden = false;
 }
 
+/**
+ * Whether the bed is not allowed to change yet.
+ *
+ * The press commits the new sheet to `view` while it works, and `paintBed` renders whatever
+ * `view` holds, so anything else that asks for the bed during a pull paints the finished
+ * print onto the paper with the plate nowhere near it. That is not hypothetical: the resize
+ * observer fires when the web fonts settle the copy and the leaf changes size, and on
+ * arrival that lands in the frame after the cold raster lets go of the thread. Measured
+ * 2026-12-05 in Chromium at 1280x800, witnessing every blit of the leaf: the print went on
+ * the paper at 487 ms, with the plate at the top of its travel and none of the paper
+ * covered -- and the press's own contact repaint followed it at 806 ms, which is why every
+ * still of the finished page looks correct.
+ *
+ * The bed is therefore locked between the plate starting down and the contact that uncovers
+ * it, which is the one window in which the sheet under it is still a secret. Nothing is
+ * lost by a skipped repaint: contact always paints the bed, so a leaf that resized in the
+ * meantime is measured and drawn a third of a second later, under the iron.
+ */
+let bedLocked = false;
+
 function paintBed() {
+  if (bedLocked) return;
   counters.bed++;
   // The sheet may have changed under the glass -- a new pull, a turned leaf, a resized
   // window -- so re-cut it from whatever the bed is now showing. Deferred one microtask so
@@ -2003,8 +2024,76 @@ function setPlate(phase) {
   }
 }
 
-/** Wait until `ms` after `started`, however long the press itself took. */
-const until = (started, ms) => new Promise((r) => setTimeout(r, Math.max(0, ms - (performance.now() - started))));
+/**
+ * The next frame the browser presents, or nought when none comes.
+ *
+ * Nought is not a frame that failed; it is a tab that stopped asking for them. Waiting on
+ * a frame is what makes the impression a picture rather than a schedule, and a press that
+ * hangs with its lever disabled is worse than a pull whose plate was only mostly seen.
+ */
+const nextFrame = () => new Promise((resolve) => {
+  let answered = false;
+  const answer = (t) => { if (!answered) { answered = true; resolve(t); } };
+  requestAnimationFrame(answer);
+  setTimeout(() => answer(0), 600);
+});
+
+/**
+ * How much of the paper the plate hides, as the browser is about to paint it.
+ *
+ * Read inside a frame callback, which is where the plate's own transform is current. This
+ * is the same overlap the browser check measures, so the press and the check agree about
+ * what "over the bed" means rather than each holding a private definition of it.
+ */
+function plateOver() {
+  const p = els.platen.getBoundingClientRect();
+  const s = els.sheet.getBoundingClientRect();
+  if (s.width <= 0 || s.height <= 0) return 0;
+  const across = Math.max(0, Math.min(p.right, s.right) - Math.max(p.left, s.left));
+  const depth = Math.max(0, Math.min(p.bottom, s.bottom) - Math.max(p.top, s.top));
+  return (across * depth) / (s.width * s.height);
+}
+
+/**
+ * Wait for a presented frame in which `holds()` is true, giving up after `cap` ms.
+ *
+ * This replaced `until(started, ms)`, which counted wall clock from the moment the plate was
+ * sent down. That was a second clock beside the animation's, and the press's own arithmetic
+ * is what separated them: the plate's animation is created by a style change and given its
+ * start time at the next frame, and the transfer and the audit block that frame. So the
+ * animation starts *late* against the timer by exactly the time the press spent printing.
+ *
+ * Measured 2026-12-05 in Chromium at 1280x800, stamping every blit of the leaf with the
+ * plate's position at the frame that presented it. On arrival, where the raster is cold: the
+ * plate's animation still had `currentTime` nought at 474 ms -- 290 ms after the pull began
+ * -- and the print had been presented at 457 ms, over paper none of which was covered. On
+ * an ordinary click pull, warmer: the print was presented with the plate two thirds down its
+ * travel, which is the print seeping in under a shadow still on its way. Both were green in
+ * the suite, because the check that watches the descent multiplies the durations by eight,
+ * and eight times a third of a second is more than enough room for the press to finish. A
+ * still of the finished page looks the same either way, so the eight baselines moved not at
+ * all.
+ *
+ * So the press asks for frames instead of for time. `cap` is only how long it is willing to
+ * keep asking, and it is the stylesheet's number, so the length of a pull still has one
+ * source. Nought means no motion at all -- a reduced-motion pull, or a phase whose name
+ * cannot be read back -- and is answered at once.
+ */
+async function seenFrame(cap, holds) {
+  if (cap <= 0) return;
+  const stop = performance.now() + cap * 3 + 250;
+  for (let t = await nextFrame(); t !== 0; t = await nextFrame()) {
+    if (holds()) return;
+    if (performance.now() > stop) return;
+  }
+}
+
+/** Wait out `ms` of presented frames: a phase with no geometry of its own, still seen. */
+async function shownFor(ms) {
+  const start = await nextFrame();
+  let t = start;
+  while (t !== 0 && t - start < ms) t = await nextFrame();
+}
 
 /**
  * Whether the press is still asking for its first pull.
@@ -2065,8 +2154,8 @@ async function pullImpression() {
   const dwell = motionMs('--platen-dwell');
   const up = motionMs('--platen-up');
   setGlassDown();
+  bedLocked = true;
   setPlate('down');
-  const started = performance.now();
 
   const m = bedMetrics();
   const recipe = recipeNow();
@@ -2086,7 +2175,7 @@ async function pullImpression() {
   // made-up sheet the wet face meets the packing of the tympan rather than the next
   // sheet, and nothing here has a name for that cloth -- so a forme says nothing about
   // set-off rather than guessing at it. (See the head of src/sheet.js.)
-  if (!made && lastPrint && started - lastPrint.t < DRY_MS && lastPrint.w === r.w && lastPrint.h === r.h) {
+  if (!made && lastPrint && performance.now() - lastPrint.t < DRY_MS && lastPrint.w === r.w && lastPrint.h === r.h) {
     ghost = new Float32Array(r.w * r.h);
     for (let y = 0; y < r.h; y++) {
       for (let x = 0; x < r.w; x++) ghost[y * r.w + x] = (lastPrint.a[y * r.w + (r.w - 1 - x)] / 255) * lastPrint.setOff;
@@ -2158,7 +2247,8 @@ async function pullImpression() {
     view.formIds[state.forme] = item.id;
     dropCopiedFormes();
   } else {
-    lastPrint = { a: Uint8Array.from(res.cover, (v) => Math.round(v * 255)), w: res.w, h: res.h, setOff: model.setOff, t: started };
+    const printed = performance.now();
+    lastPrint = { a: Uint8Array.from(res.cover, (v) => Math.round(v * 255)), w: res.w, h: res.h, setOff: model.setOff, t: printed };
     // `formIds` is spelled out rather than left out, because the made-up branch below
     // spreads it: set a proof leaf, ask for a quarto, pull, and a missing field here
     // was a crash on the press's most ordinary gesture. Every construction of `view`
@@ -2205,11 +2295,15 @@ async function pullImpression() {
   // The loop closes here, under the sheet: what just happened, in a printer's words,
   // measured off the print rather than read back from the dials. paintBed asks the sheet
   // for that sentence, so this is where it appears and where a repaint keeps it.
+  // The one gate that has to be looked for rather than counted: making the sheet may take
+  // longer than the descent does, and then the plate waits at the bed for it rather than
+  // rising off paper that is still in the air.
+  await seenFrame(down, () => plateOver() >= 0.98);
   // Contact. The plate is over the bed, so this is where the sheet is allowed to change:
   // the print arrives with the light rather than under a shadow crossing it, and the shop
   // pays for it in the same instant, which is the only moment the two can be seen to
   // belong to one another.
-  await until(started, down);
+  bedLocked = false;
   // The shop's proof is not the visitor's sheet: on arrival nobody has seen a row yet to
   // watch it move, and four unexplained marks over the first screen are a worse teacher
   // than the sentence the proof already prints under the paper.
@@ -2225,9 +2319,9 @@ async function pullImpression() {
   paintSlip();
   save();
 
-  await until(started, down + dwell);
+  await shownFor(dwell);
   setPlate('up');
-  await until(started, down + dwell + up);
+  await shownFor(up);
   setPlate(null);
   els.pull.disabled = false;
   pulling = false;

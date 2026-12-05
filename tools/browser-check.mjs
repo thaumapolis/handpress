@@ -218,7 +218,7 @@ async function thinAhead(page) {
   await page.waitForTimeout(60);
 }
 
-async function openPage(browser, viewport) {
+async function openPage(browser, viewport, watchArrival = false) {
   const ctx = await browser.newContext({
     viewport: { width: viewport.width, height: viewport.height },
     hasTouch: !!viewport.isMobile,
@@ -244,6 +244,7 @@ async function openPage(browser, viewport) {
   await page.addInitScript(() => {
     try { localStorage.clear(); } catch { /* no storage: nothing to clear */ }
   });
+  if (watchArrival) await page.addInitScript(ARRIVAL_WITNESS);
   await page.goto(pathToFileURL(pagePath).href);
   // A first visit is not settled when the load event fires. The shop pulls a proof, which
   // is the slowest thing on the page and the one that decides what the first look shows,
@@ -254,6 +255,104 @@ async function openPage(browser, viewport) {
   await awaitSheen(page);
   await page.waitForTimeout(200);
   return { ctx, page, problems };
+}
+
+/**
+ * A witness for the shop's own first sheet, installed before the page has any scripts.
+ *
+ * The arrival proof is pulled during load, so every check that opens a page and then looks
+ * finds it finished: the ordering of that pull was unobservable here until 2026-12-05, and
+ * it was wrong (see `seenFrame` in src/app.js -- the print went on the leaf after the plate
+ * had stood down, because the press's arithmetic blocked the thread that paints the plate
+ * and expired every wall-clock gate). Nothing that runs after `goto` can catch it, and a
+ * screenshot mid-animation cannot either: the states involved last one frame each.
+ *
+ * So the witness patches the two canvas calls that can put a print on the bed and stamps
+ * each one with where the plate is *at presentation* -- read in the frame callback that
+ * paints it, which is where the plate's own transform is current. Reading pixels on every
+ * frame was tried first and cost so much that the frame rate it reported was its own.
+ */
+const ARRIVAL_WITNESS = () => {
+  const rec = { paints: [], maxCover: 0, restingFrames: 0 };
+  window.__arrival = rec;
+  const els = () => [document.getElementById('platen'), document.getElementById('sheet')];
+  const over = () => {
+    const [pl, sh] = els();
+    if (!pl || !sh) return 0;
+    const p = pl.getBoundingClientRect(), s = sh.getBoundingClientRect();
+    if (s.width <= 0 || s.height <= 0) return 0;
+    const across = Math.max(0, Math.min(p.right, s.right) - Math.max(p.left, s.left));
+    const depth = Math.max(0, Math.min(p.bottom, s.bottom) - Math.max(p.top, s.top));
+    return (across * depth) / (s.width * s.height);
+  };
+  // Ink, on the house line (luma under 160), over every fourth pixel of the leaf. The leaf
+  // starts as bare paper, so any ink here at all is the print arriving.
+  const ink = () => {
+    const [, sh] = els();
+    if (!sh || sh.width < 8) return 0;
+    const d = sh.getContext('2d').getImageData(0, 0, sh.width, sh.height).data;
+    let deep = 0, n = 0;
+    for (let i = 0; i < d.length; i += 16) {
+      n++;
+      if ((d[i] * 3 + d[i + 1] * 4 + d[i + 2]) / 7 < 160) deep++;
+    }
+    return n === 0 ? 0 : deep / n;
+  };
+  for (const name of ['putImageData', 'drawImage']) {
+    const original = CanvasRenderingContext2D.prototype[name];
+    CanvasRenderingContext2D.prototype[name] = function (...args) {
+      if (this.canvas.id === 'sheet') rec.paints.push({ cover: over(), pending: true });
+      return original.apply(this, args);
+    };
+  }
+  const tick = () => {
+    const cover = over();
+    rec.maxCover = Math.max(rec.maxCover, cover);
+    if (cover >= 0.98) rec.restingFrames++;
+    for (const paint of rec.paints) {
+      if (!paint.pending) continue;
+      paint.pending = false;
+      paint.presentedCover = cover;
+      const [pl] = els();
+      paint.opacity = pl === null ? 0 : Number(getComputedStyle(pl).opacity);
+      paint.ink = ink();
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+};
+
+/**
+ * The first sheet a visitor ever sees, and whether the plate was over the paper for it.
+ *
+ * Three claims, in the order a visitor would notice them broken: the plate is seen to
+ * travel, it is seen to rest on the bed rather than pass through, and the ink arrives under
+ * it. The first two were true of the broken ordering as well, which is the point: the
+ * defect was one frame long and it hid from every still.
+ */
+async function checkArrival(browser, viewport) {
+  const { ctx, page, problems } = await openPage(browser, viewport, true);
+  const rec = await page.evaluate(() => window.__arrival);
+  // Any ink at all: the leaf the page opens with is bare paper, so the first witnessed
+  // paint that carries ink is the print, whoever painted it.
+  const risen = rec.paints.filter((paint) => paint.ink > 0.002);
+  const tag = viewport.name;
+  check(`${tag}: the arrival is witnessed, not assumed`,
+    rec.paints.length > 0 && risen.length > 0,
+    `${rec.paints.length} sheet paints witnessed, ${risen.length} of them carrying ink`);
+  check(`${tag}: the plate is seen over the paper on arrival`,
+    rec.maxCover >= 0.98, `plate covered ${Math.round(rec.maxCover * 100)}% of the leaf at best`);
+  check(`${tag}: and it rests there rather than flicking past`,
+    rec.restingFrames >= 2, `${rec.restingFrames} frames with the plate over the paper`);
+  if (risen.length > 0) {
+    const first = risen[0];
+    check(`${tag}: the print arrives under the plate, not after it`,
+      first.presentedCover >= 0.98 && first.opacity > 0.9,
+      `ink reached the screen with the plate over ${Math.round(first.presentedCover * 100)}%`
+        + ` of the paper at opacity ${first.opacity}`);
+  }
+  check(`${tag}: the arrival left its page able to draw`, problems.length === 0, problems.join(' | '));
+  await ctx.close();
 }
 
 /**
@@ -3828,6 +3927,10 @@ for (const viewport of VIEWPORTS) {
     check(`${viewport.name}-${name}: painted without console trouble`, problems.length === 0, problems.join(' | '));
     await ctx.close();
   }
+
+  // Its own page, and it must be a fresh one: this is the pull the page makes before
+  // anybody touches it, and it can only be witnessed from before the first script runs.
+  await checkArrival(browser, viewport);
 
   // Its own page, because it spends two sheets. See the note on `checkGlass`.
   const glass = await openPage(browser, viewport);
