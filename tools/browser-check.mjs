@@ -531,12 +531,19 @@ function layout() {
   };
   return {
     panels: ['.press', '.stick', '.ink'].map(boxOf),
+    // The three links in the sentence above the bench are controls by any test that
+    // matters -- they are the only route from the top of a phone to two of the three
+    // stations, `#station-stick` being 777 px down an 844-tall window -- so they are
+    // measured beside the buttons rather than exempted for being prose.
     targets: ['#pull', '#keep', '#flip', '#lift', '#prevPage', '#nextPage', '#presets button',
       '#beatInk', '#wetPile', '#wipeForm', '#recast'].map((s) => {
       const el = document.querySelector(s);
       const r = el.getBoundingClientRect();
       return { s, w: Math.round(r.width), h: Math.round(r.height) };
-    }),
+    }).concat([...document.querySelectorAll('.lede a')].map((el) => {
+      const r = el.getBoundingClientRect();
+      return { s: `lede "${el.textContent}"`, w: Math.round(r.width), h: Math.round(r.height) };
+    })),
     sheet: boxOf('#sheet'),
     pull: boxOf('#pull'), keep: boxOf('#keep'), proof: boxOf('#proof'), shopRow: boxOf('#rowBalls'),
     damp: boxOf('#damp'), beatInk: boxOf('#beatInk'), wetPile: boxOf('#wetPile'),

@@ -82,10 +82,17 @@ h1 em{font-style:normal;color:var(--brass)}
 /* The padding buys a thumb something to hit -- measured 16 px tall at 390 px wide, which
  * is a target you aim at rather than touch -- and the equal negative margin hands the
  * height straight back, so the sentence does not move. Vertical only: the verbs are
- * separated by a comma and a space, and padding between them would make "the," ambiguous.
+ * separated by a comma and a space, and *visible* padding between them would make "the,"
+ * ambiguous. Invisible padding is a different instrument: it is why these three are
+ * tappable at all. Measured before this rule they were 32 px tall at every viewport and
+ * `pull` was 32 px wide, under the 38 px the buttons are held to, on the links that are
+ * the only route from the top of a phone to `#station-stick` 777 px below. Fourteen
+ * vertically and four horizontally buys 44 x 39 with the negative margin giving every
+ * point of it back, so the sentence lays out exactly where it did; the comma keeps a
+ * pixel of its own, and a tap that lands on it lands where the reader meant.
  */
 .lede a{color:var(--cream);font-weight:600;text-decoration:underline;text-decoration-color:#8a6a2c;
-  text-underline-offset:3px;text-decoration-thickness:1.5px;padding:8px 0;margin:-8px 0}
+  text-underline-offset:3px;text-decoration-thickness:1.5px;padding:14px 4px;margin:-14px -4px}
 .lede a:hover{text-decoration-color:var(--brass)}
 .lede a:focus-visible{outline:2px solid var(--brass);outline-offset:2px;border-radius:3px}
 /* So that a jump lands with the panel's own name in view rather than tucked under the edge. */
