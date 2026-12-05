@@ -3827,8 +3827,31 @@ async function checkWet(page, viewport) {
   // The part nothing else can reach: no click, no repaint, only the tick and the press's
   // own seconds. Six more than the window, because the tick that takes the sheen off runs
   // on five, and a claim about expiry has to wait for the machinery that expires it.
-  await page.waitForTimeout(dryMs + 6000);
-  const dry = await seen();
+  // Wait for the shop to finish of its own accord, and do not read at a fixed instant.
+  //
+  // The marks are cleared by the press's own expiry; reading at `dryMs + 6 s` instead asks
+  // whether the runner delivered a timer, which is a fact about GitHub's CPU and not about
+  // drying. `observed` 2026-12-05: CI failed exactly that way -- one card still wet 7.2 s
+  // after its `wetUntil`, the sheen already gone, nothing touched. So the wait is on the
+  // observable, with a bound loose enough (a minute on a 45 s window) that only a mark which
+  // really never leaves can fail it. Nothing is clicked or typed while waiting, which is the
+  // claim the sentence makes.
+  const bound = dryMs + 60000;
+  const waitedAt = Date.now();
+  let dry = null;
+  for (let i = 0; i < 240 && dry === null; i++) {
+    const s = await seen();
+    if (!s.sheen && s.wetCards === 0) dry = { ...s, ms: Date.now() - waitedAt };
+    else await page.waitForTimeout(500);
+  }
+  if (dry === null) dry = { ...(await seen()), ms: Date.now() - waitedAt };
+  // How far past the last sheet's own `wetUntil` the marks actually went, which is the
+  // tightness of the agreement. Reported rather than asserted: a contended runner can
+  // deliver any timer late, and the sentence above is the claim that has to hold.
+  const pastMs = await page.evaluate(() => {
+    const r = window.handpress.run();
+    return r.length === 0 ? null : Date.now() - Math.max(...r.map((i) => i.wetUntil));
+  });
   await awaitSheen(page);
   const tones = await compareLeaves(page, wetLeaf, await leafFrame(page));
   if (tones.mismatch) {
@@ -3861,7 +3884,16 @@ async function checkWet(page, viewport) {
   // below was still wet and marked this one" for the rest of the day, and it is right to.
   check(`${viewport.name}: and the sheen goes when the water does, with nothing touched`,
     !dry.sheen && !/sheet below is wet/.test(dry.said) && dry.wetCards === 0,
-    `after ${dryMs / 1000} s: sheen ${dry.sheen}, ${dry.wetCards} wet on the shelf, line "${dry.said}"`);
+    `after waiting ${Math.round(dry.ms / 1000)} s for a ${dryMs / 1000} s window (bound `
+    + `${Math.round(bound / 1000)} s): sheen ${dry.sheen}, ${dry.wetCards} wet on the shelf, `
+    + `line "${dry.said}"`);
+  // The other direction, which is the half a fixed pause could never see: a mark that leaves
+  // *early* teaches that the water went when it did not, and a rack that under-reports wet
+  // paper is the one fault that costs a printer a ruined sheet.
+  check(`${viewport.name}: and no mark leaves before its own water does`,
+    pastMs !== null && pastMs >= 0,
+    `${pastMs === null ? 'no sheets' : `${pastMs} ms`} since the last sheet's wetUntil, `
+    + `${dry.wetCards} marks still on the shelf`);
 }
 
 /**

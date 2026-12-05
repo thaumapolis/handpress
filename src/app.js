@@ -3080,6 +3080,18 @@ function inspect(item, card) {
   card.setAttribute('aria-current', 'true');
 }
 
+/*
+ * One timer, owned here: the instant the next sheet is due to be dry.
+ *
+ * `wetUntil` is an instant, so a display that only looks at it on a poll lets a dry sheet
+ * wear a wet mark for up to a whole poll interval -- and `observed` 2026-12-05, the poll
+ * interval is also what a browser check ends up measuring instead of the press: CI read one
+ * wet card 7.2 s after that sheet's `wetUntil`, because the five-second interval had not
+ * been delivered yet and the check was reading at a pause chosen without the model. The
+ * interval stays as a backstop for a state nobody scheduled; the expiry is the mechanism.
+ */
+let wetTimer = 0;
+
 function refreshWet() {
   const now = Date.now();
   for (const [i, card] of [...els.shelves.children].entries()) {
@@ -3097,6 +3109,12 @@ function refreshWet() {
     wetCountdown = null;
     paintBed();
   }
+  // Arm the next one. The settle is why it is +120 ms and not 0: the callback has to run on
+  // the far side of the instant, or it re-reads the same wetness and arms again forever.
+  let due = Infinity;
+  for (const item of run) if (item.wetUntil > now && item.wetUntil < due) due = item.wetUntil;
+  clearTimeout(wetTimer);
+  if (due !== Infinity) wetTimer = setTimeout(refreshWet, Math.max(0, due - Date.now()) + 120);
 }
 
 /* ------------------------------------------------------------------ plumbing -- */
