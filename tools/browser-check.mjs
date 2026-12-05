@@ -697,6 +697,58 @@ async function checkFrame(page, viewport) {
   // buys the gesture without buying a line.
   check(`${tag}: the invitation costs the bench no line`, invite.cost === 0,
     `+${invite.cost} px on a ${invite.docket} px docket`);
+  // The docket invites a sweep, and on a phone a sweep is a finger: the glass carries a
+  // 16 px threshold for a touch pointer precisely because the page owns the vertical axis,
+  // and `touch-action: pan-y` is what keeps a scroll a scroll. Neither half of that had
+  // ever been driven by a touch event -- every glass assertion in this file synthesises
+  // `pointerType: 'mouse'` -- so the one gesture the app asks of a phone was only ever
+  // proven with a mouse.
+  //
+  // CDP is Chromium's own input pipe. Where the engine is not Chromium this prints a note
+  // instead of checking: a vacuous pass would be the exact failure this closes, and CI --
+  // which is what gates the page -- drives Chromium.
+  if (viewport.isMobile) {
+    if (engineName !== 'chromium') {
+      console.log(`  note ${tag}: a finger sweep needs CDP, so it is unmeasured on ${engineName}`);
+    } else {
+      const cdp = await page.context().newCDPSession(page);
+      const at = await page.evaluate(() => {
+        const r = document.getElementById('sheet').getBoundingClientRect();
+        return { cx: Math.round(r.left + r.width / 2), cy: Math.round(r.top + r.height / 2) };
+      });
+      const drag = async (dx, dy, steps = 10) => {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at.cx, y: at.cy }] });
+        for (let i = 1; i <= steps; i += 1) {
+          await cdp.send('Input.dispatchTouchEvent', {
+            type: 'touchMove',
+            touchPoints: [{ x: at.cx + (dx * i) / steps, y: at.cy + (dy * i) / steps }],
+          });
+          await page.waitForTimeout(14);
+        }
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await page.waitForTimeout(220);
+      };
+      const seen = () => page.evaluate(() => ({
+        shown: window.handpress.glass().shown,
+        scrollY: Math.round(window.scrollY),
+      }));
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const start = await seen();
+      await drag(90, 0);
+      const swept = await seen();
+      check(`${tag}: the invited sweep finds the glass with a finger`,
+        swept.shown && swept.scrollY === start.scrollY, JSON.stringify({ start, swept }));
+      // The same finger, going the other way, belongs to the page. This is the half that
+      // `pan-y` is for, and the direction matters: at the top of the document a downward
+      // drag has nowhere to scroll, which is not evidence of anything.
+      await drag(0, -220);
+      const panned = await seen();
+      check(`${tag}: and a finger still scrolls the page over the sheet`,
+        panned.scrollY > start.scrollY && !panned.shown, JSON.stringify(panned));
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await cdp.detach();
+    }
+  }
 
   // The commission slip is where the first screen answers "what am I looking at, and what
   // do I do", and it is the only place above the paper that does: a second note used to sit
