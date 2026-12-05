@@ -557,27 +557,31 @@ canvas.sheet{background:var(--paper);border-radius:2px;
  * light, one room. */
 .platen{position:absolute;inset:10px;pointer-events:none;border-radius:3px;opacity:0;
   transform:translateY(-116%) scale(1.05);
-  background:linear-gradient(112deg,rgba(255,246,226,.30) 0%,rgba(255,246,226,.09) 26%,rgba(255,246,226,0) 55%),
-    linear-gradient(148deg,#9b948d 0%,#6f6962 24%,#474139 68%,#2b2621 100%);
+  background:linear-gradient(112deg,rgba(255,246,226,.26) 0%,rgba(255,246,226,.07) 24%,rgba(255,246,226,0) 52%),
+    repeating-linear-gradient(96deg,rgba(255,255,255,.014) 0 2px,rgba(0,0,0,.016) 2px 5px),
+    linear-gradient(148deg,#948d85 0%,#6b655e 24%,#453f38 68%,#2a2520 100%);
   box-shadow:inset 0 0 0 2px rgba(14,10,6,.8),inset 0 0 0 4px rgba(226,171,82,.34),
-    inset 0 1px 0 rgba(255,244,222,.34),inset 1px 0 0 rgba(255,244,222,.16),
-    inset 0 -16px 24px -16px rgba(0,0,0,.72),0 18px 26px -14px rgba(0,0,0,.85)}
-/* Where the screw comes down on the plate. It is drawn rather than animated because it
- * travels with the iron, and it is centred because that is where the screw is.
+    inset 0 1px 0 rgba(255,244,222,.30),inset 1px 0 0 rgba(255,244,222,.14),
+    inset 0 -16px 24px -16px rgba(0,0,0,.72),inset 0 40px 46px -40px rgba(255,246,228,.10),
+    0 18px 26px -14px rgba(0,0,0,.85)}
+/* The plate carries no mark of its own.
+
+ * Three treatments of "where the screw bears" have now been looked at mid-flight,
+ * which is the only moment any of them is visible at all, and all three failed. A
+ * specular blob with a shadow outside the circle read as a ball sitting on a board
+ * (measured 2026-12-03: it was also 127 px of a 334 px plate on a phone). A conic
+ * wear arc converged on its own centre and read as a scratched CD. A chamfered
+ * disc -- lit above, dark below, interior within 0.055 of the plate behind it --
+ * read as a bubble with hard edges and as a drawn ring with feathered ones, which
+ * is what seven candidates side by side on 2026-12-05 finally made plain: a
+ * circular patch on a flat plate is only ever delimited by its boundary, so the
+ * eye is handed a closed curve and reads an object.
  *
- * Measured off the plate mid-flight (2026-12-03): at a third of the plate's width this was
- * the whole object on a phone -- 127 px of a 334 px plate -- and a wide soft falloff with a
- * brass ring round it read as a bubble under the glass rather than as metal bearing on metal.
- * It is a quarter of the plate now, and it is modelled the way the bitten shoulder is: a
- * specular crescent on the side turned to the window, a body that darkens away from it, a
- * hard rim to catch on, and a shadow where it leaves the plate. Nothing brass: the brass
- * belongs to the binding rule alone, or the two compete. */
-.platen::before{content:"";position:absolute;left:50%;top:50%;width:min(88px,26%);
-  aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;
-  background:radial-gradient(circle at 33% 25%,rgba(255,244,224,.50) 0%,rgba(255,244,224,.16) 22%,
-    rgba(255,244,224,0) 44%,rgba(12,8,5,.18) 72%,rgba(12,8,5,.40) 100%);
-  box-shadow:inset 1px 1px 0 rgba(255,246,226,.34),inset -1px -1px 0 rgba(8,5,3,.52),
-    inset 0 0 12px 2px rgba(12,8,5,.22),0 3px 7px -1px rgba(8,5,3,.55)}
+ * Taking it out is also the honest model. The box the screw bears on is *behind*
+ * the plate, not on the face that comes down onto the paper, so there is nothing
+ * on this surface to see; the plate's own window-side sheen and its lower edge
+ * carry the motion instead. Every failure above is invisible in a still of the
+ * finished page, which is the reason the plate golden exists. */
 .platen.down,.platen.up,.pladim.down,.pladim.up{opacity:1}
 .platen.down{animation:platen-down var(--platen-down) cubic-bezier(.36,.04,.22,1) both}
 .platen.up{animation:platen-up var(--platen-up) cubic-bezier(.52,0,.74,.98) both}

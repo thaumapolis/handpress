@@ -49,7 +49,7 @@ const browser = await engine.launch({
 });
 
 const VIEWPORTS = [
-  { name: 'desktop', width: 1280, height: 800, goldens: ['firstlook', 'printed', 'foul', 'copy', 'glass'], spread: true },
+  { name: 'desktop', width: 1280, height: 800, goldens: ['firstlook', 'printed', 'foul', 'copy', 'glass', 'plate'], spread: true },
   /*
    * The narrow desktop, which neither end of this list could see.
 
@@ -60,7 +60,7 @@ const VIEWPORTS = [
    * changed here is the layout rather than the ink.
    */
   { name: 'narrow-desktop', width: 1024, height: 768, goldens: ['firstlook', 'copy'], spread: true },
-  { name: 'phone-portrait', width: 390, height: 844, isMobile: true, goldens: ['firstlook', 'printed', 'foul', 'copy', 'glass'], spread: false },
+  { name: 'phone-portrait', width: 390, height: 844, isMobile: true, goldens: ['firstlook', 'printed', 'foul', 'copy', 'glass', 'plate'], spread: false },
   { name: 'phone-landscape', width: 844, height: 390, isMobile: true, goldens: ['firstlook'], spread: false },
 ];
 
@@ -93,6 +93,37 @@ const STATES = {
       await page.mouse.move(box.x + box.width * 0.46, box.y + box.height * 0.32);
       await page.mouse.move(box.x + box.width * 0.52, box.y + box.height * 0.36, { steps: 6 });
       await page.waitForTimeout(400);
+    },
+  },
+  /*
+   * The plate, caught coming down.
+   *
+   * Nothing in the run looked between the plate's phases until 2026-12-05, and what the
+   * first look found was a grey sphere resting on a board where iron should bear on paper:
+   * a specular blob, a body darkening away from it, and a drop shadow outside the circle --
+   * the three things that make a ball, and none of them the shape. Every baseline in this
+   * directory shows the press at rest, so a material that only ever appears for 340 ms was
+   * the one material nobody reviewed. This frame is the review.
+   *
+   * The animation is paused rather than timed, so the frame is the same picture every run:
+   * both phases are frozen at the same fraction of their own duration, whatever that
+   * duration is set to.
+   */
+  plate: {
+    pull: false,
+    after: async (page) => {
+      await page.evaluate(() => {
+        for (const el of [document.getElementById('platen'), document.getElementById('pladim')]) {
+          el.classList.remove('down', 'up');
+          void el.offsetWidth;
+          el.classList.add('down');
+        }
+        for (const a of document.getAnimations()) {
+          if (a.animationName !== 'platen-down' && a.animationName !== 'dim-down') continue;
+          a.pause();
+          a.currentTime = a.effect.getTiming().duration * 0.55;
+        }
+      });
     },
   },
   printed: { pull: true, recipe: { ink: 0.55, pressure: 0.5, damp: 0.35 } },
@@ -1391,6 +1422,99 @@ async function checkReading(page, viewport) {
  *
  * This runs after checkPull, which needs blank paper to notice ink on.
  */
+/**
+ * The plate, in flight -- and the order the press promises while it is there.
+ *
+ * The code says: the plate starts down; the transfer, the audit and the shop's price are
+ * computed while it travels; the sheet is repainted only once the iron covers the bed; then
+ * the light comes back on a printed sheet. That order used to be reversed -- the new print
+ * went on at t=0 and a shadow was swept over it -- and every still of the finished page
+ * looks the same either way, which is exactly why the stills could not catch it. So the
+ * claims here are about *when*, not about whether anything appears:
+ *
+ *   - the plate is part-way down and still descending, and the dark is rising with it;
+ *   - the sheet has not changed yet, at a point where the plate has not covered it;
+ *   - the plate has reached the bed when its own animation is nearly spent, which is the
+ *     animation and the press's timer agreeing rather than two clocks drifting;
+ *   - and only after contact does the sheet differ.
+ *
+ * The pull is played at eight times its length, from the same custom properties that both
+ * the CSS animation and `until()` read -- one source, so they cannot separate -- because a
+ * 340 ms phase cannot be sampled between its phases from outside the page.
+ */
+async function checkPlateDescent(page, viewport) {
+  const t = await page.evaluate(() => {
+    const slow = {};
+    for (const name of ['--platen-down', '--platen-dwell', '--platen-up']) {
+      const v = Math.round(parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name))) * 8;
+      document.documentElement.style.setProperty(name, `${v}ms`);
+      slow[name.slice(9)] = v;
+    }
+    return slow;
+  });
+  const read = () => page.evaluate(() => {
+    const m = new DOMMatrixReadOnly(getComputedStyle(document.getElementById('platen')).transform);
+    return {
+      y: Math.round(m.m42),
+      dim: Math.round(parseFloat(getComputedStyle(document.getElementById('pladim')).opacity) * 100) / 100,
+    };
+  });
+  // The sheet's own pixels, which is the only witness that has to be convinced.
+  const seen = () => page.evaluate(() => {
+    const c = document.getElementById('sheet');
+    const d = c.getContext('2d', { willReadFrequently: true })
+      .getImageData(0, 0, c.width, c.height).data;
+    let h = 2166136261;
+    for (let i = 0; i < d.length; i += 4) h = Math.imul(h ^ d[i + 1], 16776119);
+    return h;
+  });
+
+  const before = await seen();
+  const at = async (ms) => {
+    const wait = ms - (Date.now() - clicked);
+    if (wait > 0) await page.waitForTimeout(wait);
+    return { ...(await read()), sheet: await seen() };
+  };
+  // The baseline is the moment after the press takes the click, not the moment before the
+  // driver sent it: the round trip is tens of milliseconds of a 2,700 ms phase.
+  await page.click('#pull');
+  const clicked = Date.now();
+  const early = await at(t.down * 0.35);
+  // Sampled at 0.72 rather than later: the descent's easing is fast then settling, so the
+  // plate is 27-33 px off the bed here and about 130 ms of jitter from the driver would be
+  // needed to land it early and fail the claim below. The claim itself is the sheet's, and
+  // it is the one worth the margin.
+  const late = await at(t.down * 0.72);
+  const landed = await at(t.down * 0.97);
+  const contact = await at(t.down + t.dwell * 0.6);
+
+  check(`${viewport.name}: the plate is descending while the press works`,
+    early.y < -40 && late.y > early.y + 20 && late.y < -8,
+    `plate travelled ${early.y} to ${late.y} of a ${t.down} ms descent`);
+  check(`${viewport.name}: and the light goes out with it`,
+    late.dim > early.dim + 0.05 && landed.dim >= 0.8,
+    `dim ${early.dim} at a third, ${late.dim} at four fifths, ${landed.dim} at the bed`);
+  // The claim the reorder bought, and the only one of the four that cannot be satisfied by
+  // an animation running on its own: at 80% of the descent the iron has not covered the
+  // bed yet, so nothing on the paper may have changed.
+  check(`${viewport.name}: and the print waits for the iron`,
+    late.sheet === before && early.sheet === before,
+    late.sheet === before ? `sheet unchanged at ${late.y} px above the bed` : 'the sheet had already been repainted under a plate still in the air');
+  check(`${viewport.name}: plate and press keep one clock`,
+    Math.abs(landed.y) <= 6,
+    `plate ${landed.y} px from home at 0.97 of its own animation`);
+  check(`${viewport.name}: and arrives on a printed sheet`,
+    contact.sheet !== before && Math.abs(contact.y) <= 3,
+    contact.sheet === before ? 'the sheet never changed' : `print repainted under the plate, which sits ${contact.y} px from home`);
+
+  // Leave the press on the speed everybody else measures it at.
+  await page.evaluate(() => {
+    for (const name of ['--platen-down', '--platen-dwell', '--platen-up']) {
+      document.documentElement.style.removeProperty(name);
+    }
+  });
+}
+
 async function checkPlaten(page, viewport) {
   const tag = viewport.name;
   const setPhase = (phase, ms) => page.evaluate(([ph, t]) => {
@@ -3620,6 +3744,14 @@ for (const viewport of VIEWPORTS) {
   check(`${viewport.name}: the ring left its page able to draw`, ringed.problems.length === 0,
     ringed.problems.join(' | '));
   await ringed.ctx.close();
+
+  // Its own page: it puts the press on a slower clock and pulls on it, and the sheet that
+  // comes off is pulled to a schedule no other check is written against.
+  const plate = await openPage(browser, viewport);
+  await checkPlateDescent(plate.page, viewport);
+  check(`${viewport.name}: the slow plate left its page able to draw`, plate.problems.length === 0,
+    plate.problems.join(' | '));
+  await plate.ctx.close();
 
   // Its own page: it lifts the paper off the bed and re-charges the balls to do it, which is
   // a state none of the checks above expects to find underneath it.
