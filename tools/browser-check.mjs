@@ -945,51 +945,68 @@ async function checkFrame(page, viewport) {
    * subtree `display:none` hides, and each hidden anchor's own box is a zero at the top of
    * the page. The count passed, and the click that followed timed out on an element no
    * visitor can see. A list of things that exist is not a list of things on screen.
+   *
+   * That window no longer exists: a short one now keeps the three verbs and drops the
+   * description beside them, so the assertions run everywhere. What remains of the lesson
+   * is the `painted` test on each link, and the decision not to write an excuse for an
+   * absent index -- an excused check is how the route would vanish next time without a
+   * single line of this file going red.
    */
   const index = await page.evaluate(() => {
     const lede = document.querySelector('.lede');
-    if (lede === null) return { shown: false, links: [] };
-    const shown = getComputedStyle(lede).display !== 'none';
-    const links = shown ? [...lede.querySelectorAll('a')].map((a) => {
+    const links = lede === null ? [] : [...lede.querySelectorAll('a')].map((a) => {
       const own = a.getBoundingClientRect();
       const panel = a.hash === '' ? null : document.querySelector(a.hash);
       const r = panel === null ? null : panel.getBoundingClientRect();
+      // The verbs carry 8 px of padding above and below to give a thumb something to
+      // hold, returned to the layout as negative margin. That is exactly how a link
+      // becomes a thief, so every control the box now covers is collected here --
+      // measured clear at 844 x 390 and 740 x 360, where the row sits 3 px from the top
+      // of a window 390 tall and the press bar starts 12 px under it.
+      const stolen = [...document.querySelectorAll('button, input, a')].filter((el) => {
+        if (el === a || el.closest('.lede') !== null) return false;
+        const b = el.getBoundingClientRect();
+        return b.width > 0 && b.height > 0 && own.left < b.right && b.left < own.right
+          && own.top < b.bottom && b.top < own.bottom;
+      }).map((el) => el.id || el.tagName.toLowerCase());
       return {
         text: a.textContent,
         href: a.getAttribute('href'),
         // A link with no box is not on the page, whatever the DOM says.
         painted: own.width > 0 && own.height > 0,
+        stolen,
         // Absolute, like every other box in `layout`, so `fold` is the same line.
         panelY0: r === null ? null : Math.round(r.top + scrollY),
       };
-    }) : [];
-    return { shown, links };
+    });
+    const about = lede === null ? null : lede.querySelector('.about');
+    return { links, described: about !== null && getComputedStyle(about).display !== 'none' };
   });
-  if (!index.shown) {
-    // A window under 520 px tall hides the sentence to keep the paper, so it never makes
-    // the promise this check holds. Say which case this is rather than let an empty list
-    // look like a pass: at 844 x 390 the stick is 777 px down with nothing to jump with.
-    check(`${tag}: the lede indexes its stations`, true,
-      'no lede in this window, so no promise to keep -- the stations are scroll-only');
-  } else {
-    check(`${tag}: the lede names where all three stations are`,
-      index.links.length === 3 && index.links.every((l) => l.painted && l.panelY0 !== null),
-      index.links.map((l) => `"${l.text}" -> ${l.href}`).join('  ') || 'the lede links to nothing');
-    for (const station of index.links) {
-      // On the first screen already, so the promise is kept without a journey.
-      if (station.panelY0 === null || station.panelY0 <= fold) continue;
-      await page.click(`.lede a[href="${station.href}"]`);
-      // Viewport-relative from here: the jump moves the page, so the document coordinate
-      // that named the off-screen distance is the one number that cannot show the arrival.
-      const landed = await page.evaluate((sel) => Math.round(
-        document.querySelector(sel).getBoundingClientRect().top), station.href);
-      // The panel's own heading in view, not merely some pixel of a box 1,010 px tall:
-      // landing flush with the bottom edge would put the top border on screen and the name
-      // under it, which is the failure the `scroll-margin-top` is there to prevent.
-      check(`${tag}: "${station.text}" reaches the station that is off the first screen`,
-        landed >= 0 && landed <= viewport.height - 24,
-        `panel top ${landed} px below the top of a ${viewport.height} px window`);
-    }
+  check(`${tag}: the lede names where all three stations are`,
+    index.links.length === 3 && index.links.every((l) => l.painted && l.panelY0 !== null),
+    index.links.map((l) => `"${l.text}" -> ${l.href}`).join('  ') || 'the lede links to nothing');
+  // Asserted whatever the window: a short one hides the description and keeps the route,
+  // and a check that excused itself wherever the lede was `display:none` used to let the
+  // route vanish with the description and report `ok` while it did.
+  check(`${tag}: the index covers no other control`,
+    index.links.every((l) => l.stolen.length === 0),
+    index.links.filter((l) => l.stolen.length > 0)
+      .map((l) => `"${l.text}" covers ${l.stolen.join(', ')}`).join('; ')
+    || `three verbs, ${index.described ? 'with the sentence around them' : 'alone beside the wordmark'}`);
+  for (const station of index.links) {
+    // On the first screen already, so the promise is kept without a journey.
+    if (station.panelY0 === null || station.panelY0 <= fold) continue;
+    await page.click(`.lede a[href="${station.href}"]`);
+    // Viewport-relative from here: the jump moves the page, so the document coordinate
+    // that named the off-screen distance is the one number that cannot show the arrival.
+    const landed = await page.evaluate((sel) => Math.round(
+      document.querySelector(sel).getBoundingClientRect().top), station.href);
+    // The panel's own heading in view, not merely some pixel of a box 1,010 px tall:
+    // landing flush with the bottom edge would put the top border on screen and the name
+    // under it, which is the failure the `scroll-margin-top` is there to prevent.
+    check(`${tag}: "${station.text}" reaches the station that is off the first screen`,
+      landed >= 0 && landed <= viewport.height - 24,
+      `panel top ${landed} px below the top of a ${viewport.height} px window`);
   }
   // Every check after this one reads the page from the top, as arrival left it.
   await page.evaluate(() => window.scrollTo(0, 0));

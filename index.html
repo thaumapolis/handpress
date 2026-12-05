@@ -1002,7 +1002,22 @@ canvas.proof{width:100%;height:74px;display:block;background:var(--paper);border
   .stick{padding-bottom:9px}
 }
 @media (max-height:520px){
-  .lede{display:none}
+  /*
+   * A window this short has no line to spare for prose, and it had none for the index
+   * either: the lede went away whole, and with it the only route to two of the three
+   * stations -- `#station-stick` sits 777 px down an 844 x 390 window, and the sentence
+   * above the bench was the only thing naming it. What this row actually costs is width
+   * the wordmark does not use: with the description gone, the three verbs stand beside
+   * the name at the size the row is already, and the paper keeps every pixel it had.
+   *
+   * The description is the half that goes, because it is the half available two screens
+   * down under "How to use this". A scroll has never been lost on a reader who knew what
+   * they were scrolling for.
+   */
+  .lede .about{display:none}
+  /* Content-sized, or the sentence asks for its 34 ch and wraps onto a line of its own --
+   * which is the height this window was written not to spend. */
+  .lede{flex:0 1 auto;min-width:0}
   h1{font-size:20px}
   /*
    * A screen 390 px tall holds the sheet, the three sliders and three rows of state -- or
@@ -1045,7 +1060,7 @@ footer a{color:var(--brass)}
 
 <header>
   <h1>Hand<em>press</em></h1>
-  <p class="lede">Metal type, an ink ball, a damp sheet, a platen. <a href="#station-stick">Set the type</a>, <a href="#station-ink">judge the ink</a>, <a href="#station-press">pull</a>. The print is computed, not painted: too little ink breaks the hairlines, too much fills up the counters.</p>
+  <p class="lede"><span class="about">Metal type, an ink ball, a damp sheet, a platen. </span><a href="#station-stick">Set the type</a>, <a href="#station-ink">judge the ink</a>, <a href="#station-press">pull</a>.<span class="about"> The print is computed, not painted: too little ink breaks the hairlines, too much fills up the counters.</span></p>
 </header>
 
 
