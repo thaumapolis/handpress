@@ -672,7 +672,10 @@ function layout() {
     pull: boxOf('#pull'), keep: boxOf('#keep'), proof: boxOf('#proof'), shopRow: boxOf('#rowBalls'),
     damp: boxOf('#damp'), beatInk: boxOf('#beatInk'), wetPile: boxOf('#wetPile'),
     gauge: boxOf('#gauge'),
-    order: [...document.querySelectorAll('main > section')].map((el) => el.className.replace('panel ', '')),
+    // Every section in the document, in the order a reader meets them. `main > section` is
+    // only the three stations -- the rack and the essay sit outside `main`, which is why the
+    // first version of this claim failed with a list of three.
+    order: [...document.querySelectorAll('section')].map((el) => el.className.replace(/\bpanel\b/, '').trim()),
     scrollY,
     overflow: {
       x: document.documentElement.scrollWidth - window.innerWidth,
@@ -1150,6 +1153,15 @@ async function checkFrame(page, viewport) {
       `balls ${Math.round(l.beatInk.y0)}-${Math.round(l.beatInk.y1)}, pile`
       + ` ${Math.round(l.wetPile.y0)}-${Math.round(l.wetPile.y1)}, fold ${Math.round(fold)}`);
   }
+  // The claim the rack's move buys, in the one form that cannot be satisfied by scrolling:
+  // the shelf of what you printed is read before the essay about the press. `observed`
+  // 2026-12-05, after five pulls: the rack stood 2381 px down a 2874 px page at 1280 x 800
+  // and 6439 px down a 7108 px page at 390 x 844, because 1048 px of prose sat in front of
+  // it. No frame reaches it at any viewport, so this is the whole guard -- which is exactly
+  // the shape of claim that a pixel baseline cannot make.
+  check(`${tag}: the day's sheets come before the essay about them`,
+    l.order.includes('rack') && l.order.indexOf('rack') < l.order.indexOf('how'),
+    l.order.join(' > '));
   // The claim the reorder buys: on a phone the ink comes straight after the press.
   if (viewport.width < 1000) {
     const inkPanel = l.panels.find((p) => p.key === '.ink');

@@ -1275,6 +1275,22 @@ footer a{color:var(--brass)}
   </section>
 </main>
 
+<!-- The day's rack comes before the essay about the press. Measured on the shipped
+     build after five pulls: the rack stood 2381 px down a 2874 px page at 1280 x 800 --
+     three screens -- because the "How to use this" panel and its model note are 1048 px
+     of prose that sat in front of it, and 6439 px down a 7108 px page at 390 x 844, eight
+     screens. The shelf is where the press keeps what you made, so it follows the bench it
+     belongs to and the reading comes after. -->
+<section class="rack panel">
+  <h2>Drying rack</h2>
+  <p id="rackNote">Every impression you pull goes up here, newest first. Tap a sheet to put it back on the bed. <span class="dayline" id="dayline" hidden></span></p>
+  <div class="shelves" id="shelves"><p class="empty" id="rackEmpty">Nothing printed yet.</p></div>
+  <!-- The key goes under the rack rather than over it: on a phone the prose was measured at
+       eleven lines, which put the sheets themselves below the fold, and a key for a picture
+       belongs under the picture anyway. -->
+  <p class="legend">Under each sheet, the shop's word and the figure that decided it: <span><i class="good">green</i> clean</span><span><i class="bad">rust</i> a fault</span><span><i class="warn">amber</i> a ghost, not a fault</span><span><i class="wetmark"></i>still wet</span></p>
+</section>
+
 <section class="how" aria-labelledby="howHead">
   <h2 id="howHead">How to use this</h2>
   <ol>
@@ -1301,16 +1317,6 @@ footer a{color:var(--brass)}
       <p>The type you set is measured in real units: a point is 0.376065&nbsp;mm (the Didot point, a little over six per cent bigger than the point your screen uses), twelve to a pica. The face is <b>EB&nbsp;Garamond</b>, subset and carried inside this file, so its widths are the same on every machine and a setting breaks its lines here exactly where it will there.</p>
     </div>
   </details>
-</section>
-
-<section class="rack panel">
-  <h2>Drying rack</h2>
-  <p id="rackNote">Every impression you pull goes up here, newest first. Tap a sheet to put it back on the bed. <span class="dayline" id="dayline" hidden></span></p>
-  <div class="shelves" id="shelves"><p class="empty" id="rackEmpty">Nothing printed yet.</p></div>
-  <!-- The key goes under the rack rather than over it: on a phone the prose was measured at
-       eleven lines, which put the sheets themselves below the fold, and a key for a picture
-       belongs under the picture anyway. -->
-  <p class="legend">Under each sheet, the shop's word and the figure that decided it: <span><i class="good">green</i> clean</span><span><i class="bad">rust</i> a fault</span><span><i class="warn">amber</i> a ghost, not a fault</span><span><i class="wetmark"></i>still wet</span></p>
 </section>
 
 <footer id="foot"></footer>
