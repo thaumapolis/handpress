@@ -2308,7 +2308,7 @@ async function pullImpression(gestured = false) {
   // The press makes this noise here, at the instant the plate reaches the bed, rather than
   // on a timer beside the animation: the gate above is the app's own notion of contact, and
   // a second clock next to the descent is how a thunk ends up ahead of the blow that makes
-  // it. See knowledge/method.md, "A timer beside an animation is a second clock".
+  // it.
   if (!opening) voice.play('impression', { force: state.pressure, damp: shop.wet }, gestured);
   // The shop's proof is not the visitor's sheet: on arrival nobody has seen a row yet to
   // watch it move, and four unexplained marks over the first screen are a worse teacher
