@@ -365,7 +365,7 @@ const dirtness = (soil) => GRIME + (1 - GRIME) * Math.max(0, Math.min(1, soil));
  * neutrals, the packing the lightest of them. At the bed's own scale the chase read as a
  * **faded page of type, mirrored, on cream**: the reversal was the only thing saying it was
  * metal, and a reader who has not reached the caption thinks the app has broken. Candidates
- * were rendered side by side from one build (see knowledge/ideas/flagship.md), and the one
+ * were rendered side by side from one build (see knowledge/method.md), and the one
  * that fixed the reading was the **hue**, not the lightness: iron is the only cool object on
  * a warm bench, and every luminance was left where it was.
  *
