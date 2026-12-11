@@ -33,7 +33,7 @@ You arrive to a printed sheet. The shop pulls a proof before you touch anything,
 
 ![The same leaf with almost no ink: the thin strokes have broken out of the letters and the words are holes](docs/shot-pale.jpg)
 
-*Ink 0.1 on balls against 0.1 on the slate, pressure 0.45, damp 0.2, and the app's own line under the bed: `short ink · only 53% of the inked surface reached the sheet`. Every picture in this file is `node tools/capture-card.mjs <name>`: the page photographed, not a drawing of it.*
+*Ink 0.1 on balls against 0.1 on the slate, pressure 0.45, damp 0.2, and the app's own line under the bed: `short ink · only 53% of the inked surface reached the sheet`. Every picture in this file comes out of `tools/capture-card.mjs` -- named shots by argument, the front-page card by no argument at all: the page photographed, not a drawing of it.*
 
 ## The job
 
