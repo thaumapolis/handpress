@@ -12,6 +12,14 @@ A hand press you can work: set type in a stick, lock it up, ink a leather ball, 
 
 You arrive to a printed sheet. The shop pulls a proof before you touch anything, spending what any sheet spends, and the verdict under it counts what that proof cost: the balls went from 0.55 to 0.47. What sits above the bed is somebody else's business -- the commission you have come to serve.
 
+## How a sheet is drawn
+
+- **A shop with a state, not three dials.** The sliders say what you want; the four rows under them say what the shop **has**, and the sheet is printed from the second, never the first.
+- **`threshold( blur( field ))`.** A glyph is a coverage field -- how much of each sample the face covers. Under the platen the film travels sideways, which is a blur of that field, and paper takes ink only where there is enough of it, which is a threshold. Everything about how a print fails here comes out of those two operations on the type's own face.
+- **One light, from the upper left.** The bed, the sheet's shadow, the falloff across the paper and the bite on the back of a leaf are all shaded from that one place, because a page where each object is lit from wherever it suits is a stack of rectangles.
+- **Glass, not a bigger picture.** At 1280x800 the press prints a leaf **982 samples wide** and the bed draws it **353 CSS px** wide, so every pixel on the screen is the average of **2.8 samples**. The glass is the way to look at a hairline; `save the sheet` hands you the samples themselves.
+- **Two sounds, and only on your pull.** The platen landing and the paper being handled. No audio device exists until the first pull *you* make -- the shop pulls its own proof before there is anybody in the room to hear it -- and the row that takes the sound away sits in the shop column.
+
 ## What the press is made of
 
 - **One arithmetic, no rule about hairlines.** `tools/measure-face.mjs` measures the fount off the built page: its hairline is **0.07 mm wide at every body size** against a stem of **0.40 mm at 12 pt** and **0.84 mm at 26 pt**, and at the two samples per layout pixel this press prints at a hairline is a single sample of film while a stem is four or five. So the same short ink takes the one and leaves the other. Set the slate to about `0.1`, work the balls until they carry it and print a forme that has been on the rack too long: the thin strokes of every letter go while the thick ones stay, and the app reports the cost it measured -- **only 53% of the inked surface reached the sheet**. Turn the same ink past `0.9` with a heavy platen and damp paper and the page goes grey and fat: **62% of the counters** closed. Three of the four readouts are checked in CI against an independent audit of the rendered pixels, not against the dials that produced them.
