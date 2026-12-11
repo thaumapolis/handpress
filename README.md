@@ -10,6 +10,8 @@ A hand press you can work: set type in a stick, lock it up, ink a leather ball, 
 
 ![A quarter sheet folded and opened as a book -- pages 2 and 3 of one setting, type facing type across the gutter -- with the shop that printed them down the right](docs/spread.jpg)
 
+![The first screen, which is the same press with the paper flat on the bed: the commission it is serving at the head (A parish clerk, 3 clean leaves, 1 of 3), the ink controls down the right, and the state of the shop under them -- 0.51 on the balls against the 0.55 on the slate, the pile at 0.34 against a dressing of 0.35. The line under the leaf is the app's own verdict on it: clean pull, 100% landed, 95% black, counters open](docs/thumb.jpg)
+
 You arrive to a printed sheet. The shop pulls a proof before you touch anything, spending what any sheet spends, and the verdict under it counts what that proof cost: the balls went from 0.55 to 0.47. What sits above the bed is somebody else's business -- the commission you have come to serve.
 
 ## How a sheet is drawn
